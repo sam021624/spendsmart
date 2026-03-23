@@ -37,6 +37,40 @@ class BillService {
     });
   }
 
+  Future<void> deleteBill({
+    required String billId,
+    required String envelopeId,
+    required double amount,
+    required bool isPaid,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final batch = _firestore.batch();
+    final userDoc = _firestore.collection('users').doc(user.uid);
+
+    final billRef = userDoc.collection('bills').doc(billId);
+    batch.delete(billRef);
+
+    if (isPaid) {
+      final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+      batch.update(envelopeRef, {
+        'remainingAmount': FieldValue.increment(amount),
+      });
+
+      final txQuery = await userDoc
+          .collection('transactions')
+          .where('billId', isEqualTo: billId)
+          .get();
+
+      for (var doc in txQuery.docs) {
+        batch.delete(doc.reference);
+      }
+    }
+
+    await batch.commit();
+  }
+
   Future<void> payBill({required BillModel bill}) async {
     final billRef = _firestore
         .collection('users')

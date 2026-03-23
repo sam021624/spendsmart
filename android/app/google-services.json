@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "449891231221",
+    "project_id": "spendsmart-5b05d",
+    "storage_bucket": "spendsmart-5b05d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:449891231221:android:984245b167cfddac15ecbc",
+        "android_client_info": {
+          "package_name": "com.example.spendsmart"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "449891231221-tpkfj1dlo9pvfposs2l8rkf666pbt997.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDmNJPaAjMNIhRlpp8NSxhBsLDjGu_7Mqw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "449891231221-tpkfj1dlo9pvfposs2l8rkf666pbt997.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "449891231221-0ler8qhdplbil2t7ionchepa1g89df33.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.spendsmart"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

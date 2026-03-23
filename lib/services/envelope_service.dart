@@ -57,6 +57,37 @@ class EnvelopeService {
     });
   }
 
+  Future<void> updateEnvelopeBudget({
+    required String id,
+    required double newBudget,
+    required double newRemaining,
+  }) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('envelopes')
+          .doc(id)
+          .update({'budgetAmount': newBudget, 'remainingAmount': newRemaining});
+    } catch (e) {
+      print("Error updating budget: $e");
+    }
+  }
+
+  Future<void> deleteEnvelope(String id) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('envelopes')
+          .doc(id)
+          .delete();
+    } catch (e) {
+      debugPrint("Error deleting envelope: $e");
+      rethrow;
+    }
+  }
+
   Future<void> addTransaction({
     required String envelopeId,
     required double amount,

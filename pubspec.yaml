@@ -29,6 +29,8 @@ dependencies:
   shared_preferences: ^2.5.4
   toastification: ^3.0.3
   intl: ^0.20.2
+  flutter_dotenv: ^6.0.0
+  fl_chart: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -42,6 +44,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/onboarding/
+    - .env
 
   fonts:
     - family: Poppins

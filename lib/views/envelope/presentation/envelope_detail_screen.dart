@@ -5,7 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
 
 class EnvelopeDetailScreen extends ConsumerWidget {
   final EnvelopeModel envelope;
@@ -14,13 +17,72 @@ class EnvelopeDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final allEnvelopesAsync = ref.watch(envelopesStreamProvider);
+    // 2. Watch user data for the monthly income
+    final userAsync = ref.watch(userDataProvider);
+
+    // 3. Watch specific transactions for this envelope
     final transactionsAsync = ref.watch(
       transactionsStreamProvider(envelope.id),
     );
 
+    // 4. Calculate the unallocated balance
+    double unallocatedBalance = 0.0;
+
+    // We extract the data from both providers
+    final allEnvelopes = allEnvelopesAsync.value ?? [];
+    final user = userAsync.value;
+
+    if (user != null) {
+      final income = user.monthlyIncome;
+      final totalAllocated = allEnvelopes.fold(
+        0.0,
+        (sum, e) => sum + e.budgetAmount,
+      );
+      unallocatedBalance = income - totalAllocated;
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'edit') {
+                showAdjustBudgetModal(
+                  context,
+                  ref,
+                  envelope,
+                  unallocatedBalance,
+                );
+              } else if (value == 'delete') {
+                confirmDeleteEnvelope(context, ref, envelope.id);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Ionicons.create_outline, size: 18),
+                    SizedBox(width: 8),
+                    Text("Edit Envelope"),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Ionicons.trash_outline, color: Colors.red, size: 18),
+                    SizedBox(width: 8),
+                    Text("Delete", style: TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: Padding(
         padding: EdgeInsets.symmetric(horizontal: 20.w),

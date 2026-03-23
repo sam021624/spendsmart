@@ -37,7 +37,6 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Watching the Typed User Model Provider
     final userAsync = ref.watch(userDataProvider);
     final envelopesAsync = ref.watch(envelopesStreamProvider);
 
@@ -50,7 +49,6 @@ class ProfileScreen extends ConsumerWidget {
             children: [
               userAsync.when(
                 data: (user) => _buildUserHeader(
-                  // Using user.username from the UserModel
                   name: user?.username ?? "User",
                   email: user?.email ?? "No Email Provided",
                 ),
@@ -72,7 +70,6 @@ class ProfileScreen extends ConsumerWidget {
 
               userAsync.when(
                 data: (user) {
-                  // Using monthlyIncome from the UserModel
                   final totalIncome = user?.monthlyIncome ?? 0.0;
 
                   return envelopesAsync.when(

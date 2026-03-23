@@ -9,6 +9,7 @@ import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/core/helper/date_formatter.dart';
 import 'package:spendsmart/models/bill_model.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
+import 'package:spendsmart/views/envelope/widgets/delete_bill_modal.dart';
 
 class BillsScreen extends ConsumerWidget {
   final String envelopeId;
@@ -219,12 +220,16 @@ class BillsScreen extends ConsumerWidget {
           textColor: bill.isPaid ? Colors.green : Colors.orange,
           fontSize: 12.sp,
         ),
-        trailing: bill.isPaid
-            ? const Icon(Icons.check_circle, color: Colors.green)
-            : ElevatedButton(
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min, // Important to keep icons tight
+          children: [
+            // Show Pay button only if NOT paid
+            if (!bill.isPaid)
+              ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blue,
                   foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(horizontal: 12.w),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8.r),
                   ),
@@ -232,10 +237,45 @@ class BillsScreen extends ConsumerWidget {
                 onPressed: () => _confirmPayment(context, ref, bill),
                 child: WidgetText(
                   text: "Pay ₱${bill.amount.toInt()}",
-                  fontSize: 12.sp,
+                  fontSize: 10.sp,
                   textColor: Colors.white,
                 ),
               ),
+
+            // Management Menu
+            PopupMenuButton<String>(
+              icon: Icon(
+                Ionicons.ellipsis_vertical,
+                color: Colors.grey,
+                size: 20.sp,
+              ),
+              onSelected: (value) {
+                if (value == 'delete') {
+                  confirmDeleteBill(context, ref, bill, envelopeId);
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Ionicons.trash_outline,
+                        color: Colors.red,
+                        size: 18,
+                      ),
+                      SizedBox(width: 8.w),
+                      const WidgetText(
+                        text: "Delete Bill",
+                        textColor: Colors.red,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

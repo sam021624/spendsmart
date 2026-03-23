@@ -12,6 +12,7 @@ import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
+import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 
 import '../../../providers/envelop_provider.dart';
 
@@ -262,6 +263,18 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
           } else {
             context.navigateTo(EnvelopeDetailScreen(envelope: envelope));
           }
+        },
+        onLongPress: () {
+          final envelopes = ref.read(envelopesStreamProvider).value ?? [];
+          final user = ref.read(userDataProvider).value;
+          final income = user?.monthlyIncome ?? 0.0;
+          final allocated = envelopes.fold(
+            0.0,
+            (sum, e) => sum + e.budgetAmount,
+          );
+          final currentUnallocated = income - allocated;
+
+          showAdjustBudgetModal(context, ref, envelope, currentUnallocated);
         },
         borderRadius: BorderRadius.circular(16.r),
         child: Container(

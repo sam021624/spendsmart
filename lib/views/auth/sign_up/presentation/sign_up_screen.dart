@@ -130,28 +130,34 @@ class _SignUpScreenState extends State<SignUpScreen> {
   }
 
   Widget _buildButton(BuildContext context) {
-    return WidgetButton(
-      text: 'Create Account',
-      onPressed: () async {
-        if (_formKey.currentState!.validate()) {
-          final user = await AuthService().signUp(
-            email: emailController.text.trim(),
-            password: passwordController.text.trim(),
-            username: usernameController.text.trim(),
-            phoneNumber: phoneNumberController.text.trim(),
-          );
+    return Column(
+      children: [
+        WidgetButton(
+          text: 'Create Account',
+          onPressed: () async {
+            if (_formKey.currentState!.validate()) {
+              final user = await AuthService().signUp(
+                email: emailController.text.trim(),
+                password: passwordController.text.trim(),
+                username: usernameController.text.trim(),
+                phoneNumber: phoneNumberController.text.trim(),
+              );
 
-          if (user != null) {
-            context.pushAndClear(NavigationScreen());
-          } else {
-            // 3. Show error (e.g., email already in use)
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text("Registration Failed. Please try again.")),
-            );
-          }
-        }
-      },
-      color: AppColors.primary,
+              if (user != null) {
+                context.pushAndClear(NavigationScreen());
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text("Registration Failed. Please try again."),
+                  ),
+                );
+              }
+            }
+          },
+          color: AppColors.primary,
+        ),
+        SizedBox(height: 8.h),
+      ],
     );
   }
 }
