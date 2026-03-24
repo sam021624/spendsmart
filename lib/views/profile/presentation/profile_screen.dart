@@ -13,6 +13,7 @@ import 'package:spendsmart/core/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
+import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -140,6 +141,14 @@ class ProfileScreen extends ConsumerWidget {
           icon: Ionicons.help_circle_outline,
           title: "Support",
           subtitle: "Chat with us",
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.refresh_outline,
+          iconColor: Colors.orange,
+          title: "Reset Progress",
+          titleColor: Colors.orange,
+          subtitle: "Clear all data and start over",
+          onTap: () => showResetConfirmation(context, ref),
         ),
         _buildSettingsTile(
           icon: Ionicons.exit_outline,
