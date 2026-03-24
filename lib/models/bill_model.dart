@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class BillModel {
   final String id;
   final String envelopeId; // New field to bind to the envelope
@@ -28,17 +30,24 @@ class BillModel {
     };
   }
 
-  // 2. Modified fromMap: Accept String docId as an extra parameter
   factory BillModel.fromMap(Map<String, dynamic> map, String docId) {
+    DateTime parsedDate;
+
+    if (map['dueDate'] is Timestamp) {
+      parsedDate = (map['dueDate'] as Timestamp).toDate();
+    } else if (map['dueDate'] is String) {
+      parsedDate = DateTime.parse(map['dueDate']);
+    } else {
+      parsedDate = DateTime.now(); // Fallback
+    }
+
     return BillModel(
-      id: docId, // Use the Firestore Document ID
+      id: docId,
       envelopeId: map['envelopeId'] ?? '',
       name: map['name'] ?? '',
       amount: (map['amount'] ?? 0.0).toDouble(),
       paidAmount: (map['paidAmount'] ?? 0.0).toDouble(),
-      dueDate: map['dueDate'] != null
-          ? DateTime.parse(map['dueDate'])
-          : DateTime.now(),
+      dueDate: parsedDate,
       isPaid: map['isPaid'] ?? false,
     );
   }

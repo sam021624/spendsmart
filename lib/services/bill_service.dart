@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/models/bill_model.dart';
 
@@ -110,5 +111,30 @@ class BillService {
         'type': 'bill_payment',
       });
     });
+  }
+
+  Future<void> updateBill({
+    required String billId,
+    required String name,
+    required double amount,
+    required DateTime dueDate,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('bills')
+          .doc(billId)
+          .update({
+            'name': name,
+            'amount': amount,
+            'dueDate': Timestamp.fromDate(dueDate),
+          });
+    } catch (e) {
+      debugPrint("Update Error: $e");
+    }
   }
 }

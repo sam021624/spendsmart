@@ -8,8 +8,13 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/core/helper/date_formatter.dart';
 import 'package:spendsmart/models/bill_model.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
+import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/delete_bill_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/edit_bill_modal.dart';
 
 class BillsScreen extends ConsumerWidget {
   final String envelopeId;
@@ -157,6 +162,26 @@ class BillsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final allEnvelopesAsync = ref.watch(envelopesStreamProvider);
+    final userAsync = ref.watch(userDataProvider);
+
+    double unallocatedBalance = 0.0;
+
+    final allEnvelopes = allEnvelopesAsync.value ?? [];
+    final envelope = allEnvelopes.isEmpty
+        ? null
+        : allEnvelopes.firstWhere((e) => e.id == envelopeId);
+    final user = userAsync.value;
+
+    if (user != null) {
+      final income = user.monthlyIncome;
+      final totalAllocated = allEnvelopes.fold(
+        0.0,
+        (sum, e) => sum + e.budgetAmount,
+      );
+      unallocatedBalance = income - totalAllocated;
+    }
+
     final billsAsync = ref.watch(billsStreamProvider(envelopeId));
 
     return Scaffold(
@@ -165,6 +190,44 @@ class BillsScreen extends ConsumerWidget {
           text: "Monthly Bills",
           fontWeight: FontWeight.bold,
         ),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'edit') {
+                showAdjustBudgetModal(
+                  context,
+                  ref,
+                  envelope!,
+                  unallocatedBalance,
+                );
+              } else if (value == 'delete') {
+                confirmDeleteEnvelope(context, ref, envelopeId);
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'edit',
+                child: Row(
+                  children: [
+                    Icon(Ionicons.create_outline, size: 18),
+                    SizedBox(width: 8),
+                    Text("Edit Envelope"),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Ionicons.trash_outline, color: Colors.red, size: 18),
+                    SizedBox(width: 8),
+                    Text("Delete", style: TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       body: billsAsync.when(
         data: (bills) {
@@ -244,31 +307,36 @@ class BillsScreen extends ConsumerWidget {
 
             // Management Menu
             PopupMenuButton<String>(
-              icon: Icon(
-                Ionicons.ellipsis_vertical,
-                color: Colors.grey,
-                size: 20.sp,
-              ),
               onSelected: (value) {
-                if (value == 'delete') {
+                if (value == 'edit') {
+                  showEditBillModal(
+                    context,
+                    ref,
+                    bill,
+                  ); // Call the new edit modal
+                } else if (value == 'delete') {
                   confirmDeleteBill(context, ref, bill, envelopeId);
                 }
               },
               itemBuilder: (context) => [
-                PopupMenuItem(
+                if (!bill.isPaid)
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Ionicons.create_outline, size: 18),
+                        SizedBox(width: 8),
+                        Text("Edit Bill"),
+                      ],
+                    ),
+                  ),
+                const PopupMenuItem(
                   value: 'delete',
                   child: Row(
                     children: [
-                      const Icon(
-                        Ionicons.trash_outline,
-                        color: Colors.red,
-                        size: 18,
-                      ),
-                      SizedBox(width: 8.w),
-                      const WidgetText(
-                        text: "Delete Bill",
-                        textColor: Colors.red,
-                      ),
+                      Icon(Ionicons.trash_outline, color: Colors.red, size: 18),
+                      SizedBox(width: 8),
+                      Text("Delete Bill", style: TextStyle(color: Colors.red)),
                     ],
                   ),
                 ),

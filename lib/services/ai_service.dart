@@ -14,6 +14,15 @@ class AIService {
   final String _apiKey = dotenv.env['OPENROUTER_API_KEY'] ?? "";
   final String _url = "https://openrouter.ai/api/v1/chat/completions";
 
+  // Helper to generate a tip locally without calling any API
+  String _generateLocalTip(List<EnvelopeModel> envelopes) {
+    final overspent = envelopes.where((e) => e.remainingAmount <= 0).toList();
+    if (overspent.isNotEmpty) {
+      return "Budget for ${overspent.first.name} is empty. Adjust carefully!";
+    }
+    return "Track your expenses daily to stay within your limits.";
+  }
+
   Future<String> getBudgetTip({
     required List<EnvelopeModel> envelopes,
     required List<TransactionModel> transactions,
@@ -23,69 +32,37 @@ class AIService {
     if (envelopes.isEmpty && bills.isEmpty)
       return "Set up a budget to get started!";
 
-    final envelopeStatus = envelopes
-        .map((e) => "${e.name}: ₱${e.remainingAmount}/${e.budgetAmount}")
-        .join(", ");
-
-    final unpaidBills = bills.where((b) => !b.isPaid).toList();
-    final billStatus = unpaidBills.isEmpty
-        ? "All bills paid!"
-        : unpaidBills
-              .map((b) => "${b.name} (Due Day ${b.dueDate.day}): ₱${b.amount}")
-              .join(", ");
-
-    final recentTx = transactions
-        .take(10)
-        .map((t) => "- ₱${t.amount} on ${t.productName}")
-        .join("\n");
-
-    final daysLeft =
-        DateTime(DateTime.now().year, DateTime.now().month + 1, 0).day -
-        DateTime.now().day;
-
-    final goalSummary = goals
-        .map((g) {
-          double percent = (g.currentAmount / g.targetAmount) * 100;
-          return "${g.title} (${percent.toStringAsFixed(0)}% done)";
-        })
-        .join(", ");
-
     try {
-      final response = await http.post(
-        Uri.parse(_url),
-        headers: {
-          "Authorization": "Bearer $_apiKey",
-          "Content-Type": "application/json",
-        },
-        body: jsonEncode({
-          "model": "openai/gpt-4o-mini",
-          // "model": "openai/gpt-5-mini",
-          "messages": [
-            {
-              "role": "system",
-              "content":
-                  "You are a strategic financial coach. Provide EXACTLY ONE sentence (Max 15 words). "
-                  "Analyze if recent spending velocity threatens upcoming bills or long-term goals. "
-                  "Do not suggest topping up unless a balance is ₱0; instead, compare spending to goal progress. "
-                  "Be direct and prioritize goal achievement over full envelopes.",
+      final response = await http
+          .post(
+            Uri.parse(_url),
+            headers: {
+              "Authorization": "Bearer $_apiKey",
+              "Content-Type": "application/json",
+              "HTTP-Referer":
+                  "https://spendsmart.app", // Required by some providers
             },
-            {
-              "role": "user",
-              "content":
-                  "Envelopes: $envelopeStatus. Bills: $billStatus. Goals: $goalSummary. Days left in month: $daysLeft. Recent: $recentTx",
-            },
-          ],
-          "max_completion_tokens": 500,
-        }),
-      );
+            body: jsonEncode({
+              "model": "openai/gpt-4o-mini",
+              "messages": [
+                {"role": "system", "content": "Coach. 10 words max."},
+                {"role": "user", "content": "Env: ${envelopes.length} active."},
+              ],
+              "max_tokens": 10,
+            }),
+          )
+          .timeout(const Duration(seconds: 5)); // Add a timeout
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return data['choices'][0]['message']['content'].toString().trim();
+      } else {
+        print("AI_ERROR: ${response.statusCode} - Returning Local Tip");
+        return _generateLocalTip(envelopes);
       }
-      return "Keep an eye on those upcoming bills!";
     } catch (e) {
-      return "Stay focused on your financial goals!";
+      print("AI_CATCH_ERROR: $e");
+      return _generateLocalTip(envelopes);
     }
   }
 }
