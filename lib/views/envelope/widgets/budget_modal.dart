@@ -55,6 +55,7 @@ void showAdjustBudgetModal(
                   Expanded(
                     child: WidgetButton(
                       text: "Add Funds",
+                      textColor: isAdding ? AppColors.white : AppColors.primary,
                       color: isAdding ? AppColors.primary : Colors.transparent,
                       onPressed: () => setModalState(() => isAdding = true),
                     ),
@@ -62,6 +63,7 @@ void showAdjustBudgetModal(
                   Expanded(
                     child: WidgetButton(
                       text: "Deduct",
+                      textColor: isAdding ? AppColors.red : AppColors.white,
                       color: !isAdding ? AppColors.red : Colors.transparent,
                       onPressed: () => setModalState(() => isAdding = false),
                     ),
