@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
@@ -59,6 +60,31 @@ class GoalService {
     );
 
     await docRef.set(newGoal.toMap());
+  }
+
+  Future<void> updateGoal({
+    required String goalId,
+    required String title,
+    required double targetAmount,
+    required String deadline,
+    required int colorValue,
+    required int iconCode,
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goalId)
+        .update({
+          'title': title,
+          'targetAmount': targetAmount,
+          'deadline': deadline,
+          'colorValue': colorValue,
+          'iconCode': iconCode,
+        });
   }
 }
 

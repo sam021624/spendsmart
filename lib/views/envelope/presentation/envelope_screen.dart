@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -44,6 +45,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   void _showCreateEnvelopeModal(double unallocatedBalance) {
     bool isBill = false;
     String? amountError;
+    String selectedCategory = "AI";
 
     showModalBottomSheet(
       context: context,
@@ -87,7 +89,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 onChanged: (val) {
                   final enteredAmount = double.tryParse(val) ?? 0.0;
                   setModalState(() {
-                    if (enteredAmount > unallocatedBalance) {
+                    if (unallocatedBalance == 0) {
+                      amountError = "Deposit balance in profile screen first.";
+                    } else if (enteredAmount > unallocatedBalance) {
                       amountError =
                           "Exceeds available ₱${unallocatedBalance.toStringAsFixed(2)}";
                     } else {
@@ -105,6 +109,34 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     fontSize: 10.sp,
                   ),
                 ),
+
+              const WidgetText(text: "Category", fontWeight: FontWeight.bold),
+              Row(
+                children: ["AI", "Needs", "Wants"].map((cat) {
+                  bool isSelected = selectedCategory == cat;
+                  return Expanded(
+                    child: GestureDetector(
+                      onTap: () => setModalState(() => selectedCategory = cat),
+                      child: Container(
+                        margin: EdgeInsets.symmetric(horizontal: 4.w),
+                        padding: EdgeInsets.symmetric(vertical: 10.h),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        alignment: Alignment.center,
+                        child: WidgetText(
+                          text: cat == "AI" ? "🪄 AI" : cat,
+                          textColor: isSelected ? Colors.white : Colors.black,
+                          fontSize: 12.sp,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
 
               Row(
                 children: [
@@ -131,6 +163,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                               name: name,
                               amount: amount,
                               type: isBill ? 'bill' : 'spending',
+                              category: selectedCategory,
                               dueDate: isBill ? DateTime.now() : null,
                             );
                             nameController.clear();

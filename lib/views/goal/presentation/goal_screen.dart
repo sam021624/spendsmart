@@ -34,7 +34,7 @@ class GoalsScreen extends ConsumerWidget {
               _buildGoalSummaryCard(totalSaved),
               const SizedBox(height: 8),
 
-              ...goals.map((goal) => _buildGoalCard(context, goal)),
+              ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
 
               const SizedBox(height: 8),
               _buildCreateGoalButton(context, ref),
@@ -70,88 +70,91 @@ class GoalsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildGoalCard(BuildContext context, GoalModel goal) {
+  Widget _buildGoalCard(BuildContext context, WidgetRef ref, GoalModel goal) {
     double progress = goal.targetAmount > 0
         ? goal.currentAmount / goal.targetAmount
         : 0;
     int percentage = (progress * 100).toInt();
     Color goalColor = Color(goal.colorValue);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: goalColor.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  IconData(
-                    goal.iconCode,
-                    fontFamily: 'Ionicons',
-                    fontPackage: 'ionicons',
+    return GestureDetector(
+      onLongPress: () => GoalModals.showEditGoalModal(context, ref, goal),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.withOpacity(0.1)),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: goalColor.withOpacity(0.1),
+                    shape: BoxShape.circle,
                   ),
-                  color: goalColor,
-                ),
-              ),
-              const SizedBox(width: 15),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WidgetText(
-                      text: goal.title,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                  child: Icon(
+                    IconData(
+                      goal.iconCode,
+                      fontFamily: 'Ionicons',
+                      fontPackage: 'ionicons',
                     ),
-                    WidgetText(
-                      text: "Target: ${goal.deadline}",
-                      textColor: Colors.grey,
-                      fontSize: 12,
-                    ),
-                  ],
+                    color: goalColor,
+                  ),
                 ),
-              ),
-              WidgetText(
-                text: "$percentage%",
-                textColor: goalColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          LinearProgressIndicator(
-            value: progress,
-            backgroundColor: Colors.grey.withOpacity(0.1),
-            valueColor: AlwaysStoppedAnimation<Color>(goalColor),
-            minHeight: 10,
-            borderRadius: BorderRadius.circular(5),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                "₱${goal.currentAmount.toInt()}",
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(
-                "₱${goal.targetAmount.toInt()}",
-                style: const TextStyle(color: Colors.grey),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 15),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      WidgetText(
+                        text: goal.title,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                      WidgetText(
+                        text: "Target: ${goal.deadline}",
+                        textColor: Colors.grey,
+                        fontSize: 12,
+                      ),
+                    ],
+                  ),
+                ),
+                WidgetText(
+                  text: "$percentage%",
+                  textColor: goalColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            LinearProgressIndicator(
+              value: progress,
+              backgroundColor: Colors.grey.withOpacity(0.1),
+              valueColor: AlwaysStoppedAnimation<Color>(goalColor),
+              minHeight: 10,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  "₱${goal.currentAmount.toInt()}",
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  "₱${goal.targetAmount.toInt()}",
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
