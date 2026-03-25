@@ -78,7 +78,7 @@ class GoalsScreen extends ConsumerWidget {
     Color goalColor = Color(goal.colorValue);
 
     return GestureDetector(
-      onLongPress: () => GoalModals.showEditGoalModal(context, ref, goal),
+      onTap: () => GoalModals.showEditGoalModal(context, ref, goal),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
