@@ -29,37 +29,60 @@ class AIService {
     required List<BillModel> bills,
     required List<GoalModel> goals,
   }) async {
-    if (envelopes.isEmpty && bills.isEmpty)
-      return "Set up a budget to get started!";
+    return await _tryModel(
+          "openai/gpt-5-mini",
+          envelopes,
+          transactions,
+          bills,
+          goals,
+        ) ??
+        await _tryModel(
+          "openai/gpt-4o-mini",
+          envelopes,
+          transactions,
+          bills,
+          goals,
+        ) ??
+        _generateLocalTip(envelopes);
+  }
 
-    final envelopeStatus = envelopes
-        .map((e) => "${e.name}: ₱${e.remainingAmount}/${e.budgetAmount}")
-        .join(", ");
-
-    final unpaidBills = bills.where((b) => !b.isPaid).toList();
-    final billStatus = unpaidBills.isEmpty
-        ? "All bills paid!"
-        : unpaidBills
-              .map((b) => "${b.name} (Due Day ${b.dueDate.day}): ₱${b.amount}")
-              .join(", ");
-
-    final recentTx = transactions
-        .take(10)
-        .map((t) => "- ₱${t.amount} on ${t.productName}")
-        .join("\n");
-
-    final daysLeft =
-        DateTime(DateTime.now().year, DateTime.now().month + 1, 0).day -
-        DateTime.now().day;
-
-    final goalSummary = goals
-        .map((g) {
-          double percent = (g.currentAmount / g.targetAmount) * 100;
-          return "${g.title} (${percent.toStringAsFixed(0)}% done)";
-        })
-        .join(", ");
-
+  Future<String?> _tryModel(
+    String model,
+    List<EnvelopeModel> envelopes,
+    List<TransactionModel> transactions,
+    List<BillModel> bills,
+    List<GoalModel> goals,
+  ) async {
     try {
+      final envelopeStatus = envelopes
+          .map((e) => "${e.name}: ₱${e.remainingAmount}/${e.budgetAmount}")
+          .join(", ");
+
+      final unpaidBills = bills.where((b) => !b.isPaid).toList();
+      final billStatus = unpaidBills.isEmpty
+          ? "All bills paid!"
+          : unpaidBills
+                .map(
+                  (b) => "${b.name} (Due Day ${b.dueDate.day}): ₱${b.amount}",
+                )
+                .join(", ");
+
+      final recentTx = transactions
+          .take(10)
+          .map((t) => "- ₱${t.amount} on ${t.productName}")
+          .join("\n");
+
+      final daysLeft =
+          DateTime(DateTime.now().year, DateTime.now().month + 1, 0).day -
+          DateTime.now().day;
+
+      final goalSummary = goals
+          .map((g) {
+            double percent = (g.currentAmount / g.targetAmount) * 100;
+            return "${g.title} (${percent.toStringAsFixed(0)}% done)";
+          })
+          .join(", ");
+
       final response = await http.post(
         Uri.parse(_url),
         headers: {
@@ -67,38 +90,49 @@ class AIService {
           "Content-Type": "application/json",
         },
         body: jsonEncode({
-          // "model": "openrouter/free",
-          // "model": "openai/gpt-4o-mini",
-          "model": "openai/gpt-5-mini",
+          "model": model,
+          "max_tokens": model.contains("gpt-5") ? 1000 : 100,
           "messages": [
             {
               "role": "system",
               "content":
-                  "You are a strategic financial coach. Provide EXACTLY ONE sentence (Max 15 words). "
-                  "Analyze if recent spending velocity threatens upcoming bills or long-term goals. "
-                  "Do not suggest topping up unless a balance is ₱0; instead, compare spending to goal progress. "
-                  "Be direct and prioritize goal achievement over full envelopes.",
+                  "You are a financial coach. Reply with exactly ONE sentence under 15 words. "
+                  "Be direct. No explanation needed.",
             },
             {
               "role": "user",
               "content":
-                  "Envelopes: $envelopeStatus. Bills: $billStatus. Goals: $goalSummary. Days left in month: $daysLeft. Recent: $recentTx",
+                  "Envelopes: $envelopeStatus\n"
+                  "Bills due: $billStatus\n"
+                  "Goals: $goalSummary\n"
+                  "Days left in month: $daysLeft\n"
+                  "Recent transactions: $recentTx\n\n"
+                  "Give one coaching sentence under 15 words.",
             },
           ],
-          "max_completion_tokens": 100,
         }),
       );
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['choices'][0]['message']['content'].toString().trim();
-      } else {
-        print("FLUTTER_AI_ERROR: ${response.statusCode}");
-        print("ERROR_BODY: ${response.body}");
-        return _generateLocalTip(envelopes);
+      if (response.statusCode != 200) {
+        print("AI_FAIL [$model]: ${response.statusCode} ${response.body}");
+        return null;
       }
+
+      final data = jsonDecode(response.body);
+      final content = data['choices']?[0]?['message']?['content'];
+
+      if (content == null) {
+        print(
+          "AI_NULL_CONTENT [$model]: finish_reason=${data['choices']?[0]?['finish_reason']}",
+        );
+        return null;
+      }
+
+      print("AI_SUCCESS [$model]");
+      return content.toString().trim();
     } catch (e) {
-      return "Stay focused on your financial goals!";
+      print("AI_EXCEPTION [$model]: $e");
+      return null;
     }
   }
 }
