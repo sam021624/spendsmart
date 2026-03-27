@@ -6,6 +6,7 @@ class UserModel {
   final String email;
   final String phoneNumber;
   final double monthlyIncome;
+  final double totalSavings;
   final DateTime? createdAt;
 
   UserModel({
@@ -14,6 +15,7 @@ class UserModel {
     required this.email,
     required this.phoneNumber,
     this.monthlyIncome = 0.0,
+    this.totalSavings = 0.0,
     this.createdAt,
   });
 
@@ -34,6 +36,7 @@ class UserModel {
       email: map['email'] ?? '',
       phoneNumber: map['phoneNumber'] ?? '',
       monthlyIncome: (map['monthlyIncome'] ?? 0.0).toDouble(),
+      totalSavings: (map['totalSavings'] ?? 0.0).toDouble(),
       createdAt: map['createdAt'] != null
           ? (map['createdAt'] as Timestamp).toDate()
           : null,

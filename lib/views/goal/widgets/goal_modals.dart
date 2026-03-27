@@ -7,8 +7,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/core/helper/date_formatter.dart';
 import 'package:spendsmart/models/goal_model.dart';
-import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 
 void showCreateGoalModal(BuildContext context, WidgetRef ref) {
@@ -220,6 +219,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) {
+      // Watching the Vault balance directly
       final vaultBalance = ref.watch(vaultBalanceProvider).value ?? 0.0;
 
       return StatefulBuilder(
@@ -229,7 +229,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
 
           if (controller.text.isNotEmpty && inputAmount > vaultBalance) {
             errorMessage =
-                "Not enough in Vault (Available: ₱${vaultBalance.toInt()})";
+                "Not enough in Vault (Available: ₱${vaultBalance.toStringAsFixed(2)})";
           }
 
           return Padding(
@@ -237,6 +237,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
               bottom: MediaQuery.of(context).viewInsets.bottom + 24.h,
               left: 24.w,
               right: 24.w,
+              top: 20.h,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -248,26 +249,24 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
+                WidgetText(
+                  text: "Vault Balance: ₱${vaultBalance.toStringAsFixed(2)}",
+                  fontSize: 12.sp,
+                  textColor: Colors.grey,
+                ),
                 WidgetTextField(
                   controller: controller,
                   keyboardType: TextInputType.number,
                   hintText: "Amount to move from Vault",
                   iconData: Ionicons.wallet_outline,
-                  onChanged: (value) {
-                    setModalState(() {});
-                  },
+                  onChanged: (_) => setModalState(() {}),
                 ),
-
                 if (errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.only(top: 8.h),
-                    child: WidgetText(
-                      text: errorMessage,
-                      textColor: Colors.red,
-                      fontSize: 12.sp,
-                    ),
+                  WidgetText(
+                    text: errorMessage,
+                    textColor: Colors.red,
+                    fontSize: 12.sp,
                   ),
-
                 WidgetButton(
                   text: "Confirm Transfer",
                   onPressed: (errorMessage != null || inputAmount <= 0)
@@ -298,30 +297,18 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) {
-      final userAsync = ref.watch(userDataProvider);
-      final envelopesAsync = ref.watch(envelopesStreamProvider);
+      // 1. Watch the Single Source of Truth provider
+      final unallocated = ref.watch(unallocatedBalanceProvider);
 
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final user = userAsync.value;
-          final allEnvelopes = envelopesAsync.value ?? [];
-
-          double unallocatedBalance = 0.0;
-          if (user != null) {
-            final income = user.monthlyIncome;
-            final totalAllocated = allEnvelopes.fold(
-              0.0,
-              (sum, e) => sum + e.budgetAmount,
-            );
-            unallocatedBalance = income - totalAllocated;
-          }
-
           final inputAmount = double.tryParse(controller.text) ?? 0;
           String? errorMessage;
 
-          if (controller.text.isNotEmpty && inputAmount > unallocatedBalance) {
+          // 2. Validation uses the same live provider
+          if (controller.text.isNotEmpty && inputAmount > unallocated) {
             errorMessage =
-                "Exceeds unallocated income (₱${unallocatedBalance.toStringAsFixed(0)} left)";
+                "Exceeds unallocated income (₱${unallocated.toStringAsFixed(0)} left)";
           }
 
           return Padding(
@@ -329,11 +316,12 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
               bottom: MediaQuery.of(context).viewInsets.bottom + 24.h,
               left: 24.w,
               right: 24.w,
+              top: 20.h,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8.h,
+              spacing: 12.h,
               children: [
                 const WidgetText(
                   text: "Add to Savings Vault",
@@ -341,8 +329,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                   fontSize: 18,
                 ),
                 WidgetText(
-                  text:
-                      "Available to save: ₱${unallocatedBalance.toStringAsFixed(2)}",
+                  text: "Available to save: ₱${unallocated.toStringAsFixed(2)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
@@ -351,19 +338,14 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                   hintText: "Amount to add",
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.wallet_outline,
-                  onChanged: (value) => setModalState(() {}),
+                  onChanged: (_) => setModalState(() {}),
                 ),
-
                 if (errorMessage != null)
-                  Padding(
-                    padding: EdgeInsets.only(top: 8.h),
-                    child: WidgetText(
-                      text: errorMessage,
-                      textColor: Colors.red,
-                      fontSize: 12.sp,
-                    ),
+                  WidgetText(
+                    text: errorMessage,
+                    textColor: Colors.red,
+                    fontSize: 12.sp,
                   ),
-
                 WidgetButton(
                   text: "Add to Vault",
                   onPressed: (errorMessage != null || inputAmount <= 0)
@@ -375,7 +357,6 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                           if (context.mounted) Navigator.pop(context);
                         },
                 ),
-                const SizedBox(height: 8),
               ],
             ),
           );

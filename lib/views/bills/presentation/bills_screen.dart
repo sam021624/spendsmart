@@ -8,7 +8,6 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/core/helper/date_formatter.dart';
 import 'package:spendsmart/models/bill_model.dart';
-import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
@@ -21,6 +20,7 @@ class BillsScreen extends ConsumerWidget {
 
   const BillsScreen({super.key, required this.envelopeId});
 
+  // --- MODAL: CREATE NEW BILL ---
   void _showCreateBillModal(BuildContext context, WidgetRef ref) async {
     final DateTime? pickedDate = await showDatePicker(
       context: context,
@@ -94,15 +94,11 @@ class BillsScreen extends ConsumerWidget {
                         envelopeId: envelopeId,
                       );
                       if (context.mounted) Navigator.pop(context);
-                    } else {
-                      debugPrint(
-                        "Service is null - User might not be logged in",
-                      );
                     }
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text("Please enter a valid name and amount"),
+                        content: Text("Enter a valid name and amount"),
                       ),
                     );
                   }
@@ -115,6 +111,7 @@ class BillsScreen extends ConsumerWidget {
     }
   }
 
+  // --- DIALOG: CONFIRM PAYMENT ---
   void _confirmPayment(BuildContext context, WidgetRef ref, BillModel bill) {
     showDialog(
       context: context,
@@ -125,7 +122,7 @@ class BillsScreen extends ConsumerWidget {
         ),
         content: WidgetText(
           text:
-              "Mark ${bill.name} as paid? ₱${bill.amount} will be deducted from your envelope balance.",
+              "Mark ${bill.name} as paid? ₱${bill.amount.toInt()} will be deducted from this envelope.",
         ),
         actions: [
           TextButton(
@@ -136,18 +133,9 @@ class BillsScreen extends ConsumerWidget {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () async {
               Navigator.pop(context);
-
               final service = ref.read(billServiceProvider);
               if (service != null) {
                 await service.payBill(bill: bill);
-                // Feedback for the user
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: WidgetText(text: "${bill.name} marked as paid!"),
-                    ),
-                  );
-                }
               }
             },
             child: const WidgetText(
@@ -162,70 +150,64 @@ class BillsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch relevant streams
     final allEnvelopesAsync = ref.watch(envelopesStreamProvider);
-    final userAsync = ref.watch(userDataProvider);
-
-    double unallocatedBalance = 0.0;
-
-    final allEnvelopes = allEnvelopesAsync.value ?? [];
-    final envelope = allEnvelopes.isEmpty
-        ? null
-        : allEnvelopes.firstWhere((e) => e.id == envelopeId);
-    final user = userAsync.value;
-
-    if (user != null) {
-      final income = user.monthlyIncome;
-      final totalAllocated = allEnvelopes.fold(
-        0.0,
-        (sum, e) => sum + e.budgetAmount,
-      );
-      unallocatedBalance = income - totalAllocated;
-    }
-
     final billsAsync = ref.watch(billsStreamProvider(envelopeId));
 
     return Scaffold(
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: const WidgetText(
           text: "Monthly Bills",
           fontWeight: FontWeight.bold,
         ),
         actions: [
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'edit') {
-                showAdjustBudgetModal(
-                  context,
-                  ref,
-                  envelope!,
-                  unallocatedBalance,
-                );
-              } else if (value == 'delete') {
-                confirmDeleteEnvelope(context, ref, envelopeId);
-              }
+          allEnvelopesAsync.when(
+            data: (envelopes) {
+              final envelope = envelopes.firstWhere(
+                (e) => e.id == envelopeId,
+                orElse: () => envelopes.first,
+              );
+
+              return PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'edit') {
+                    // Refactored: No unallocatedBalance parameter needed here
+                    showAdjustBudgetModal(context, ref, envelope);
+                  } else if (value == 'delete') {
+                    confirmDeleteEnvelope(context, ref, envelopeId);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Ionicons.create_outline, size: 18),
+                        SizedBox(width: 8),
+                        Text("Edit Envelope"),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Ionicons.trash_outline,
+                          color: Colors.red,
+                          size: 18,
+                        ),
+                        SizedBox(width: 8),
+                        Text("Delete", style: TextStyle(color: Colors.red)),
+                      ],
+                    ),
+                  ),
+                ],
+              );
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Ionicons.create_outline, size: 18),
-                    SizedBox(width: 8),
-                    Text("Edit Envelope"),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Ionicons.trash_outline, color: Colors.red, size: 18),
-                    SizedBox(width: 8),
-                    Text("Delete", style: TextStyle(color: Colors.red)),
-                  ],
-                ),
-              ),
-            ],
+            loading: () => const SizedBox.shrink(),
+            error: (_, __) => const SizedBox.shrink(),
           ),
         ],
       ),
@@ -239,7 +221,7 @@ class BillsScreen extends ConsumerWidget {
                   Icon(
                     Ionicons.receipt_outline,
                     size: 64.sp,
-                    color: Colors.grey,
+                    color: Colors.grey.shade300,
                   ),
                   SizedBox(height: 16.h),
                   const WidgetText(
@@ -262,6 +244,7 @@ class BillsScreen extends ConsumerWidget {
         error: (e, _) => Center(child: Text(e.toString())),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: AppColors.primary,
         onPressed: () => _showCreateBillModal(context, ref),
         label: const WidgetText(text: "Add Bill", textColor: AppColors.white),
         icon: const Icon(Ionicons.add, color: AppColors.white),
@@ -271,8 +254,13 @@ class BillsScreen extends ConsumerWidget {
 
   Widget _buildBillCard(BuildContext context, WidgetRef ref, BillModel bill) {
     return Card(
+      elevation: 0,
+      color: Colors.white,
       margin: EdgeInsets.only(bottom: 12.h),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16.r),
+        side: BorderSide(color: Colors.grey.shade100),
+      ),
       child: ListTile(
         contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
         title: WidgetText(text: bill.name, fontWeight: FontWeight.bold),
@@ -284,14 +272,13 @@ class BillsScreen extends ConsumerWidget {
           fontSize: 12.sp,
         ),
         trailing: Row(
-          mainAxisSize: MainAxisSize.min, // Important to keep icons tight
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Show Pay button only if NOT paid
             if (!bill.isPaid)
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  backgroundColor: AppColors.primary.withOpacity(0.1),
                   padding: EdgeInsets.symmetric(horizontal: 12.w),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8.r),
@@ -301,19 +288,14 @@ class BillsScreen extends ConsumerWidget {
                 child: WidgetText(
                   text: "Pay ₱${bill.amount.toInt()}",
                   fontSize: 10.sp,
-                  textColor: Colors.white,
+                  textColor: AppColors.primary,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-
-            // Management Menu
             PopupMenuButton<String>(
               onSelected: (value) {
                 if (value == 'edit') {
-                  showEditBillModal(
-                    context,
-                    ref,
-                    bill,
-                  ); // Call the new edit modal
+                  showEditBillModal(context, ref, bill);
                 } else if (value == 'delete') {
                   confirmDeleteBill(context, ref, bill, envelopeId);
                 }

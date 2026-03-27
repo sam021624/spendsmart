@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
-import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
@@ -17,44 +16,23 @@ class EnvelopeDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final allEnvelopesAsync = ref.watch(envelopesStreamProvider);
-    // 2. Watch user data for the monthly income
-    final userAsync = ref.watch(userDataProvider);
-
-    // 3. Watch specific transactions for this envelope
+    // 1. We only need the transactions stream here.
+    // The 'unallocated' math is now handled by the modal itself.
     final transactionsAsync = ref.watch(
       transactionsStreamProvider(envelope.id),
     );
 
-    // 4. Calculate the unallocated balance
-    double unallocatedBalance = 0.0;
-
-    // We extract the data from both providers
-    final allEnvelopes = allEnvelopesAsync.value ?? [];
-    final user = userAsync.value;
-
-    if (user != null) {
-      final income = user.monthlyIncome;
-      final totalAllocated = allEnvelopes.fold(
-        0.0,
-        (sum, e) => sum + e.budgetAmount,
-      );
-      unallocatedBalance = income - totalAllocated;
-    }
-
     return Scaffold(
       appBar: AppBar(
+        forceMaterialTransparency: true,
         title: WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'edit') {
-                showAdjustBudgetModal(
-                  context,
-                  ref,
-                  envelope,
-                  unallocatedBalance,
-                );
+                // FIXED: Removed unallocatedBalance parameter.
+                // The modal will now fetch the fresh value via ref.watch
+                showAdjustBudgetModal(context, ref, envelope);
               } else if (value == 'delete') {
                 confirmDeleteEnvelope(context, ref, envelope.id);
               }
@@ -88,7 +66,7 @@ class EnvelopeDetailScreen extends ConsumerWidget {
         padding: EdgeInsets.symmetric(horizontal: 20.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8.h,
+          spacing: 12.h,
           children: [
             _buildHeaderCard(),
             const WidgetText(
@@ -98,50 +76,25 @@ class EnvelopeDetailScreen extends ConsumerWidget {
             Expanded(
               child: transactionsAsync.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, stack) {
-                  debugPrint("--- FIRESTORE ERROR ---");
-                  debugPrint(err.toString());
-                  debugPrint("-----------------------");
-
-                  return Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(20.w),
-                      child: WidgetText(
-                        text:
-                            "Index required. Check Debug Console for the link.",
-                        textAlign: TextAlign.center,
-                        textColor: Colors.red,
-                      ),
-                    ),
-                  );
-                },
-
+                error: (err, stack) => Center(
+                  child: WidgetText(
+                    text: "Error loading transactions",
+                    textColor: Colors.red,
+                    fontSize: 12.sp,
+                  ),
+                ),
                 data: (transactions) {
                   if (transactions.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Ionicons.receipt_outline,
-                            size: 50.sp,
-                            color: Colors.grey,
-                          ),
-                          SizedBox(height: 8.h),
-                          const WidgetText(
-                            text: "No transactions yet",
-                            textColor: Colors.grey,
-                          ),
-                        ],
-                      ),
-                    );
+                    return _buildEmptyState();
                   }
 
                   return ListView.builder(
+                    padding: EdgeInsets.only(top: 8.h),
                     itemCount: transactions.length,
                     itemBuilder: (context, index) {
                       final tx = transactions[index];
                       return ListTile(
+                        contentPadding: EdgeInsets.zero,
                         leading: CircleAvatar(
                           backgroundColor: Colors.red.withOpacity(0.1),
                           child: const Icon(
@@ -219,11 +172,32 @@ class EnvelopeDetailScreen extends ConsumerWidget {
             ],
           ),
           SizedBox(height: 8.h),
-          LinearProgressIndicator(
-            value: progress,
-            backgroundColor: Colors.white.withOpacity(0.2),
-            valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10.r),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6.h,
+              backgroundColor: Colors.white.withOpacity(0.2),
+              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Ionicons.receipt_outline,
+            size: 50.sp,
+            color: Colors.grey.shade300,
+          ),
+          SizedBox(height: 8.h),
+          const WidgetText(text: "No transactions yet", textColor: Colors.grey),
         ],
       ),
     );

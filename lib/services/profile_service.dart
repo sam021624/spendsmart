@@ -26,7 +26,10 @@ class ProfileService {
         }
       }
 
-      batch.update(db.collection('users').doc(uid), {'monthlyIncome': 0.0});
+      batch.update(db.collection('users').doc(uid), {
+        'monthlyIncome': 0.0,
+        'totalSavings': 0.0,
+      });
 
       await batch.commit();
 

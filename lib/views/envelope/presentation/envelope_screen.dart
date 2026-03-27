@@ -9,12 +9,11 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/core/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
-import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
-
 import '../../../providers/envelop_provider.dart';
 
 class EnvelopeScreen extends ConsumerStatefulWidget {
@@ -42,9 +41,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     return Colors.blue;
   }
 
-  void _showCreateEnvelopeModal(double unallocatedBalance) {
+  void _showCreateEnvelopeModal() {
     bool isBill = false;
-    String? amountError;
     String selectedCategory = "AI";
 
     showModalBottomSheet(
@@ -53,137 +51,141 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20.w,
-            right: 20.w,
-            top: 20.h,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12.h,
-            children: [
-              WidgetText(
-                text: "Create Envelope",
-                fontSize: 18.sp,
-                fontWeight: FontWeight.bold,
-              ),
-              WidgetText(
-                text: "Available: ₱${unallocatedBalance.toStringAsFixed(2)}",
-                fontSize: 12.sp,
-                textColor: Colors.grey,
-              ),
-              WidgetTextField(
-                controller: nameController,
-                iconData: Ionicons.pricetag_outline,
-                hintText: 'Envelope Name (e.g. Food)',
-              ),
-              WidgetTextField(
-                controller: amountController,
-                hintText: 'Monthly Budget Amount',
-                keyboardType: TextInputType.number,
-                iconData: Ionicons.cash_outline,
-                onChanged: (val) {
-                  final enteredAmount = double.tryParse(val) ?? 0.0;
-                  setModalState(() {
-                    if (unallocatedBalance == 0) {
-                      amountError = "Deposit balance in profile screen first.";
-                    } else if (enteredAmount > unallocatedBalance) {
-                      amountError =
-                          "Exceeds available ₱${unallocatedBalance.toStringAsFixed(2)}";
-                    } else {
-                      amountError = null;
-                    }
-                  });
-                },
-              ),
-              if (amountError != null)
-                Padding(
-                  padding: EdgeInsets.only(left: 8.w),
-                  child: WidgetText(
-                    text: amountError!,
-                    textColor: Colors.red,
-                    fontSize: 10.sp,
-                  ),
-                ),
+      builder: (context) {
+        // Watch the global balance inside the modal builder
+        final unallocated = ref.watch(unallocatedBalanceProvider);
 
-              const WidgetText(text: "Category", fontWeight: FontWeight.bold),
-              Row(
-                children: ["AI", "Needs", "Wants"].map((cat) {
-                  bool isSelected = selectedCategory == cat;
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () => setModalState(() => selectedCategory = cat),
-                      child: Container(
-                        margin: EdgeInsets.symmetric(horizontal: 4.w),
-                        padding: EdgeInsets.symmetric(vertical: 10.h),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary
-                              : Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        alignment: Alignment.center,
-                        child: WidgetText(
-                          text: cat == "AI" ? "🪄 AI" : cat,
-                          textColor: isSelected ? Colors.white : Colors.black,
-                          fontSize: 12.sp,
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            String? amountError;
+            final enteredAmount = double.tryParse(amountController.text) ?? 0.0;
 
-              Row(
+            if (unallocated <= 0 && enteredAmount > 0) {
+              amountError = "No unallocated funds available.";
+            } else if (enteredAmount > unallocated) {
+              amountError =
+                  "Exceeds available ₱${unallocated.toStringAsFixed(2)}";
+            }
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20.w,
+                right: 20.w,
+                top: 20.h,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12.h,
                 children: [
-                  Checkbox(
-                    value: isBill,
-                    onChanged: (val) => setModalState(() => isBill = val!),
+                  WidgetText(
+                    text: "Create Envelope",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const WidgetText(text: "Is this a Monthly Bill?"),
+                  WidgetText(
+                    text: "Available: ₱${unallocated.toStringAsFixed(2)}",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                  WidgetTextField(
+                    controller: nameController,
+                    iconData: Ionicons.pricetag_outline,
+                    hintText: 'Envelope Name (e.g. Food)',
+                  ),
+                  WidgetTextField(
+                    controller: amountController,
+                    hintText: 'Monthly Budget Amount',
+                    keyboardType: TextInputType.number,
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (val) => setModalState(() {}),
+                  ),
+                  if (amountError != null)
+                    WidgetText(
+                      text: amountError,
+                      textColor: Colors.red,
+                      fontSize: 10.sp,
+                    ),
+                  const WidgetText(
+                    text: "Category",
+                    fontWeight: FontWeight.bold,
+                  ),
+                  Row(
+                    children: ["AI", "Needs", "Wants"].map((cat) {
+                      bool isSelected = selectedCategory == cat;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () =>
+                              setModalState(() => selectedCategory = cat),
+                          child: Container(
+                            margin: EdgeInsets.symmetric(horizontal: 4.w),
+                            padding: EdgeInsets.symmetric(vertical: 10.h),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            alignment: Alignment.center,
+                            child: WidgetText(
+                              text: cat == "AI" ? "🪄 AI" : cat,
+                              textColor: isSelected
+                                  ? Colors.white
+                                  : Colors.black,
+                              fontSize: 12.sp,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: isBill,
+                        onChanged: (val) => setModalState(() => isBill = val!),
+                      ),
+                      const WidgetText(text: "Is this a Monthly Bill?"),
+                    ],
+                  ),
+                  WidgetButton(
+                    text: 'Save Envelope',
+                    onPressed:
+                        (amountError != null || nameController.text.isEmpty)
+                        ? null
+                        : () async {
+                            final name = nameController.text.trim();
+                            final amount =
+                                double.tryParse(amountController.text) ?? 0.0;
+                            final service = ref.read(envelopeServiceProvider);
+                            if (service != null) {
+                              await service.addEnvelope(
+                                name: name,
+                                amount: amount,
+                                type: isBill ? 'bill' : 'spending',
+                                category: selectedCategory,
+                                dueDate: isBill ? DateTime.now() : null,
+                              );
+                              nameController.clear();
+                              amountController.clear();
+                              if (context.mounted) Navigator.pop(context);
+                            }
+                          },
+                  ),
                 ],
               ),
-              WidgetButton(
-                text: 'Save Envelope',
-                onPressed: amountError != null
-                    ? null
-                    : () async {
-                        final name = nameController.text.trim();
-                        final amount =
-                            double.tryParse(amountController.text) ?? 0.0;
-
-                        if (name.isNotEmpty && amount > 0) {
-                          final service = ref.read(envelopeServiceProvider);
-                          if (service != null) {
-                            await service.addEnvelope(
-                              name: name,
-                              amount: amount,
-                              type: isBill ? 'bill' : 'spending',
-                              category: selectedCategory,
-                              dueDate: isBill ? DateTime.now() : null,
-                            );
-                            nameController.clear();
-                            amountController.clear();
-                            if (context.mounted) Navigator.pop(context);
-                          }
-                        }
-                      },
-              ),
-            ],
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
-    final userAsync = ref.watch(userDataProvider);
+    final unallocated = ref.watch(unallocatedBalanceProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -201,8 +203,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       ),
       body: envelopesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) =>
-            Center(child: Text("Error loading envelopes: $err")),
+        error: (err, stack) => Center(child: Text("Error: $err")),
         data: (envelopes) {
           double totalBalance = envelopes.fold(
             0,
@@ -215,29 +216,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               spacing: 8.h,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                userAsync.when(
-                  data: (user) {
-                    final income = user?.monthlyIncome ?? 0.0;
-                    final allocated = envelopes.fold(
-                      0.0,
-                      (sum, e) => sum + e.budgetAmount,
-                    );
-                    final unallocated = income - allocated;
-
-                    return _buildTotalBalanceCard(totalBalance, unallocated);
-                  },
-                  loading: () => _buildTotalBalanceCard(totalBalance, 0.0),
-                  error: (_, __) => _buildTotalBalanceCard(totalBalance, 0.0),
-                ),
-
+                _buildTotalBalanceCard(totalBalance, unallocated),
                 SizedBox(height: 8.h),
-                WidgetText(
+                const WidgetText(
                   text: "Spending Envelopes",
                   fontWeight: FontWeight.w600,
                 ),
-
                 ...envelopes.map((env) => _buildEnvelopeItem(env)),
-
                 _buildAddEnvelopeCTA(),
                 _buildAITip(ref),
               ],
@@ -280,11 +265,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
   Widget _buildEnvelopeItem(EnvelopeModel envelope) {
     double spentAmount = envelope.budgetAmount - envelope.remainingAmount;
-
     double progress = envelope.budgetAmount > 0
         ? (spentAmount / envelope.budgetAmount)
         : 0;
-
     Color progressColor = _getProgressColor(progress);
 
     return Material(
@@ -297,18 +280,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             context.navigateTo(EnvelopeDetailScreen(envelope: envelope));
           }
         },
-        onLongPress: () {
-          final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-          final user = ref.read(userDataProvider).value;
-          final income = user?.monthlyIncome ?? 0.0;
-          final allocated = envelopes.fold(
-            0.0,
-            (sum, e) => sum + e.budgetAmount,
-          );
-          final currentUnallocated = income - allocated;
-
-          showAdjustBudgetModal(context, ref, envelope, currentUnallocated);
-        },
+        onLongPress: () => showAdjustBudgetModal(context, ref, envelope),
         borderRadius: BorderRadius.circular(16.r),
         child: Container(
           padding: EdgeInsets.all(12.w),
@@ -329,7 +301,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   WidgetText(
                     text:
                         "₱${spentAmount.toInt()} / ₱${envelope.budgetAmount.toInt()}",
-                    textColor: _getProgressColor(progress),
+                    textColor: progressColor,
                     fontSize: 10.sp,
                   ),
                 ],
@@ -364,20 +336,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         radius: Radius.circular(16.r),
         dashPattern: const [6, 4],
       ),
-
       child: InkWell(
-        onTap: () {
-          final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-          final user = ref.read(userDataProvider).value;
-          final income = user?.monthlyIncome ?? 0.0;
-          final allocated = envelopes.fold(
-            0.0,
-            (sum, e) => sum + e.budgetAmount,
-          );
-          final currentUnallocated = income - allocated;
-
-          _showCreateEnvelopeModal(currentUnallocated);
-        },
+        onTap: () => _showCreateEnvelopeModal(),
         borderRadius: BorderRadius.circular(16.r),
         child: Container(
           width: double.infinity,
@@ -401,7 +361,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
   Widget _buildAITip(WidgetRef ref) {
     final aiTipAsync = ref.watch(aiTipProvider);
-
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(

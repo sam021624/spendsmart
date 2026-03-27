@@ -87,35 +87,35 @@ class GoalService {
 
   Future<void> updateGlobalSavings(double amount) async {
     try {
-      await _firestore.collection('users').doc(uid).set({
-        'totalSavings': FieldValue.increment(amount),
-      }, SetOptions(merge: true));
+      final userRef = _firestore.collection('users').doc(uid);
 
-      print("Vault Updated: +$amount");
+      await userRef.update({'totalSavings': FieldValue.increment(amount)});
+
+      debugPrint("Vault Updated: +$amount");
     } catch (e) {
-      print("Error updating vault: $e");
+      debugPrint("Update failed, attempting merge set: $e");
+      await _firestore.collection('users').doc(uid).set({
+        'totalSavings': amount,
+      }, SetOptions(merge: true));
     }
   }
 
   Future<void> allocateToGoal(GoalModel goal, double amountToAllocate) async {
     final userRef = _firestore.collection('users').doc(uid);
-    final goalRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('goals')
-        .doc(goal.id);
+    final goalRef = userRef.collection('goals').doc(goal.id);
 
     return _firestore.runTransaction((transaction) async {
       final userSnap = await transaction.get(userRef);
-      double currentGlobal = (userSnap.data()?['totalSavings'] ?? 0.0)
+
+      double currentVault = (userSnap.data()?['totalSavings'] ?? 0.0)
           .toDouble();
 
-      if (currentGlobal < amountToAllocate) {
+      if (currentVault < amountToAllocate) {
         throw Exception("Insufficient savings in vault!");
       }
 
       transaction.update(userRef, {
-        'totalSavings': currentGlobal - amountToAllocate,
+        'totalSavings': currentVault - amountToAllocate,
       });
 
       transaction.update(goalRef, {
