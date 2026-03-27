@@ -52,19 +52,21 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
-        // Watch the global balance inside the modal builder
         final unallocated = ref.watch(unallocatedBalanceProvider);
 
         return StatefulBuilder(
           builder: (context, setModalState) {
             String? amountError;
-            final enteredAmount = double.tryParse(amountController.text) ?? 0.0;
+            final amountText = amountController.text.trim();
+            final enteredAmount = double.tryParse(amountText) ?? 0.0;
 
-            if (unallocated <= 0 && enteredAmount > 0) {
-              amountError = "No unallocated funds available.";
-            } else if (enteredAmount > unallocated) {
-              amountError =
-                  "Exceeds available ₱${unallocated.toStringAsFixed(2)}";
+            if (enteredAmount > 0) {
+              if (unallocated <= 0) {
+                amountError = "No unallocated funds available.";
+              } else if (enteredAmount > unallocated) {
+                amountError =
+                    "Exceeds available ₱${unallocated.toStringAsFixed(2)}";
+              }
             }
 
             return Padding(
@@ -158,6 +160,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                             final name = nameController.text.trim();
                             final amount =
                                 double.tryParse(amountController.text) ?? 0.0;
+
                             final service = ref.read(envelopeServiceProvider);
                             if (service != null) {
                               await service.addEnvelope(
@@ -269,6 +272,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         ? (spentAmount / envelope.budgetAmount)
         : 0;
     Color progressColor = _getProgressColor(progress);
+    final bool isNotAllocated = envelope.budgetAmount <= 0;
 
     return Material(
       color: Colors.transparent,
@@ -299,10 +303,14 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 children: [
                   WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
                   WidgetText(
-                    text:
-                        "₱${spentAmount.toInt()} / ₱${envelope.budgetAmount.toInt()}",
-                    textColor: progressColor,
+                    text: isNotAllocated
+                        ? "UNALLOCATED"
+                        : "₱${spentAmount.toInt()} / ₱${envelope.budgetAmount.toInt()}",
+                    textColor: isNotAllocated ? Colors.grey : progressColor,
                     fontSize: 10.sp,
+                    fontWeight: isNotAllocated
+                        ? FontWeight.bold
+                        : FontWeight.normal,
                   ),
                 ],
               ),

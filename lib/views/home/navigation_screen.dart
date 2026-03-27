@@ -40,16 +40,12 @@ class _NavigationScreenState extends State<NavigationScreen> {
     return Scaffold(
       body: IndexedStack(index: _selectedIndex, children: _pages),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          _showTransactionModal(context);
-        },
+        onPressed: () => _showTransactionModal(context),
         backgroundColor: AppColors.primary,
         shape: const CircleBorder(),
         child: const Icon(Ionicons.add, size: 30, color: Colors.white),
       ),
-
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-
       bottomNavigationBar: BottomAppBar(
         color: AppColors.lightGrey,
         shape: const CircularNotchedRectangle(),
@@ -60,7 +56,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _navItem(
                     Ionicons.wallet_outline,
@@ -72,7 +67,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
                 ],
               ),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _navItem(
                     Ionicons.analytics_outline,
@@ -116,7 +110,9 @@ class _NavigationScreenState extends State<NavigationScreen> {
   void _showTransactionModal(BuildContext context) {
     final TextEditingController amountController = TextEditingController();
     final TextEditingController productNameController = TextEditingController();
-    String? selectedEnvelopeId;
+
+    final ValueNotifier<String?> selectedId = ValueNotifier<String?>(null);
+    final ValueNotifier<double> selectedBudget = ValueNotifier<double>(0.0);
 
     showModalBottomSheet(
       context: context,
@@ -133,38 +129,42 @@ class _NavigationScreenState extends State<NavigationScreen> {
               left: 20.w,
               right: 20.w,
               top: 20.h,
-              bottom: MediaQuery.of(context).viewInsets.bottom,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8.h,
               children: [
                 WidgetText(
                   text: "Log Expense",
                   fontSize: 18.sp,
                   fontWeight: FontWeight.bold,
                 ),
+                SizedBox(height: 16.h),
                 WidgetTextField(
                   controller: productNameController,
                   hintText: "What did you buy? (e.g. Starbucks)",
                   iconData: Ionicons.create_outline,
                 ),
+                SizedBox(height: 12.h),
                 WidgetTextField(
                   controller: amountController,
                   hintText: "0.00",
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   iconData: Ionicons.cash_outline,
                 ),
+                SizedBox(height: 12.h),
 
                 envelopesAsync.when(
                   data: (envelopes) {
-                    // FILTER: Only include envelopes where the type is 'spending'
                     final spendingEnvelopes = envelopes
                         .where((env) => env.type == 'spending')
                         .toList();
 
                     return DropdownButtonFormField<String>(
+                      isExpanded: true,
                       decoration: InputDecoration(
                         prefixIcon: const Icon(
                           Ionicons.wallet_outline,
@@ -175,19 +175,32 @@ class _NavigationScreenState extends State<NavigationScreen> {
                         ),
                         hintText: "Select Spending Category",
                       ),
-                      // Use the filtered list here
-                      items: spendingEnvelopes
-                          .map(
-                            (env) => DropdownMenuItem(
-                              value: env.id,
-                              child: WidgetText(
-                                text: env.name,
-                                fontSize: 14.sp,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) => selectedEnvelopeId = val,
+                      items: spendingEnvelopes.map((env) {
+                        final bool isZero = env.budgetAmount <= 0;
+                        return DropdownMenuItem(
+                          value: env.id,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              WidgetText(text: env.name, fontSize: 14.sp),
+                              if (isZero)
+                                WidgetText(
+                                  text: "(Unallocated)",
+                                  fontSize: 10.sp,
+                                  textColor: Colors.redAccent,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        selectedId.value = val;
+                        final match = spendingEnvelopes.firstWhere(
+                          (e) => e.id == val,
+                        );
+                        selectedBudget.value = match.budgetAmount;
+                      },
                     );
                   },
                   loading: () =>
@@ -197,23 +210,39 @@ class _NavigationScreenState extends State<NavigationScreen> {
                     textColor: Colors.red,
                   ),
                 ),
-                WidgetButton(
-                  text: "Deduct from Envelope",
-                  onPressed: () async {
-                    final amount = double.tryParse(amountController.text) ?? 0;
-                    if (selectedEnvelopeId != null && amount > 0) {
-                      await ref
-                          .read(envelopeServiceProvider)!
-                          .addTransaction(
-                            envelopeId: selectedEnvelopeId!,
-                            amount: amount,
-                            productName: productNameController.text,
-                          );
-                      if (context.mounted) Navigator.pop(context);
-                    }
+
+                SizedBox(height: 20.h),
+
+                ValueListenableBuilder<double>(
+                  valueListenable: selectedBudget,
+                  builder: (context, budget, child) {
+                    final bool isBlocked =
+                        budget <= 0 && selectedId.value != null;
+
+                    return WidgetButton(
+                      text: isBlocked
+                          ? "Allocate Budget First"
+                          : "Deduct from Envelope",
+                      onPressed: isBlocked
+                          ? null
+                          : () async {
+                              final amount =
+                                  double.tryParse(amountController.text) ?? 0;
+
+                              if (selectedId.value != null && amount > 0) {
+                                await ref
+                                    .read(envelopeServiceProvider)!
+                                    .addTransaction(
+                                      envelopeId: selectedId.value!,
+                                      amount: amount,
+                                      productName: productNameController.text,
+                                    );
+                                if (context.mounted) Navigator.pop(context);
+                              }
+                            },
+                    );
                   },
                 ),
-                SizedBox(height: 16.h),
               ],
             ),
           );
