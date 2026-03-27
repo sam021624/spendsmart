@@ -20,8 +20,24 @@ class BillsScreen extends ConsumerWidget {
 
   const BillsScreen({super.key, required this.envelopeId});
 
-  // --- MODAL: CREATE NEW BILL ---
   void _showCreateBillModal(BuildContext context, WidgetRef ref) async {
+    final envelopes = ref.read(envelopesStreamProvider).value ?? [];
+    final parentEnvelope = envelopes.firstWhere((e) => e.id == envelopeId);
+
+    if (parentEnvelope.budgetAmount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: WidgetText(
+            text:
+                "Cannot add bills to an unallocated envelope. Set a budget first!",
+            textColor: Colors.white,
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     final DateTime? pickedDate = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
