@@ -100,7 +100,6 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                 }
               },
             ),
-            SizedBox(height: 8.h),
           ],
         ),
       ),

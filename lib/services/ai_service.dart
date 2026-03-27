@@ -11,12 +11,10 @@ import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import '../../models/envelope_model.dart';
 
-// Holds the last successful response from the AI
 final lastAiResponseProvider = StateProvider<String>(
   (ref) => "Analyzing your spending...",
 );
 
-// Tracks how many transactions have happened since the last refresh
 final transactionCountSinceLastAiProvider = StateProvider<int>((ref) => 0);
 
 class AIService {
@@ -43,7 +41,7 @@ class AIService {
           bills,
           goals,
         ) ??
-        _generateLocalTip(envelopes);
+        _generateLocalTip(envelopes, goals: goals);
   }
 
   Future<String?> _tryModel(
@@ -54,34 +52,135 @@ class AIService {
     List<GoalModel> goals,
   ) async {
     try {
-      final envelopeStatus = envelopes
-          .map((e) => "${e.name}: ₱${e.remainingAmount}/${e.budgetAmount}")
-          .join(", ");
-
-      final unpaidBills = bills.where((b) => !b.isPaid).toList();
-      final billStatus = unpaidBills.isEmpty
-          ? "All bills paid!"
-          : unpaidBills
-                .map(
-                  (b) => "${b.name} (Due Day ${b.dueDate.day}): ₱${b.amount}",
-                )
-                .join(", ");
-
-      final recentTx = transactions
-          .take(10)
-          .map((t) => "- ₱${t.amount} on ${t.productName}")
+      final envelopeLines = envelopes
+          .map((e) {
+            final pct = e.budgetAmount > 0
+                ? ((1 - e.remainingAmount / e.budgetAmount) * 100)
+                      .clamp(0, 100)
+                      .toStringAsFixed(0)
+                : "0";
+            final status = e.remainingAmount <= 0
+                ? "OVERSPENT"
+                : e.remainingAmount < e.budgetAmount * 0.2
+                ? "ALMOST EMPTY"
+                : "OK";
+            return "  • ${e.name}: spent ₱${(e.budgetAmount - e.remainingAmount).toStringAsFixed(2)} of ₱${e.budgetAmount.toStringAsFixed(2)} ($pct% used) [$status]";
+          })
           .join("\n");
 
-      final daysLeft =
-          DateTime(DateTime.now().year, DateTime.now().month + 1, 0).day -
-          DateTime.now().day;
+      final today = DateTime.now();
+      final unpaidBills = bills.where((b) => !b.isPaid).toList();
+      final totalUnpaid = unpaidBills.fold<double>(
+        0,
+        (sum, b) => sum + b.amount,
+      );
+      final billLines = unpaidBills.isEmpty
+          ? "  • All bills paid for this month."
+          : unpaidBills
+                .map((b) {
+                  final daysUntil = b.dueDate.day - today.day;
+                  final urgency = daysUntil <= 3
+                      ? "⚠ DUE SOON"
+                      : daysUntil <= 7
+                      ? "upcoming"
+                      : "later";
+                  return "  • ${b.name}: ₱${b.amount.toStringAsFixed(2)} — due in $daysUntil day(s) [$urgency]";
+                })
+                .join("\n");
 
-      final goalSummary = goals
-          .map((g) {
-            double percent = (g.currentAmount / g.targetAmount) * 100;
-            return "${g.title} (${percent.toStringAsFixed(0)}% done)";
-          })
-          .join(", ");
+      final recentTx = transactions.take(20).toList();
+
+      final spendingByCategory = <String, double>{};
+      for (final t in recentTx) {
+        spendingByCategory[t.productName] =
+            (spendingByCategory[t.productName] ?? 0) + t.amount;
+      }
+      final topSpending = spendingByCategory.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final topSpendingLines = topSpending
+          .take(5)
+          .map((e) => "  • ${e.key}: ₱${e.value.toStringAsFixed(2)}")
+          .join("\n");
+
+      final txLines = recentTx
+          .take(10)
+          .map((t) => "  • ₱${t.amount.toStringAsFixed(2)} — ${t.productName}")
+          .join("\n");
+
+      final completedGoals = goals
+          .where((g) => g.currentAmount >= g.targetAmount)
+          .toList();
+      final activeGoals = goals
+          .where((g) => g.currentAmount < g.targetAmount)
+          .toList();
+
+      final goalLines = goals.isEmpty
+          ? "  • No active goals set."
+          : [
+              if (completedGoals.isNotEmpty)
+                ...completedGoals.map(
+                  (g) =>
+                      "  • ${g.title}: ✅ COMPLETED (₱${g.targetAmount.toStringAsFixed(2)} reached) — redirect surplus to general savings",
+                ),
+              if (activeGoals.isNotEmpty)
+                ...activeGoals.map((g) {
+                  final percent = g.targetAmount > 0
+                      ? ((g.currentAmount / g.targetAmount) * 100)
+                            .clamp(0, 100)
+                            .toStringAsFixed(1)
+                      : "0";
+                  final remaining = g.targetAmount - g.currentAmount;
+                  return "  • ${g.title}: ₱${g.currentAmount.toStringAsFixed(2)} saved of ₱${g.targetAmount.toStringAsFixed(2)} ($percent% complete, ₱${remaining.toStringAsFixed(2)} to go)";
+                }),
+              if (activeGoals.isEmpty && completedGoals.isNotEmpty)
+                "  • All goals completed! User has no remaining targets — savings focus recommended.",
+            ].join("\n");
+
+      final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
+      final daysLeft = daysInMonth - today.day;
+      final monthProgress = ((today.day / daysInMonth) * 100).toStringAsFixed(
+        0,
+      );
+
+      final systemPrompt = """
+You are SpendSmart's personal financial coach — warm, practical, and specific.
+The user manages their money using the envelope budgeting method, where each envelope has a fixed spending limit per month.
+
+Your job:
+1. Identify the user's most pressing financial risk right now (overspending, upcoming bills, stalled goals, etc.).
+2. Give ONE clear, actionable recommendation they can act on TODAY.
+3. If a goal is marked COMPLETED, never suggest allocating more to it — instead recommend redirecting that freed-up budget toward general savings or an emergency fund.
+4. If all goals are completed, shift focus entirely to building savings or suggest the user set a new goal.
+4. Be specific — reference actual envelope names, bill names, or goal names from the data.
+5. Keep the tone encouraging but honest. Don't sugarcoat overspending.
+
+Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".
+""";
+
+      final userPrompt =
+          """
+Here is my current financial snapshot:
+
+📅 TIME CONTEXT
+  • Day ${today.day} of $daysInMonth ($monthProgress% through the month, $daysLeft days remaining)
+
+💼 ENVELOPE BUDGETS
+$envelopeLines
+
+🧾 UPCOMING BILLS (Unpaid total: ₱${totalUnpaid.toStringAsFixed(2)})
+$billLines
+
+🎯 SAVINGS GOALS
+$goalLines
+
+💸 TOP SPENDING CATEGORIES (recent)
+$topSpendingLines
+
+🕐 RECENT TRANSACTIONS
+$txLines
+
+Based on my spending habits and the data above, what is the ONE most important thing I should do right now to stay on track and move closer to my goals?
+""";
 
       final response = await http.post(
         Uri.parse(_url),
@@ -91,24 +190,11 @@ class AIService {
         },
         body: jsonEncode({
           "model": model,
-          "max_tokens": model.contains("gpt-5") ? 1000 : 100,
+          "max_tokens": 200,
+          "temperature": 0.7,
           "messages": [
-            {
-              "role": "system",
-              "content":
-                  "You are a financial coach. Reply with exactly ONE sentence under 15 words. "
-                  "Be direct. No explanation needed.",
-            },
-            {
-              "role": "user",
-              "content":
-                  "Envelopes: $envelopeStatus\n"
-                  "Bills due: $billStatus\n"
-                  "Goals: $goalSummary\n"
-                  "Days left in month: $daysLeft\n"
-                  "Recent transactions: $recentTx\n\n"
-                  "Give one coaching sentence under 15 words.",
-            },
+            {"role": "system", "content": systemPrompt},
+            {"role": "user", "content": userPrompt},
           ],
         }),
       );
@@ -137,48 +223,104 @@ class AIService {
   }
 }
 
-String _generateLocalTip(List<EnvelopeModel> envelopes) {
+String _generateLocalTip(
+  List<EnvelopeModel> envelopes, {
+  List<GoalModel> goals = const [],
+}) {
   final overspent = envelopes.where((e) => e.remainingAmount <= 0).toList();
+  final almostEmpty = envelopes
+      .where(
+        (e) =>
+            e.remainingAmount > 0 && e.remainingAmount < e.budgetAmount * 0.15,
+      )
+      .toList();
+
+  final completedGoals = goals
+      .where((g) => g.currentAmount >= g.targetAmount)
+      .toList();
+  final allGoalsCompleted =
+      goals.isNotEmpty && completedGoals.length == goals.length;
+
   if (overspent.isNotEmpty) {
-    return "Budget for ${overspent.first.name} is empty. Adjust carefully!";
+    return "Your ${overspent.first.name} envelope is empty — pause spending there and review if you can reallocate from another envelope.";
   }
-  return "Track your expenses daily to stay within your limits.";
+  if (almostEmpty.isNotEmpty) {
+    return "Your ${almostEmpty.first.name} envelope is nearly empty. Slow down on that category to finish the month comfortably.";
+  }
+  if (allGoalsCompleted) {
+    return "Amazing — all your goals are complete! Redirect your usual goal contributions to a savings or emergency fund.";
+  }
+  if (completedGoals.isNotEmpty) {
+    return "You've completed the ${completedGoals.first.title} goal! Put that freed-up budget into savings while you work on your remaining goals.";
+  }
+  return "You're on track! Consider moving any leftover envelope budget toward your savings goals before month-end.";
 }
 
 final aiServiceProvider = Provider((ref) => AIService());
 
-final aiTipProvider = FutureProvider<String>((ref) async {
-  ref.keepAlive();
+class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
+  AiTipNotifier(this._ref) : super(const AsyncValue.loading()) {
+    _init();
+  }
+  final Ref _ref;
+  bool _isFetching = false;
 
-  final envelopes = ref.watch(envelopesStreamProvider).value ?? [];
-  final bills = ref.watch(allBillsStreamProvider).value ?? [];
-  final transactions = ref.watch(allTransactionsStreamProvider).value ?? [];
-  final goals = ref.watch(goalsStreamProvider).value ?? [];
+  void _init() {
+    _ref.listen<AsyncValue<List<TransactionModel>>>(
+      allTransactionsStreamProvider,
+      (previous, next) {
+        final transactions = next.value ?? [];
+        if (transactions.isEmpty) return;
 
-  final lastResponse = ref.read(lastAiResponseProvider);
-  final countSinceLast = ref.read(transactionCountSinceLastAiProvider);
+        final lastCount = _ref.read(transactionCountSinceLastAiProvider);
+        final currentCount = transactions.length;
 
-  bool shouldRefresh =
-      lastResponse == "Analyzing your spending..." ||
-      transactions.length >= (countSinceLast + 5);
+        bool isFirstRun =
+            _ref.read(lastAiResponseProvider) == "Analyzing your spending...";
+        bool thresholdMet = currentCount >= (lastCount + 5);
 
-  if (!shouldRefresh) {
-    return lastResponse;
+        if ((isFirstRun || thresholdMet) && !_isFetching) {
+          fetchNewTip(transactions);
+        }
+      },
+      fireImmediately: true,
+    );
   }
 
-  final newTip = await ref
-      .read(aiServiceProvider)
-      .getBudgetTip(
-        envelopes: envelopes,
-        bills: bills,
-        transactions: transactions,
-        goals: goals,
-      );
+  Future<void> fetchNewTip(List<TransactionModel> transactions) async {
+    _isFetching = true;
 
-  // Update State
-  ref.read(lastAiResponseProvider.notifier).state = newTip;
-  ref.read(transactionCountSinceLastAiProvider.notifier).state =
-      transactions.length;
+    state = const AsyncValue.loading();
 
-  return newTip;
+    final envelopes = _ref.read(envelopesStreamProvider).value ?? [];
+    final bills = _ref.read(allBillsStreamProvider).value ?? [];
+    final goals = _ref.read(goalsStreamProvider).value ?? [];
+
+    try {
+      final newTip = await _ref
+          .read(aiServiceProvider)
+          .getBudgetTip(
+            envelopes: envelopes,
+            transactions: transactions,
+            bills: bills,
+            goals: goals,
+          );
+
+      _ref.read(lastAiResponseProvider.notifier).state = newTip;
+      _ref.read(transactionCountSinceLastAiProvider.notifier).state =
+          transactions.length;
+
+      state = AsyncValue.data(newTip);
+    } catch (e, stack) {
+      state = AsyncValue.error(e, stack);
+    } finally {
+      _isFetching = false;
+    }
+  }
+}
+
+final aiTipProvider = StateNotifierProvider<AiTipNotifier, AsyncValue<String>>((
+  ref,
+) {
+  return AiTipNotifier(ref);
 });

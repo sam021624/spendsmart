@@ -5,6 +5,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/goal_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
 
@@ -16,6 +17,7 @@ class GoalsScreen extends ConsumerWidget {
     final goalsAsync = ref.watch(goalsStreamProvider);
 
     final vaultAsync = ref.watch(vaultBalanceProvider);
+    final unallocatedBalance = ref.watch(unallocatedBalanceProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -35,7 +37,12 @@ class GoalsScreen extends ConsumerWidget {
             return ListView(
               padding: const EdgeInsets.all(16.0),
               children: [
-                _buildGoalSummaryCard(context, ref, vaultBalance),
+                _buildGoalSummaryCard(
+                  context,
+                  ref,
+                  vaultBalance,
+                  unallocatedBalance,
+                ),
                 const SizedBox(height: 8),
                 ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
                 const SizedBox(height: 8),
@@ -52,6 +59,7 @@ class GoalsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     double globalSavings,
+    double unallocated,
   ) {
     return Container(
       padding: EdgeInsets.all(16.w),
@@ -70,12 +78,39 @@ class GoalsScreen extends ConsumerWidget {
             fontSize: 26.sp,
             fontWeight: FontWeight.bold,
           ),
-          TextButton(
-            onPressed: () => showAddSavingsModal(context, ref),
-            child: const WidgetText(
-              text: "+ Add to Vault",
-              textColor: AppColors.white,
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const WidgetText(
+                    text: "Available to Save",
+                    textColor: Colors.white60,
+                    fontSize: 10,
+                  ),
+                  WidgetText(
+                    text: "₱ ${unallocated.toStringAsFixed(2)}",
+                    textColor: unallocated > 0
+                        ? Colors.greenAccent
+                        : Colors.white70,
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ],
+              ),
+              ElevatedButton(
+                onPressed: () => showAddSavingsModal(context, ref),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text("+ Deposit"),
+              ),
+            ],
           ),
         ],
       ),
@@ -179,8 +214,11 @@ class GoalsScreen extends ConsumerWidget {
   Widget _buildCreateGoalButton(BuildContext context, WidgetRef ref) {
     return OutlinedButton.icon(
       onPressed: () => showCreateGoalModal(context, ref),
-      icon: const Icon(Icons.add),
-      label: const Text("Create a New Goal"),
+      icon: const Icon(Icons.add, color: AppColors.primary),
+      label: const WidgetText(
+        text: "Create a New Goal",
+        textColor: AppColors.primary,
+      ),
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
