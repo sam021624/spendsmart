@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
@@ -152,9 +153,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _buildSpendingPieChart(List<EnvelopeModel> envelopes) {
-    double totalSpent = envelopes.fold(
+    double totalBudget = envelopes.fold(0, (sum, e) => sum + e.budgetAmount);
+
+    double totalRemaining = envelopes.fold(
       0,
-      (sum, e) => sum + (e.budgetAmount - e.remainingAmount),
+      (sum, e) => sum + e.remainingAmount,
     );
 
     return Column(
@@ -165,23 +168,35 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             PieChartData(
               sectionsSpace: 2,
               centerSpaceRadius: 40.r,
-              sections: envelopes.map((e) {
-                final spent = e.budgetAmount - e.remainingAmount;
-                final value = spent > 0 ? spent : 0.1;
-                return PieChartSectionData(
-                  color: _getCategoryColor(e.name),
-                  value: value,
-                  title: spent > 0
-                      ? "${((spent / totalSpent) * 100).toStringAsFixed(0)}%"
+              sections: [
+                ...envelopes.map((e) {
+                  final spent = e.budgetAmount - e.remainingAmount;
+                  if (spent <= 0) return null;
+
+                  return PieChartSectionData(
+                    color: _getCategoryColor(e.name),
+                    value: spent,
+                    title:
+                        "${((spent / totalBudget) * 100).toStringAsFixed(0)}%",
+                    radius: 50.r,
+                    titleStyle: TextStyle(
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  );
+                }).whereType<PieChartSectionData>(),
+
+                PieChartSectionData(
+                  color: Colors.grey.withOpacity(0.2),
+                  value: totalRemaining > 0 ? totalRemaining : 0.1,
+                  title: totalRemaining > 0
+                      ? "${((totalRemaining / totalBudget) * 100).toStringAsFixed(0)}%"
                       : "",
-                  radius: 50.r,
-                  titleStyle: TextStyle(
-                    fontSize: 10.sp,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                );
-              }).toList(),
+                  radius: 45.r,
+                  titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
+                ),
+              ],
             ),
           ),
         ),
@@ -192,6 +207,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   Widget _buildSpendingBarChart(List<EnvelopeModel> envelopes) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           height: 250.h,
@@ -203,7 +219,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     0.0,
                     (max, e) => e.budgetAmount > max ? e.budgetAmount : max,
                   ) *
-                  1.2,
+                  1.3,
               gridData: const FlGridData(show: false),
               borderData: FlBorderData(show: false),
               titlesData: FlTitlesData(
@@ -211,21 +227,21 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
+                    reservedSize: 40.h,
                     getTitlesWidget: (value, meta) {
-                      if (value.toInt() >= 0 &&
-                          value.toInt() < envelopes.length) {
+                      final index = value.toInt();
+                      if (index >= 0 && index < envelopes.length) {
                         return Padding(
-                          padding: EdgeInsets.only(top: 8.h),
+                          padding: EdgeInsets.only(top: 10.h),
                           child: WidgetText(
-                            text: envelopes[value.toInt()].name,
-                            fontSize: 10.sp,
+                            text: envelopes[index].name,
+                            fontSize: 9.sp,
                             textColor: Colors.grey,
                           ),
                         );
                       }
                       return const SizedBox();
                     },
-                    reservedSize: 30,
                   ),
                 ),
                 leftTitles: const AxisTitles(
@@ -239,63 +255,204 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 ),
               ),
               barGroups: envelopes.asMap().entries.map((entry) {
-                final spent =
-                    entry.value.budgetAmount - entry.value.remainingAmount;
-                final displaySpent = spent <= 0
-                    ? (entry.value.budgetAmount * 0.05)
-                    : spent;
+                final e = entry.value;
+                final spent = e.budgetAmount - e.remainingAmount;
+                final displaySpent = spent < 0 ? 0.0 : spent;
 
                 return BarChartGroupData(
                   x: entry.key,
+                  showingTooltipIndicators: [0],
                   barRods: [
                     BarChartRodData(
                       toY: displaySpent,
-                      color: _getCategoryColor(entry.value.name),
-                      width: 25.w,
-                      borderRadius: BorderRadius.circular(6.r),
+                      color: _getCategoryColor(e.name),
+                      width: 22.w,
+                      borderRadius: BorderRadius.only(
+                        topLeft: Radius.circular(6.r),
+                        topRight: Radius.circular(6.r),
+                      ),
                       backDrawRodData: BackgroundBarChartRodData(
                         show: true,
-                        toY: entry.value.budgetAmount,
+                        toY: e.budgetAmount,
                         color: Colors.grey.withOpacity(0.1),
                       ),
                     ),
                   ],
                 );
               }).toList(),
+              barTouchData: BarTouchData(
+                enabled: false,
+                touchTooltipData: BarTouchTooltipData(
+                  getTooltipColor: (_) => Colors.transparent,
+                  tooltipPadding: EdgeInsets.zero,
+                  tooltipMargin: 8,
+                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                    return BarTooltipItem(
+                      "₱${rod.toY.toInt()}",
+                      TextStyle(
+                        color: _getCategoryColor(envelopes[groupIndex].name),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10.sp,
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
-        SizedBox(height: 10.h),
         _buildLegend(envelopes),
       ],
     );
   }
 
   Widget _buildLegend(List<EnvelopeModel> envelopes) {
+    final totalBudget = envelopes.fold(0.0, (sum, e) => sum + e.budgetAmount);
+    final totalRemaining = envelopes.fold(
+      0.0,
+      (sum, e) => sum + e.remainingAmount,
+    );
+    final totalSpent = totalBudget - totalRemaining;
+
     return Padding(
-      padding: EdgeInsets.only(top: 16.h),
-      child: Wrap(
-        spacing: 12.w,
-        runSpacing: 8.h,
-        children: envelopes.map((e) => _buildLegendItem(e.name)).toList(),
+      padding: EdgeInsets.only(top: 8.h),
+      child: Column(
+        children: [
+          ...envelopes.map((e) => _buildLegendItem(e, totalBudget)),
+
+          _buildUnusedLegendItem(totalRemaining, totalBudget),
+
+          _buildTotalRow(totalSpent, totalBudget),
+        ],
       ),
     );
   }
 
-  Widget _buildLegendItem(String name) {
+  Widget _buildLegendItem(EnvelopeModel e, double totalBudget) {
+    final spent = e.budgetAmount - e.remainingAmount;
+    final percentage = totalBudget > 0
+        ? (spent / totalBudget * 100).toInt()
+        : 0;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 6.h),
+      child: Row(
+        children: [
+          Container(
+            width: 10.w,
+            height: 10.w,
+            decoration: BoxDecoration(
+              color: _getCategoryColor(e.name),
+              shape: BoxShape.circle,
+            ),
+          ),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: WidgetText(
+              text: e.name,
+              fontSize: 13.sp,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          Row(
+            children: [
+              WidgetText(
+                text: "$percentage% ",
+                fontSize: 12.sp,
+                textColor: Colors.grey,
+              ),
+              WidgetText(
+                text: "₱${spent.toInt()}",
+                fontSize: 13.sp,
+                fontWeight: FontWeight.bold,
+                textColor: spent >= e.budgetAmount ? Colors.red : Colors.black,
+              ),
+              WidgetText(
+                text: " / ₱${e.budgetAmount.toInt()}",
+                fontSize: 12.sp,
+                textColor: Colors.grey,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUnusedLegendItem(double remaining, double totalBudget) {
+    final percentage = totalBudget > 0
+        ? (remaining / totalBudget * 100).toInt()
+        : 0;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 6.h),
+      child: Row(
+        children: [
+          Container(
+            width: 10.w,
+            height: 10.w,
+            decoration: BoxDecoration(
+              color: Colors.grey.withOpacity(0.4),
+              shape: BoxShape.circle,
+            ),
+          ),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: WidgetText(
+              text: "Unused Budget",
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+            ),
+          ),
+          Row(
+            children: [
+              WidgetText(
+                text: "$percentage% ",
+                fontSize: 12.sp,
+                textColor: Colors.grey,
+              ),
+              WidgetText(
+                text: "₱${remaining.toInt()}",
+                fontSize: 13.sp,
+                fontWeight: FontWeight.bold,
+                textColor: Colors.grey,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalRow(double spent, double budget) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 10.w,
-          height: 10.w,
-          decoration: BoxDecoration(
-            color: _getCategoryColor(name),
-            shape: BoxShape.circle,
+        Icon(Ionicons.calculator_outline, size: 14.sp, color: Colors.grey),
+        SizedBox(width: 10.w),
+
+        const Expanded(
+          child: WidgetText(
+            text: "Total Monthly Spending",
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
           ),
         ),
-        SizedBox(width: 6.w),
-        WidgetText(text: name, fontSize: 11.sp),
+
+        Row(
+          children: [
+            WidgetText(
+              text: "₱${spent.toInt()}",
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+              textColor: spent > budget ? Colors.red : AppColors.primary,
+            ),
+            WidgetText(
+              text: " / ₱${budget.toInt()}",
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+            ),
+          ],
+        ),
       ],
     );
   }
