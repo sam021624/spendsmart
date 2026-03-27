@@ -11,7 +11,6 @@ class GoalService {
 
   GoalService(this.uid);
 
-  // Stream of Goals
   Stream<List<GoalModel>> getGoals() {
     return _firestore
         .collection('users')
@@ -26,7 +25,6 @@ class GoalService {
         );
   }
 
-  // Add a new Goal
   Future<void> addGoal(GoalModel goal) async {
     final docRef = _firestore
         .collection('users')
@@ -86,6 +84,45 @@ class GoalService {
           'iconCode': iconCode,
         });
   }
+
+  Future<void> updateGlobalSavings(double amount) async {
+    try {
+      await _firestore.collection('users').doc(uid).set({
+        'totalSavings': FieldValue.increment(amount),
+      }, SetOptions(merge: true));
+
+      print("Vault Updated: +$amount");
+    } catch (e) {
+      print("Error updating vault: $e");
+    }
+  }
+
+  Future<void> allocateToGoal(GoalModel goal, double amountToAllocate) async {
+    final userRef = _firestore.collection('users').doc(uid);
+    final goalRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goal.id);
+
+    return _firestore.runTransaction((transaction) async {
+      final userSnap = await transaction.get(userRef);
+      double currentGlobal = (userSnap.data()?['totalSavings'] ?? 0.0)
+          .toDouble();
+
+      if (currentGlobal < amountToAllocate) {
+        throw Exception("Insufficient savings in vault!");
+      }
+
+      transaction.update(userRef, {
+        'totalSavings': currentGlobal - amountToAllocate,
+      });
+
+      transaction.update(goalRef, {
+        'currentAmount': goal.currentAmount + amountToAllocate,
+      });
+    });
+  }
 }
 
 final goalServiceProvider = Provider<GoalService?>((ref) {
@@ -97,4 +134,18 @@ final goalServiceProvider = Provider<GoalService?>((ref) {
 final goalsStreamProvider = StreamProvider<List<GoalModel>>((ref) {
   final service = ref.watch(goalServiceProvider);
   return service != null ? service.getGoals() : Stream.value([]);
+});
+
+final vaultBalanceProvider = StreamProvider<double>((ref) {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return Stream.value(0.0);
+
+  return FirebaseFirestore.instance
+      .collection('users')
+      .doc(user.uid)
+      .snapshots()
+      .map((snapshot) {
+        final data = snapshot.data();
+        return (data?['totalSavings'] ?? 0.0).toDouble();
+      });
 });

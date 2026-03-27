@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/services/goal_service.dart';
@@ -14,6 +15,8 @@ class GoalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalsStreamProvider);
 
+    final vaultAsync = ref.watch(vaultBalanceProvider);
+
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
@@ -22,48 +25,57 @@ class GoalsScreen extends ConsumerWidget {
           fontWeight: FontWeight.bold,
         ),
       ),
-      body: goalsAsync.when(
+      body: vaultAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Error: $err")),
-        data: (goals) {
-          double totalSaved = goals.fold(0, (sum, g) => sum + g.currentAmount);
-
-          return ListView(
-            padding: const EdgeInsets.all(16.0),
-            children: [
-              _buildGoalSummaryCard(totalSaved),
-              const SizedBox(height: 8),
-
-              ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
-
-              const SizedBox(height: 8),
-              _buildCreateGoalButton(context, ref),
-            ],
-          );
-        },
+        data: (vaultBalance) => goalsAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (err, _) => Center(child: Text("Error: $err")),
+          data: (goals) {
+            return ListView(
+              padding: const EdgeInsets.all(16.0),
+              children: [
+                _buildGoalSummaryCard(context, ref, vaultBalance),
+                const SizedBox(height: 8),
+                ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
+                const SizedBox(height: 8),
+                _buildCreateGoalButton(context, ref),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _buildGoalSummaryCard(double total) {
+  Widget _buildGoalSummaryCard(
+    BuildContext context,
+    WidgetRef ref,
+    double globalSavings,
+  ) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF00B4DB), Color(0xFF0083B0)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(24.r),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4.h,
         children: [
-          const WidgetText(text: "Total Savings", textColor: AppColors.white),
+          const WidgetText(text: "Savings Vault", textColor: Colors.white70),
           WidgetText(
-            text: "₱ ${total.toStringAsFixed(2)}",
+            text: "₱ ${globalSavings.toStringAsFixed(2)}",
             textColor: Colors.white,
-            fontSize: 24.sp,
+            fontSize: 26.sp,
             fontWeight: FontWeight.bold,
+          ),
+          TextButton(
+            onPressed: () => showAddSavingsModal(context, ref),
+            child: const WidgetText(
+              text: "+ Add to Vault",
+              textColor: AppColors.white,
+            ),
           ),
         ],
       ),
@@ -78,7 +90,7 @@ class GoalsScreen extends ConsumerWidget {
     Color goalColor = Color(goal.colorValue);
 
     return GestureDetector(
-      onTap: () => GoalModals.showEditGoalModal(context, ref, goal),
+      onTap: () => showEditGoalModal(context, ref, goal),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
@@ -153,6 +165,11 @@ class GoalsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            WidgetButton(
+              onPressed: () => showAllocationModal(context, ref, goal),
+              text: "Allocate from Vault",
+            ),
           ],
         ),
       ),
@@ -161,7 +178,7 @@ class GoalsScreen extends ConsumerWidget {
 
   Widget _buildCreateGoalButton(BuildContext context, WidgetRef ref) {
     return OutlinedButton.icon(
-      onPressed: () => GoalModals.showCreateGoalModal(context, ref),
+      onPressed: () => showCreateGoalModal(context, ref),
       icon: const Icon(Icons.add),
       label: const Text("Create a New Goal"),
       style: OutlinedButton.styleFrom(
