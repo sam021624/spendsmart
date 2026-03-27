@@ -72,7 +72,10 @@ class BillService {
     await batch.commit();
   }
 
-  Future<void> payBill({required BillModel bill}) async {
+  Future<void> payBill({required BillModel bill, double? actualAmount}) async {
+    // Use the provided actualAmount, otherwise fallback to the estimated bill.amount
+    final finalPaidAmount = actualAmount ?? bill.amount;
+
     final billRef = _firestore
         .collection('users')
         .doc(uid)
@@ -96,16 +99,20 @@ class BillService {
       double currentRemaining = (envSnap.data()?['remainingAmount'] ?? 0.0)
           .toDouble();
 
-      transaction.update(billRef, {'isPaid': true});
+      transaction.update(billRef, {
+        'isPaid': true,
+        'amount': finalPaidAmount,
+        'paidAmount': finalPaidAmount,
+      });
 
       transaction.update(envRef, {
-        'remainingAmount': currentRemaining - bill.amount,
+        'remainingAmount': currentRemaining - finalPaidAmount,
       });
 
       transaction.set(txRef, {
         'id': txRef.id,
         'envelopeId': bill.envelopeId,
-        'amount': bill.amount,
+        'amount': finalPaidAmount,
         'productName': "Paid Bill: ${bill.name}",
         'timestamp': FieldValue.serverTimestamp(),
         'type': 'bill_payment',

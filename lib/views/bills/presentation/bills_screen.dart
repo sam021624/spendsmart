@@ -127,18 +127,46 @@ class BillsScreen extends ConsumerWidget {
     }
   }
 
-  // --- DIALOG: CONFIRM PAYMENT ---
   void _confirmPayment(BuildContext context, WidgetRef ref, BillModel bill) {
+    final TextEditingController actualAmountController = TextEditingController(
+      text: bill.amount.toStringAsFixed(0),
+    );
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const WidgetText(
-          text: "Confirm Payment",
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        title: WidgetText(
+          text: "Confirm Payment for ${bill.name}",
           fontWeight: FontWeight.bold,
         ),
-        content: WidgetText(
-          text:
-              "Mark ${bill.name} as paid? ₱${bill.amount.toInt()} will be deducted from this envelope.",
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            WidgetText(
+              text: "Enter the actual amount paid:",
+              fontSize: 12.sp,
+              textColor: Colors.grey,
+            ),
+            SizedBox(height: 12.h),
+            WidgetTextField(
+              controller: actualAmountController,
+              hintText: "Amount",
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              iconData: Ionicons.cash_outline,
+            ),
+            SizedBox(height: 8.h),
+            WidgetText(
+              text: "Estimated: ₱${bill.amount.toStringAsFixed(2)}",
+              fontSize: 10.sp,
+              textColor: Colors.blueGrey,
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -147,17 +175,27 @@ class BillsScreen extends ConsumerWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: WidgetText(text: 'Confirm', textColor: AppColors.white),
             onPressed: () async {
+              final actualAmount =
+                  double.tryParse(actualAmountController.text) ?? 0.0;
+
+              if (actualAmount <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Please enter a valid amount")),
+                );
+                return;
+              }
+
               Navigator.pop(context);
+
               final service = ref.read(billServiceProvider);
               if (service != null) {
-                await service.payBill(bill: bill);
+                await ref
+                    .read(billServiceProvider)!
+                    .payBill(bill: bill, actualAmount: actualAmount);
               }
             },
-            child: const WidgetText(
-              text: "Confirm",
-              textColor: AppColors.white,
-            ),
           ),
         ],
       ),
@@ -166,7 +204,6 @@ class BillsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Watch relevant streams
     final allEnvelopesAsync = ref.watch(envelopesStreamProvider);
     final billsAsync = ref.watch(billsStreamProvider(envelopeId));
 
@@ -188,7 +225,6 @@ class BillsScreen extends ConsumerWidget {
               return PopupMenuButton<String>(
                 onSelected: (value) {
                   if (value == 'edit') {
-                    // Refactored: No unallocatedBalance parameter needed here
                     showAdjustBudgetModal(context, ref, envelope);
                   } else if (value == 'delete') {
                     confirmDeleteEnvelope(context, ref, envelopeId);
@@ -269,23 +305,59 @@ class BillsScreen extends ConsumerWidget {
   }
 
   Widget _buildBillCard(BuildContext context, WidgetRef ref, BillModel bill) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
+    final envelopes = ref.watch(envelopesStreamProvider).value ?? [];
+    final parentEnvelope = envelopes.firstWhere(
+      (e) => e.id == envelopeId,
+      orElse: () => envelopes.first,
+    );
+    final bool canAfford = parentEnvelope.remainingAmount >= bill.amount;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 300),
       margin: EdgeInsets.only(bottom: 12.h),
-      shape: RoundedRectangleBorder(
+      decoration: BoxDecoration(
+        color: bill.isPaid ? Colors.green.withOpacity(0.03) : Colors.white,
         borderRadius: BorderRadius.circular(16.r),
-        side: BorderSide(color: Colors.grey.shade100),
+        border: Border.all(
+          color: bill.isPaid
+              ? Colors.green.withOpacity(0.1)
+              : Colors.grey.shade100,
+        ),
       ),
       child: ListTile(
         contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-        title: WidgetText(text: bill.name, fontWeight: FontWeight.bold),
-        subtitle: WidgetText(
-          text: bill.isPaid
-              ? "Status: Paid ✅"
-              : "Due: ${formatDate(bill.dueDate)}",
-          textColor: bill.isPaid ? Colors.green : Colors.orange,
-          fontSize: 12.sp,
+        leading: CircleAvatar(
+          backgroundColor: bill.isPaid
+              ? Colors.green.withOpacity(0.1)
+              : Colors.orange.withOpacity(0.1),
+          child: Icon(
+            bill.isPaid ? Ionicons.checkmark_done : Ionicons.calendar_outline,
+            color: bill.isPaid ? Colors.green : Colors.orange,
+            size: 20,
+          ),
+        ),
+        title: WidgetText(
+          text: bill.name,
+          fontWeight: FontWeight.bold,
+          textColor: bill.isPaid ? Colors.grey : Colors.black,
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(height: 4.h),
+            WidgetText(
+              text: "₱${bill.amount.toInt()}",
+              textColor: bill.isPaid ? Colors.grey : Colors.black,
+              fontSize: 12.sp,
+            ),
+            WidgetText(
+              text: bill.isPaid
+                  ? "Status: Paid"
+                  : "Due: ${formatDate(bill.dueDate)}",
+              textColor: bill.isPaid ? Colors.green : Colors.orange,
+              fontSize: 11.sp,
+            ),
+          ],
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -294,48 +366,62 @@ class BillsScreen extends ConsumerWidget {
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   elevation: 0,
-                  backgroundColor: AppColors.primary.withOpacity(0.1),
+                  backgroundColor: canAfford
+                      ? AppColors.primary.withOpacity(0.1)
+                      : Colors.grey.shade100,
                   padding: EdgeInsets.symmetric(horizontal: 12.w),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8.r),
                   ),
                 ),
-                onPressed: () => _confirmPayment(context, ref, bill),
+                onPressed: canAfford
+                    ? () => _confirmPayment(context, ref, bill)
+                    : null,
                 child: WidgetText(
-                  text: "Pay ₱${bill.amount.toInt()}",
+                  text: "Pay Now",
                   fontSize: 10.sp,
-                  textColor: AppColors.primary,
+                  textColor: canAfford ? AppColors.primary : Colors.grey,
                   fontWeight: FontWeight.bold,
                 ),
+              )
+            else
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: Colors.green.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(20.r),
+                ),
+                child: WidgetText(
+                  text: "PAID",
+                  fontSize: 9.sp,
+                  fontWeight: FontWeight.bold,
+                  textColor: Colors.green,
+                ),
               ),
+
             PopupMenuButton<String>(
+              icon: const Icon(
+                Ionicons.ellipsis_vertical,
+                size: 18,
+                color: Colors.grey,
+              ),
               onSelected: (value) {
-                if (value == 'edit') {
-                  showEditBillModal(context, ref, bill);
-                } else if (value == 'delete') {
+                if (value == 'edit') showEditBillModal(context, ref, bill);
+                if (value == 'delete')
                   confirmDeleteBill(context, ref, bill, envelopeId);
-                }
               },
               itemBuilder: (context) => [
                 if (!bill.isPaid)
                   const PopupMenuItem(
                     value: 'edit',
-                    child: Row(
-                      children: [
-                        Icon(Ionicons.create_outline, size: 18),
-                        SizedBox(width: 8),
-                        Text("Edit Bill"),
-                      ],
-                    ),
+                    child: WidgetText(text: "Edit Bill", fontSize: 13),
                   ),
                 const PopupMenuItem(
                   value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Ionicons.trash_outline, color: Colors.red, size: 18),
-                      SizedBox(width: 8),
-                      Text("Delete Bill", style: TextStyle(color: Colors.red)),
-                    ],
+                  child: WidgetText(
+                    text: "Delete",
+                    fontSize: 13,
+                    textColor: Colors.red,
                   ),
                 ),
               ],
