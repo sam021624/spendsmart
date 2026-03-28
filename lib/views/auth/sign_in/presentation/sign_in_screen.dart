@@ -115,17 +115,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         }
       } else {
         setState(() => _isLoading = false);
-        // No snackbar needed here usually as user likely just cancelled the picker
       }
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        // WidgetSnackbar.showError(
-        //   context: context,
-        //   title: "Google Sign-In Error",
-        //   message: e.toString(),
-        // );
-
         debugPrint(e.toString());
       }
     }

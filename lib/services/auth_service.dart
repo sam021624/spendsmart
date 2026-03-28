@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:spendsmart/models/user_model.dart';
@@ -80,7 +81,10 @@ class AuthService {
 
   Future<User?> signInWithGoogle() async {
     try {
-      await GoogleSignIn.instance.initialize();
+      final webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
+
+      await GoogleSignIn.instance.initialize(serverClientId: webClientId);
+
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate();
 
