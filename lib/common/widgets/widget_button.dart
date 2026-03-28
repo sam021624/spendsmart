@@ -12,6 +12,7 @@ class WidgetButton extends StatelessWidget {
     this.color,
     this.textColor,
     this.child,
+    this.icon, // Add this
   });
 
   final String text;
@@ -21,6 +22,7 @@ class WidgetButton extends StatelessWidget {
   final double? height;
   final Color? color;
   final Widget? child;
+  final Widget? icon; // Add this
 
   @override
   Widget build(BuildContext context) {
@@ -29,9 +31,9 @@ class WidgetButton extends StatelessWidget {
       height: height ?? 60,
       child: ElevatedButton(
         onPressed: onPressed,
-
         style: ElevatedButton.styleFrom(
           backgroundColor: color ?? AppColors.primary,
+          disabledBackgroundColor: Colors.grey.shade200,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: color == Colors.white
@@ -40,13 +42,24 @@ class WidgetButton extends StatelessWidget {
           ),
           elevation: 0,
         ),
-
         child:
             child ??
-            WidgetText(
-              text: text,
-              fontWeight: FontWeight.bold,
-              textColor: textColor ?? AppColors.white,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  icon!,
+                  const SizedBox(width: 12), // Space between icon and text
+                ],
+                WidgetText(
+                  text: text,
+                  fontWeight: FontWeight.bold,
+                  textColor: onPressed == null
+                      ? Colors
+                            .grey // Dim text if disabled
+                      : (textColor ?? AppColors.white),
+                ),
+              ],
             ),
       ),
     );

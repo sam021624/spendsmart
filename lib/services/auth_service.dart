@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:spendsmart/models/user_model.dart';
 
 final authStateProvider = StreamProvider<User?>((ref) {
@@ -28,6 +29,8 @@ final authServiceProvider = Provider((ref) => AuthService());
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  final GoogleSignIn _googleUser = GoogleSignIn.instance;
 
   Future<User?> signUp({
     required String email,
@@ -75,8 +78,31 @@ class AuthService {
     }
   }
 
+  Future<User?> signInWithGoogle() async {
+    try {
+      await GoogleSignIn.instance.initialize();
+      final GoogleSignInAccount googleUser = await GoogleSignIn.instance
+          .authenticate();
+
+      final GoogleSignInAuthentication googleAuth = googleUser.authentication;
+
+      final credential = GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
+      );
+
+      final userCred = await _auth.signInWithCredential(credential);
+
+      final user = userCred.user;
+
+      return user;
+    } on FirebaseAuthException catch (e) {
+      throw Exception(e.message);
+    }
+  }
+
   Future<void> signOut() async {
     await _auth.signOut();
+    await _googleUser.signOut();
   }
 
   Future<void> sendPasswordReset(String email) async {

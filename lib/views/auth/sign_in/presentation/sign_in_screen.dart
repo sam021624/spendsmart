@@ -98,6 +98,39 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> submitGoogleLogin() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final user = await ref.read(authServiceProvider).signInWithGoogle();
+
+      if (user != null) {
+        if (mounted) {
+          WidgetSnackbar.showSuccess(
+            context: context,
+            title: "Google Sign-In Successful",
+            message: "Welcome, ${user.displayName ?? 'User'}!",
+          );
+          context.pushAndClear(const NavigationScreen());
+        }
+      } else {
+        setState(() => _isLoading = false);
+        // No snackbar needed here usually as user likely just cancelled the picker
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        // WidgetSnackbar.showError(
+        //   context: context,
+        //   title: "Google Sign-In Error",
+        //   message: e.toString(),
+        // );
+
+        debugPrint(e.toString());
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -192,6 +225,34 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           color: AppColors.primary,
           textColor: Colors.white,
         ),
+        SizedBox(height: 16.h),
+
+        // --- Visual Separator ---
+        Row(
+          children: [
+            const Expanded(child: Divider()),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10.w),
+              child: WidgetText(
+                text: "OR",
+                fontSize: 10.sp,
+                textColor: Colors.grey,
+              ),
+            ),
+            const Expanded(child: Divider()),
+          ],
+        ),
+        SizedBox(height: 16.h),
+
+        // --- Google Sign-In Button ---
+        WidgetButton(
+          text: 'Continue with Google',
+          icon: WidgetIcon(imageLoc: IconRoutes.googleIcon, height: 15.h),
+          onPressed: _isLoading ? null : submitGoogleLogin,
+          color: Colors.white,
+          textColor: Colors.black,
+        ),
+
         SizedBox(height: 8.h),
         WidgetButton(
           text: 'Create Account',

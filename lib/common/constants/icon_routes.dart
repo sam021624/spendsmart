@@ -14,4 +14,7 @@ class IconRoutes {
   static const String loginIcon = '${_iconRoute}login.svg';
   static const String signupIcon = '${_iconRoute}signup.svg';
   static const String forgotPasswordIcon = '${_iconRoute}forgot_password.svg';
+
+  //  -- Logo --  //
+  static const String googleIcon = '${_iconRoute}google-icon.svg';
 }
