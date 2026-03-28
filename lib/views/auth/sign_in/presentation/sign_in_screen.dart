@@ -220,10 +220,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         ),
         SizedBox(height: 16.h),
 
-        // --- Visual Separator ---
         Row(
           children: [
-            const Expanded(child: Divider()),
+            Expanded(
+              child: Divider(thickness: 1, indent: 100, color: AppColors.grey),
+            ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 10.w),
               child: WidgetText(
@@ -232,7 +233,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 textColor: Colors.grey,
               ),
             ),
-            const Expanded(child: Divider()),
+            const Expanded(
+              child: Divider(
+                thickness: 1,
+                endIndent: 100,
+                color: AppColors.grey,
+              ),
+            ),
           ],
         ),
         SizedBox(height: 16.h),
