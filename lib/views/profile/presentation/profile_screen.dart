@@ -16,6 +16,7 @@ import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -149,6 +150,7 @@ class ProfileScreen extends ConsumerWidget {
           icon: Ionicons.help_circle_outline,
           title: "Support",
           subtitle: "Chat with us",
+          onTap: () => context.navigateTo(const SupportSettingsScreen()),
         ),
         _buildSettingsTile(
           icon: Ionicons.refresh_outline,
