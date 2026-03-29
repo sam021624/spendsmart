@@ -13,6 +13,7 @@ import 'package:spendsmart/core/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
+import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
@@ -142,6 +143,7 @@ class ProfileScreen extends ConsumerWidget {
           icon: Ionicons.color_palette_outline,
           title: "Appearance",
           subtitle: "Dark Mode & Themes",
+          onTap: () => context.navigateTo(const AppearanceSettingsScreen()),
         ),
         _buildSettingsTile(
           icon: Ionicons.help_circle_outline,
