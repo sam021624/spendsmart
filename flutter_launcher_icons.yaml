@@ -10,18 +10,3 @@ flutter_launcher_icons:
   image_path_ios: "assets/icons/app_logo.png"
   remove_alpha_ios: true
   background_color_ios: "#ffffff"
-
-  web:
-    generate: true
-    image_path: "path/to/image.png"
-    background_color: "#hexcode"
-    theme_color: "#hexcode"
-
-  windows:
-    generate: true
-    image_path: "path/to/image.png"
-    icon_size: 48
-
-  macos:
-    generate: true
-    image_path: "path/to/image.png"
