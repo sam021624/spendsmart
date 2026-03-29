@@ -13,6 +13,7 @@ import 'package:spendsmart/core/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
+import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -121,17 +122,20 @@ class ProfileScreen extends ConsumerWidget {
           icon: Ionicons.notifications_outline,
           title: "Notifications",
           subtitle: "Alerts for overspending",
+          onTap: () => context.navigateTo(
+            const NotificationsSettingsScreen(),
+          ), // Add this
         ),
         _buildSettingsTile(
           icon: Ionicons.shield_checkmark_outline,
           title: "Security",
           subtitle: "Change Password",
         ),
-        _buildSettingsTile(
-          icon: Ionicons.color_palette_outline,
-          title: "Logs",
-          subtitle: "Transaction Logs",
-        ),
+        // _buildSettingsTile(
+        //   icon: Ionicons.color_palette_outline,
+        //   title: "Logs",
+        //   subtitle: "Transaction Logs",
+        // ),
         _buildSettingsTile(
           icon: Ionicons.color_palette_outline,
           title: "Appearance",
