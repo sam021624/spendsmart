@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
@@ -12,6 +14,7 @@ import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/core/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/services/image_service.dart'; // Ensure you created this service
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
@@ -19,8 +22,15 @@ import 'package:spendsmart/views/profile/presentation/security_settings_screen.d
 import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  bool _isUploadingImage = false;
 
   Future<void> _handleLogout(BuildContext context, WidgetRef ref) async {
     try {
@@ -40,8 +50,75 @@ class ProfileScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _handleChangeProfilePicture() async {
+    final ImageSource? source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const WidgetText(
+                text: "Change Profile Picture",
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 8.h),
+              ListTile(
+                leading: const Icon(
+                  Ionicons.camera_outline,
+                  color: AppColors.primary,
+                ),
+                title: const WidgetText(text: "Take Photo"),
+                onTap: () => Navigator.pop(context, ImageSource.camera),
+              ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(
+                  Ionicons.image_outline,
+                  color: AppColors.primary,
+                ),
+                title: const WidgetText(text: "Choose from Gallery"),
+                onTap: () => Navigator.pop(context, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (source == null) return;
+
+    setState(() => _isUploadingImage = true);
+
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      final imageService = ref.read(imageServiceProvider);
+      final File? imageFile = await imageService.pickImage(source);
+
+      if (imageFile != null) {
+        final url = await imageService.uploadAndSyncProfilePicture(
+          uid: uid,
+          imageFile: imageFile,
+        );
+
+        if (mounted && url != null) {
+          WidgetSnackbar.showSuccess(
+            context: context,
+            message: "Profile updated!",
+          );
+        }
+      }
+    }
+
+    if (mounted) setState(() => _isUploadingImage = false);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final userAsync = ref.watch(userDataProvider);
     final envelopesAsync = ref.watch(envelopesStreamProvider);
 
@@ -50,12 +127,13 @@ class ProfileScreen extends ConsumerWidget {
         child: SingleChildScrollView(
           padding: EdgeInsets.all(16.w),
           child: Column(
-            spacing: 8.h,
+            spacing: 8.h, // Spacing preserved as requested
             children: [
               userAsync.when(
                 data: (user) => _buildUserHeader(
                   name: user?.username ?? "User",
                   email: user?.email ?? "No Email Provided",
+                  imageUrl: user?.profilePicture,
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) =>
@@ -76,7 +154,6 @@ class ProfileScreen extends ConsumerWidget {
               userAsync.when(
                 data: (user) {
                   final totalIncome = user?.monthlyIncome ?? 0.0;
-
                   return envelopesAsync.when(
                     data: (envelopes) {
                       final allocated = envelopes.fold(
@@ -125,9 +202,7 @@ class ProfileScreen extends ConsumerWidget {
           icon: Ionicons.notifications_outline,
           title: "Notifications",
           subtitle: "Alerts for overspending",
-          onTap: () => context.navigateTo(
-            const NotificationsSettingsScreen(),
-          ), // Add this
+          onTap: () => context.navigateTo(const NotificationsSettingsScreen()),
         ),
         _buildSettingsTile(
           icon: Ionicons.shield_checkmark_outline,
@@ -135,11 +210,6 @@ class ProfileScreen extends ConsumerWidget {
           subtitle: "Change Password",
           onTap: () => context.navigateTo(const SecuritySettingsScreen()),
         ),
-        // _buildSettingsTile(
-        //   icon: Ionicons.color_palette_outline,
-        //   title: "Logs",
-        //   subtitle: "Transaction Logs",
-        // ),
         _buildSettingsTile(
           icon: Ionicons.color_palette_outline,
           title: "Appearance",
@@ -172,13 +242,42 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildUserHeader({required String name, required String email}) {
+  Widget _buildUserHeader({
+    required String name,
+    required String email,
+    String? imageUrl,
+  }) {
     return Column(
       children: [
-        CircleAvatar(
-          radius: 40.r,
-          backgroundColor: AppColors.primary.withOpacity(0.1),
-          child: Icon(Icons.person, size: 50.sp, color: AppColors.primary),
+        GestureDetector(
+          onTap: _isUploadingImage ? null : _handleChangeProfilePicture,
+          child: Stack(
+            alignment: Alignment.bottomRight,
+            children: [
+              CircleAvatar(
+                radius: 40.r,
+                backgroundColor: AppColors.primary.withOpacity(0.1),
+                backgroundImage: (imageUrl != null && imageUrl.isNotEmpty)
+                    ? NetworkImage(imageUrl)
+                    : null,
+                child: _isUploadingImage
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : (imageUrl == null || imageUrl.isEmpty)
+                    ? Icon(Icons.person, size: 50.sp, color: AppColors.primary)
+                    : null,
+              ),
+              if (!_isUploadingImage)
+                CircleAvatar(
+                  radius: 12.r,
+                  backgroundColor: AppColors.primary,
+                  child: Icon(
+                    Ionicons.camera,
+                    size: 14.sp,
+                    color: Colors.white,
+                  ),
+                ),
+            ],
+          ),
         ),
         SizedBox(height: 8.h),
         WidgetText(text: name, fontSize: 20.sp, fontWeight: FontWeight.bold),
@@ -186,6 +285,8 @@ class ProfileScreen extends ConsumerWidget {
       ],
     );
   }
+
+  // ... (Keep _buildFundingCard, _showDepositModal, _showLogoutDialog, and _buildSettingsTile exactly as they were)
 
   Widget _buildFundingCard(
     BuildContext context,
