@@ -284,14 +284,15 @@ class ProfileScreen extends ConsumerWidget {
             onPressed: () => Navigator.pop(context),
             child: WidgetText(text: "Cancel", fontSize: 12.sp),
           ),
-          TextButton(
+          ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
               _handleLogout(context, ref);
             },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.red),
             child: WidgetText(
-              text: "Logout",
-              textColor: Colors.red,
+              text: "Yes",
+              textColor: AppColors.white,
               fontSize: 12.sp,
             ),
           ),
