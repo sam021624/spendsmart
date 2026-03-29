@@ -81,26 +81,51 @@ class AuthService {
 
   Future<User?> signInWithGoogle() async {
     try {
-      final webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
-
+      final String? webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
       await GoogleSignIn.instance.initialize(serverClientId: webClientId);
 
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate();
 
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;
-
       final credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
       );
 
       final userCred = await _auth.signInWithCredential(credential);
-
       final user = userCred.user;
+
+      if (user != null) {
+        final userDoc = await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .get();
+
+        if (!userDoc.exists) {
+          final newUser = UserModel(
+            uid: user.uid,
+            username: user.displayName ?? "",
+            email: user.email ?? "",
+            phoneNumber: user.phoneNumber ?? "",
+            monthlyIncome: 0.0,
+          );
+
+          await _firestore
+              .collection('users')
+              .doc(user.uid)
+              .set(newUser.toMap());
+          debugPrint(
+            "New Firestore account created for Google user: ${user.uid}",
+          );
+        }
+      }
 
       return user;
     } on FirebaseAuthException catch (e) {
       throw Exception(e.message);
+    } catch (e) {
+      debugPrint("Google Sign-In Error: $e");
+      return null;
     }
   }
 
