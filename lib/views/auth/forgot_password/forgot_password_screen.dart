@@ -9,7 +9,9 @@ import 'package:spendsmart/common/widgets/widget_icon.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/validators.dart';
+import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/providers/onboarding_provider.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -66,46 +68,58 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authData = ref.watch(authContentProvider('forgot_password'));
+
     return Scaffold(
       appBar: AppBar(forceMaterialTransparency: true),
-      body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: AppSizes.defaultPaddingh,
-            vertical: AppSizes.defaultPaddingh,
-          ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              spacing: 8.h,
-              children: [_buildImage(), _buildHeader(), _buildForms()],
-            ),
-          ),
-        ),
+      body: authData.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, stack) => _buildBody(null),
+        data: (data) => _buildBody(data),
       ),
       floatingActionButton: _buildButton(context),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 
-  Widget _buildImage() {
-    return const WidgetIcon(
-      imageLoc: IconRoutes.forgotPasswordIcon,
-      isSvg: true,
+  Widget _buildBody(OnboardingModel? data) {
+    return SingleChildScrollView(
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              spacing: 8.h,
+              children: [
+                _buildImage(data?.imageUrl ?? IconRoutes.forgotPasswordIcon),
+                _buildHeader(data),
+                _buildForms(),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildImage(String imageUrl) {
+    return WidgetIcon(imageLoc: imageUrl);
+  }
+
+  Widget _buildHeader(OnboardingModel? data) {
     return Column(
       children: [
         WidgetText(
-          text: 'Forgot Password?',
+          text: data?.title ?? 'Forgot Password?',
           fontSize: 16.sp,
           fontWeight: FontWeight.bold,
+          textColor: AppColors.black,
         ),
         SizedBox(height: 8.h),
         WidgetText(
           text:
+              data?.description ??
               "We all have times like this! Let's get you back into your account",
           fontSize: 12.sp,
           fontWeight: FontWeight.normal,

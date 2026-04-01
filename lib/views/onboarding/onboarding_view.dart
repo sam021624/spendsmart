@@ -76,12 +76,12 @@ class OnboardingView extends ConsumerWidget {
     );
   }
 
-  Widget _buildIndicator(BuildContext context, WidgetRef ref, int count) {
+  Widget _buildIndicator(BuildContext context, WidgetRef ref, int slideCount) {
     final activeIndex = ref.watch(onboardingIndexProvider);
 
     return AnimatedSmoothIndicator(
       activeIndex: activeIndex,
-      count: count,
+      count: slideCount,
       effect: WormEffect(
         dotWidth: 8,
         dotHeight: 8,
