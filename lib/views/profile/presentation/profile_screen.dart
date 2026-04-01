@@ -11,7 +11,7 @@ import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
-import 'package:spendsmart/core/helper/navigation_extension.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/image_service.dart'; // Ensure you created this service

@@ -5,7 +5,7 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/core/helper/date_formatter.dart';
+import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/models/bill_model.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 

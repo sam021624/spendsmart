@@ -21,6 +21,7 @@ class CarouselItem extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         WidgetIcon(imageLoc: image),
+
         SizedBox(height: 8.h),
         WidgetText(text: title, fontWeight: FontWeight.bold),
         SizedBox(height: 4.h),

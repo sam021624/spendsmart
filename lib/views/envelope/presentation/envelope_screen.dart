@@ -7,7 +7,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/core/helper/navigation_extension.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
