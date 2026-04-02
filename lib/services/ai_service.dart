@@ -52,13 +52,21 @@ class AIService {
     required String uid,
   }) async {
     if (isPremium) {
+      // return await _tryModel(
+      //       "openai/gpt-5-mini",
+      //       envelopes,
+      //       transactions,
+      //       bills,
+      //       goals,
+      //       maxTokens: 500,
+      //     ) ??
       return await _tryModel(
-            "openai/gpt-5-mini",
+            "openai/gpt-4o-mini",
             envelopes,
             transactions,
             bills,
             goals,
-            maxTokens: 300,
+            maxTokens: 500,
           ) ??
           _generateLocalTip(envelopes, goals: goals);
     } else {
@@ -240,13 +248,15 @@ class AIService {
       }
 
       final data = jsonDecode(response.body);
-      final content = data['choices']?[0]?['message']?['content'];
+      final choice = data['choices']?[0];
+      final content = choice?['message']?['content'];
+      final finishReason = choice?['finish_reason'];
 
-      if (content == null) {
-        print(
-          "AI_NULL_CONTENT [$model]: finish_reason=${data['choices']?[0]?['finish_reason']}",
-        );
-        return null;
+      if (content == null || content.toString().trim().isEmpty) {
+        print("AI_NULL_CONTENT [$model]: finish_reason=$finishReason");
+        // Don't fall through to next model — content was null despite 200 response.
+        // Return local tip to avoid double-billing.
+        return _generateLocalTip(envelopes, goals: goals);
       }
 
       print("AI_SUCCESS [$model]");
