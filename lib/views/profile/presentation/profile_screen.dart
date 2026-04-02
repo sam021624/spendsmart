@@ -239,6 +239,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   name: user?.username ?? "User",
                   email: user?.email ?? "No Email Provided",
                   imageUrl: user?.profilePicture,
+                  isPremium: user?.isPremium ?? false,
                 ),
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) =>
@@ -359,6 +360,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required String name,
     required String email,
     String? imageUrl,
+    bool isPremium = false,
   }) {
     return Column(
       children: [
@@ -369,7 +371,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               CircleAvatar(
                 radius: 40.r,
-                backgroundColor: AppColors.primary.withOpacity(0.1),
+                backgroundColor: AppColors.primary.withValues(alpha: 0.1),
                 backgroundImage: (imageUrl != null && imageUrl.isNotEmpty)
                     ? NetworkImage(imageUrl)
                     : null,
@@ -393,7 +395,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ),
         ),
         SizedBox(height: 8.h),
-        WidgetText(text: name, fontSize: 20.sp, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 6.w,
+          children: [
+            WidgetText(
+              text: name,
+              fontSize: 20.sp,
+              fontWeight: FontWeight.bold,
+            ),
+            if (isPremium)
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Colors.amber, Colors.orange],
+                  ),
+                  borderRadius: BorderRadius.circular(20.r),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 3.w,
+                  children: [
+                    Icon(Ionicons.star, size: 10.sp, color: Colors.white),
+                    WidgetText(
+                      text: "Premium",
+                      fontSize: 10.sp,
+                      textColor: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
         WidgetText(text: email, textColor: Colors.grey, fontSize: 12.sp),
       ],
     );
