@@ -12,7 +12,7 @@ class WidgetButton extends StatelessWidget {
     this.color,
     this.textColor,
     this.child,
-    this.icon, // Add this
+    this.icon,
   });
 
   final String text;
@@ -22,22 +22,35 @@ class WidgetButton extends StatelessWidget {
   final double? height;
   final Color? color;
   final Widget? child;
-  final Widget? icon; // Add this
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final defaultBg = color ?? AppColors.primary;
+    final defaultTextColor =
+        textColor ??
+        (color == Colors.white
+            ? (isDark ? Colors.white : AppColors.black)
+            : Colors.white);
+
     return SizedBox(
       width: width ?? double.infinity,
       height: height ?? 60,
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: color ?? AppColors.primary,
-          disabledBackgroundColor: Colors.grey.shade200,
+          backgroundColor: defaultBg,
+          disabledBackgroundColor: isDark
+              ? Colors.grey.shade800
+              : Colors.grey.shade200,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: color == Colors.white
-                ? const BorderSide(color: AppColors.grey, width: 1)
+                ? BorderSide(
+                    color: isDark ? Colors.grey.shade600 : Colors.grey.shade300,
+                    width: 1,
+                  )
                 : BorderSide.none,
           ),
           elevation: 0,
@@ -47,17 +60,13 @@ class WidgetButton extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[
-                  icon!,
-                  const SizedBox(width: 12), // Space between icon and text
-                ],
+                if (icon != null) ...[icon!, const SizedBox(width: 12)],
                 WidgetText(
                   text: text,
                   fontWeight: FontWeight.bold,
                   textColor: onPressed == null
-                      ? Colors
-                            .grey // Dim text if disabled
-                      : (textColor ?? AppColors.white),
+                      ? (isDark ? Colors.grey.shade600 : Colors.grey)
+                      : defaultTextColor,
                 ),
               ],
             ),

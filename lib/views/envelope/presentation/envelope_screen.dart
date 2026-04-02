@@ -126,15 +126,15 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary
-                                  : Colors.grey.shade100,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12.r),
                             ),
                             alignment: Alignment.center,
                             child: WidgetText(
                               text: cat == "AI" ? "🪄 AI" : cat,
-                              textColor: isSelected
-                                  ? Colors.white
-                                  : Colors.black,
+                              textColor: isSelected ? Colors.white : null,
                               fontSize: 12.sp,
                             ),
                           ),
@@ -237,11 +237,12 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   }
 
   Widget _buildTotalBalanceCard(double totalAvailable, double unallocated) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.black,
         borderRadius: BorderRadius.circular(24.r),
       ),
       child: Column(
@@ -289,10 +290,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         child: Container(
           padding: EdgeInsets.all(12.w),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).cardColor,
             borderRadius: BorderRadius.circular(16.r),
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
+              ),
             ],
           ),
           child: Column(
@@ -319,7 +323,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 8.h,
-                  backgroundColor: progressColor.withOpacity(0.1),
+                  backgroundColor: progressColor.withValues(alpha: 0.1),
                   valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                 ),
               ),
@@ -372,7 +376,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.05),
+        color: Colors.blue.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16.r),
       ),
       child: Row(

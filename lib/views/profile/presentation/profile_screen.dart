@@ -303,6 +303,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _buildPreferencesTab(BuildContext context, WidgetRef ref) {
     return Column(
+      spacing: 8.h,
       children: [
         _buildSettingsTile(
           icon: Ionicons.notifications_outline,
@@ -444,9 +445,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.green.withOpacity(0.1),
+        color: Colors.green.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.green.withOpacity(0.3)),
+        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [
@@ -552,19 +553,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _buildSettingsTile({
     required IconData icon,
-    Color iconColor = Colors.black,
+    Color? iconColor,
     required String title,
-    Color titleColor = Colors.black,
+    Color? titleColor,
     required String subtitle,
     VoidCallback? onTap,
   }) {
+    final defaultColor = Theme.of(context).colorScheme.onSurface;
     return ListTile(
-      leading: Icon(icon, color: iconColor),
+      leading: Icon(icon, color: iconColor ?? defaultColor),
       title: WidgetText(
         text: title,
         fontSize: 12.sp,
         fontWeight: FontWeight.bold,
-        textColor: titleColor,
+        textColor: titleColor ?? defaultColor,
       ),
       subtitle: WidgetText(text: subtitle, fontSize: 10.sp),
       trailing: const Icon(Icons.chevron_right, size: 20),

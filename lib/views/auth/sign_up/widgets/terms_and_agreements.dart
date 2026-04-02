@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 
 class TermsAndAgreement extends StatefulWidget {
   const TermsAndAgreement({super.key});
@@ -10,10 +11,11 @@ class TermsAndAgreement extends StatefulWidget {
 
 class _TermsAndAgreementState extends State<TermsAndAgreement> {
   bool isChecked = false;
+
   @override
   Widget build(BuildContext context) {
-    double screenWidth = MediaQuery.of(context).size.width;
-    double textFieldWidth = screenWidth - 70;
+    final textColor = Theme.of(context).colorScheme.onSurface;
+    final double textFieldWidth = MediaQuery.of(context).size.width - 70;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -21,16 +23,18 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
         Checkbox(
           value: isChecked,
           onChanged: (bool? value) {
-            setState(() {
-              isChecked = value ?? false;
-            });
+            setState(() => isChecked = value ?? false);
           },
         ),
         SizedBox(
           width: textFieldWidth - 45,
           child: RichText(
             text: TextSpan(
-              style: Theme.of(context).textTheme.labelMedium,
+              style: TextStyle(
+                fontSize: 12,
+                color: textColor,
+                fontFamily: 'Poppins',
+              ),
               children: [
                 const TextSpan(
                   text:
@@ -38,18 +42,20 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
                 ),
                 TextSpan(
                   text: 'Terms of Service',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).primaryColor,
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Poppins',
                   ),
                   recognizer: TapGestureRecognizer()..onTap = () {},
                 ),
-
-                TextSpan(text: ' and '),
-
+                const TextSpan(text: ' and '),
                 TextSpan(
                   text: 'Privacy Policy.',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).primaryColor,
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: 'Poppins',
                   ),
                   recognizer: TapGestureRecognizer()..onTap = () {},
                 ),

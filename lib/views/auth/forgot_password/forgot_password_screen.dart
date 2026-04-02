@@ -114,7 +114,6 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           text: data?.title ?? 'Forgot Password?',
           fontSize: 16.sp,
           fontWeight: FontWeight.bold,
-          textColor: AppColors.black,
         ),
         SizedBox(height: 8.h),
         WidgetText(

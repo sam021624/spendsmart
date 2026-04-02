@@ -37,7 +37,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
     final authData = ref.watch(authContentProvider('sign_up'));
 
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(forceMaterialTransparency: true),
       body: authData.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => _buildBody(null),

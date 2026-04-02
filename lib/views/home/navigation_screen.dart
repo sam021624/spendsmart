@@ -47,7 +47,9 @@ class _NavigationScreenState extends State<NavigationScreen> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
-        color: AppColors.lightGrey,
+        color:
+            Theme.of(context).bottomAppBarTheme.color ??
+            Theme.of(context).colorScheme.surface,
         shape: const CircularNotchedRectangle(),
         notchMargin: 8.0,
         child: SizedBox(
@@ -91,6 +93,9 @@ class _NavigationScreenState extends State<NavigationScreen> {
 
   Widget _navItem(IconData icon, IconData activeIcon, String label, int index) {
     bool isActive = _selectedIndex == index;
+    final inactiveColor = Theme.of(context).brightness == Brightness.dark
+        ? Colors.grey.shade500
+        : Colors.grey;
     return MaterialButton(
       minWidth: 40,
       onPressed: () => _onItemTapped(index),
@@ -99,7 +104,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
         children: [
           Icon(
             isActive ? activeIcon : icon,
-            color: isActive ? AppColors.primary : Colors.grey,
+            color: isActive ? AppColors.primary : inactiveColor,
           ),
           WidgetText(text: label, fontSize: 10.sp),
         ],

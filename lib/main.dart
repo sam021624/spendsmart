@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:toastification/toastification.dart';
 import 'package:spendsmart/app/themes/app_theme.dart';
 import 'package:spendsmart/firebase_options.dart';
+import 'package:spendsmart/providers/theme_provider.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
 import 'package:spendsmart/services/auth_service.dart';
@@ -23,6 +24,7 @@ class SpendSmart extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authStateProvider);
+    final themeMode = ref.watch(themeProvider);
 
     return ScreenUtilInit(
       designSize: const Size(360, 619),
@@ -33,7 +35,8 @@ class SpendSmart extends ConsumerWidget {
             title: 'SpendSmart',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme(),
-            themeMode: ThemeMode.system,
+            darkTheme: AppTheme.darkTheme(),
+            themeMode: themeMode,
             home: authState.when(
               data: (user) {
                 if (user != null) {

@@ -4,21 +4,16 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/providers/theme_provider.dart';
 
-class AppearanceSettingsScreen extends ConsumerStatefulWidget {
+class AppearanceSettingsScreen extends ConsumerWidget {
   const AppearanceSettingsScreen({super.key});
 
   @override
-  ConsumerState<AppearanceSettingsScreen> createState() =>
-      _AppearanceSettingsScreenState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeProvider);
+    final isDark = themeMode == ThemeMode.dark;
 
-class _AppearanceSettingsScreenState
-    extends ConsumerState<AppearanceSettingsScreen> {
-  bool _isDarkMode = false;
-
-  @override
-  Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const WidgetText(
@@ -28,19 +23,19 @@ class _AppearanceSettingsScreenState
         forceMaterialTransparency: true,
       ),
       body: Padding(
-        padding: EdgeInsetsGeometry.symmetric(horizontal: 12.w),
+        padding: EdgeInsets.symmetric(horizontal: 12.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8.h,
           children: [
+            SizedBox(height: 8.h),
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Theme.of(context).listTileTheme.tileColor,
                 borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: Colors.grey.shade100),
+                border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: Colors.black.withValues(alpha: 0.02),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -48,8 +43,8 @@ class _AppearanceSettingsScreenState
               ),
               child: SwitchListTile(
                 secondary: Icon(
-                  _isDarkMode ? Ionicons.moon : Ionicons.sunny,
-                  color: _isDarkMode ? Colors.indigo : Colors.orange,
+                  isDark ? Ionicons.moon : Ionicons.sunny,
+                  color: isDark ? Colors.indigo : Colors.orange,
                   size: 24.sp,
                 ),
                 title: WidgetText(
@@ -58,23 +53,21 @@ class _AppearanceSettingsScreenState
                   fontSize: 15.sp,
                 ),
                 subtitle: WidgetText(
-                  text: _isDarkMode
+                  text: isDark
                       ? "Easier on the eyes at night"
                       : "Classic light experience",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
-                value: _isDarkMode,
+                value: isDark,
                 activeThumbColor: AppColors.primary,
-                onChanged: (val) {
-                  setState(() => _isDarkMode = val);
-                },
+                onChanged: (_) => ref.read(themeProvider.notifier).toggle(),
               ),
             ),
-
+            SizedBox(height: 8.h),
             WidgetText(
               text:
-                  "System settings will override this preference if 'Auto' is enabled in your device settings.",
+                  "Your preference is saved and will persist across sessions.",
               fontSize: 11.sp,
               textColor: Colors.grey.shade500,
               textAlign: TextAlign.center,

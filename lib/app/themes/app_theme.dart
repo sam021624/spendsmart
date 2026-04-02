@@ -226,6 +226,8 @@ class AppTheme {
       ),
 
       // cardTheme: const CardTheme(color: Color(0xFF1E1E1E), elevation: 0),
+      cardColor: const Color(0xFF1E1E1E),
+      bottomAppBarTheme: const BottomAppBarThemeData(color: Color(0xFF1E1E1E)),
       dividerTheme: const DividerThemeData(color: Colors.white12),
 
       inputDecorationTheme: InputDecorationTheme(
