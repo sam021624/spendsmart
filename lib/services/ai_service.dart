@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,7 @@ import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/models/transaction_model.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import '../../models/envelope_model.dart';
 
@@ -21,27 +23,78 @@ class AIService {
   final String _apiKey = dotenv.env['OPENROUTER_API_KEY'] ?? "";
   final String _url = "https://openrouter.ai/api/v1/chat/completions";
 
+  Future<Map<String, String>> _fetchPromptTemplates() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('config')
+          .doc('ai_prompts')
+          .get();
+      if (doc.exists) {
+        return {
+          'systemPrompt': doc.data()?['systemPrompt'] ?? _defaultSystemPrompt,
+          'userPromptTemplate':
+              doc.data()?['userPromptTemplate'] ?? _defaultUserPromptTemplate,
+        };
+      }
+    } catch (_) {}
+    return {
+      'systemPrompt': _defaultSystemPrompt,
+      'userPromptTemplate': _defaultUserPromptTemplate,
+    };
+  }
+
   Future<String> getBudgetTip({
     required List<EnvelopeModel> envelopes,
     required List<TransactionModel> transactions,
     required List<BillModel> bills,
     required List<GoalModel> goals,
+    required bool isPremium,
+    required String uid,
   }) async {
-    return await _tryModel(
-          "openai/gpt-5-mini",
-          envelopes,
-          transactions,
-          bills,
-          goals,
-        ) ??
-        await _tryModel(
-          "openai/gpt-4o-mini",
-          envelopes,
-          transactions,
-          bills,
-          goals,
-        ) ??
-        _generateLocalTip(envelopes, goals: goals);
+    if (isPremium) {
+      return await _tryModel(
+            "openai/gpt-5-mini",
+            envelopes,
+            transactions,
+            bills,
+            goals,
+            maxTokens: 300,
+          ) ??
+          _generateLocalTip(envelopes, goals: goals);
+    } else {
+      final canFetch = await _checkAndIncrementDailyUsage(uid);
+      if (!canFetch) {
+        return "You've reached your 3 AI tips for today. Upgrade to Premium for unlimited insights!";
+      }
+      return await _tryModel(
+            "openrouter/free",
+            envelopes,
+            transactions,
+            bills,
+            goals,
+            maxTokens: 200,
+          ) ??
+          _generateLocalTip(envelopes, goals: goals);
+    }
+  }
+
+  Future<bool> _checkAndIncrementDailyUsage(String uid) async {
+    final today = DateTime.now();
+    final dateKey =
+        "${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}";
+    final ref = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('aiUsage')
+        .doc(dateKey);
+
+    return FirebaseFirestore.instance.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final count = snap.exists ? (snap.data()?['count'] ?? 0) as int : 0;
+      if (count >= 3) return false;
+      tx.set(ref, {'count': count + 1}, SetOptions(merge: true));
+      return true;
+    });
   }
 
   Future<String?> _tryModel(
@@ -49,24 +102,32 @@ class AIService {
     List<EnvelopeModel> envelopes,
     List<TransactionModel> transactions,
     List<BillModel> bills,
-    List<GoalModel> goals,
-  ) async {
+    List<GoalModel> goals, {
+    int maxTokens = 200,
+  }) async {
     try {
-      final envelopeLines = envelopes
-          .map((e) {
-            final pct = e.budgetAmount > 0
-                ? ((1 - e.remainingAmount / e.budgetAmount) * 100)
-                      .clamp(0, 100)
-                      .toStringAsFixed(0)
-                : "0";
-            final status = e.remainingAmount <= 0
-                ? "OVERSPENT"
-                : e.remainingAmount < e.budgetAmount * 0.2
-                ? "ALMOST EMPTY"
-                : "OK";
-            return "  • ${e.name}: spent ₱${(e.budgetAmount - e.remainingAmount).toStringAsFixed(2)} of ₱${e.budgetAmount.toStringAsFixed(2)} ($pct% used) [$status]";
-          })
-          .join("\n");
+      final templates = await _fetchPromptTemplates();
+      // Only include envelopes that have an actual budget set
+      final activeEnvelopes = envelopes
+          .where((e) => e.budgetAmount > 0)
+          .toList();
+      final envelopeLines = activeEnvelopes.isEmpty
+          ? "  • No envelopes with budget set yet."
+          : activeEnvelopes
+                .map((e) {
+                  final pct = e.budgetAmount > 0
+                      ? ((1 - e.remainingAmount / e.budgetAmount) * 100)
+                            .clamp(0, 100)
+                            .toStringAsFixed(0)
+                      : "0";
+                  final status = e.remainingAmount <= 0
+                      ? "OVERSPENT"
+                      : e.remainingAmount < e.budgetAmount * 0.2
+                      ? "ALMOST EMPTY"
+                      : "OK";
+                  return "  • ${e.name}: spent ₱${(e.budgetAmount - e.remainingAmount).toStringAsFixed(2)} of ₱${e.budgetAmount.toStringAsFixed(2)} ($pct% used) [$status]";
+                })
+                .join("\n");
 
       final today = DateTime.now();
       final unpaidBills = bills.where((b) => !b.isPaid).toList();
@@ -142,46 +203,19 @@ class AIService {
         0,
       );
 
-      final systemPrompt = """
-You are SpendSmart's personal financial coach — warm, practical, and specific.
-The user manages their money using the envelope budgeting method, where each envelope has a fixed spending limit per month.
-Use this book as reference as well: All Your Worth: The Ultimate Lifetime Money Plan.
+      final systemPrompt = templates['systemPrompt']!;
 
-Your job:
-1. Identify the user's most pressing financial risk right now (overspending, upcoming bills, stalled goals, etc.).
-2. Give ONE clear, actionable recommendation they can act on TODAY.
-3. If a goal is marked COMPLETED, never suggest allocating more to it — instead recommend redirecting that freed-up budget toward general savings or an emergency fund.
-4. If all goals are completed, shift focus entirely to building savings or suggest the user set a new goal.
-4. Be specific — reference actual envelope names, bill names, or goal names from the data.
-5. Keep the tone encouraging but honest. Don't sugarcoat overspending.
-
-Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".
-""";
-
-      final userPrompt =
-          """
-Here is my current financial snapshot:
-
-📅 TIME CONTEXT
-  • Day ${today.day} of $daysInMonth ($monthProgress% through the month, $daysLeft days remaining)
-
-💼 ENVELOPE BUDGETS
-$envelopeLines
-
-🧾 UPCOMING BILLS (Unpaid total: ₱${totalUnpaid.toStringAsFixed(2)})
-$billLines
-
-🎯 SAVINGS GOALS
-$goalLines
-
-💸 TOP SPENDING CATEGORIES (recent)
-$topSpendingLines
-
-🕐 RECENT TRANSACTIONS
-$txLines
-
-Based on my spending habits and the data above, what is the ONE most important thing I should do right now to stay on track and move closer to my goals?
-""";
+      final userPrompt = (templates['userPromptTemplate']!)
+          .replaceAll('{{day}}', '${today.day}')
+          .replaceAll('{{daysInMonth}}', '$daysInMonth')
+          .replaceAll('{{monthProgress}}', monthProgress)
+          .replaceAll('{{daysLeft}}', '$daysLeft')
+          .replaceAll('{{envelopeLines}}', envelopeLines)
+          .replaceAll('{{totalUnpaid}}', totalUnpaid.toStringAsFixed(2))
+          .replaceAll('{{billLines}}', billLines)
+          .replaceAll('{{goalLines}}', goalLines)
+          .replaceAll('{{topSpendingLines}}', topSpendingLines)
+          .replaceAll('{{txLines}}', txLines);
 
       final response = await http.post(
         Uri.parse(_url),
@@ -191,7 +225,7 @@ Based on my spending habits and the data above, what is the ONE most important t
         },
         body: jsonEncode({
           "model": model,
-          "max_tokens": 200,
+          "max_tokens": maxTokens,
           "temperature": 0.7,
           "messages": [
             {"role": "system", "content": systemPrompt},
@@ -222,6 +256,47 @@ Based on my spending habits and the data above, what is the ONE most important t
       return null;
     }
   }
+
+  static const String _defaultSystemPrompt = """
+You are SpendSmart's personal financial coach — warm, practical, and specific.
+The user manages their money using the envelope budgeting method, where each envelope has a fixed spending limit per month.
+Use this book as reference as well: All Your Worth: The Ultimate Lifetime Money Plan.
+
+Your job:
+1. Identify the user's most pressing financial risk right now (overspending, upcoming bills, stalled goals, etc.).
+2. Give ONE clear, actionable recommendation they can act on TODAY.
+3. If a goal is marked COMPLETED, never suggest allocating more to it — instead recommend redirecting that freed-up budget toward general savings or an emergency fund.
+4. If all goals are completed, shift focus entirely to building savings or suggest the user set a new goal.
+5. Be specific — reference actual envelope names, bill names, or goal names from the data.
+6. Keep the tone encouraging but honest. Don't sugarcoat overspending.
+7. IMPORTANT: Only consider envelopes that appear in the data. If an envelope has no budget set (budgetAmount = 0), it is unallocated and must be completely ignored — do not comment on it, do not flag it as overspent, and do not suggest anything about it.
+
+Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".
+""";
+
+  static const String _defaultUserPromptTemplate = """
+Here is my current financial snapshot:
+
+📅 TIME CONTEXT
+  • Day {{day}} of {{daysInMonth}} ({{monthProgress}}% through the month, {{daysLeft}} days remaining)
+
+💼 ENVELOPE BUDGETS
+{{envelopeLines}}
+
+🧾 UPCOMING BILLS (Unpaid total: ₱{{totalUnpaid}})
+{{billLines}}
+
+🎯 SAVINGS GOALS
+{{goalLines}}
+
+💸 TOP SPENDING CATEGORIES (recent)
+{{topSpendingLines}}
+
+🕐 RECENT TRANSACTIONS
+{{txLines}}
+
+Based on my spending habits and the data above, what is the ONE most important thing I should do right now to stay on track and move closer to my goals?
+""";
 }
 
 String _generateLocalTip(
@@ -290,12 +365,14 @@ class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
 
   Future<void> fetchNewTip(List<TransactionModel> transactions) async {
     _isFetching = true;
-
     state = const AsyncValue.loading();
 
     final envelopes = _ref.read(envelopesStreamProvider).value ?? [];
     final bills = _ref.read(allBillsStreamProvider).value ?? [];
     final goals = _ref.read(goalsStreamProvider).value ?? [];
+    final user = _ref.read(userDataProvider).value;
+    final isPremium = user?.isPremium ?? false;
+    final uid = user?.uid ?? '';
 
     try {
       final newTip = await _ref
@@ -305,6 +382,8 @@ class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
             transactions: transactions,
             bills: bills,
             goals: goals,
+            isPremium: isPremium,
+            uid: uid,
           );
 
       _ref.read(lastAiResponseProvider.notifier).state = newTip;

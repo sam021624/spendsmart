@@ -232,7 +232,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         child: SingleChildScrollView(
           padding: EdgeInsets.all(16.w),
           child: Column(
-            spacing: 8.h, // Spacing preserved as requested
+            spacing: 8.h,
             children: [
               userAsync.when(
                 data: (user) => _buildUserHeader(
