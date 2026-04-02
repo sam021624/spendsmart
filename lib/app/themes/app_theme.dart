@@ -29,8 +29,15 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.tab,
       ),
 
-      switchTheme: const SwitchThemeData(
-        trackColor: WidgetStatePropertyAll(AppColors.primary),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return AppColors.primary;
+          return Colors.grey.shade400;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return Colors.white;
+        }),
       ),
 
       radioTheme: const RadioThemeData(
@@ -162,8 +169,14 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.tab,
       ),
 
-      switchTheme: const SwitchThemeData(
-        trackColor: WidgetStatePropertyAll(AppColors.primary),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return AppColors.primary;
+          return Colors.grey.shade700;
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          return Colors.white;
+        }),
       ),
 
       radioTheme: const RadioThemeData(

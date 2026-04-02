@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
-import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/providers/theme_provider.dart';
 
@@ -32,7 +31,9 @@ class AppearanceSettingsScreen extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: Theme.of(context).listTileTheme.tileColor,
                 borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.02),
@@ -60,7 +61,6 @@ class AppearanceSettingsScreen extends ConsumerWidget {
                   textColor: Colors.grey,
                 ),
                 value: isDark,
-                activeThumbColor: AppColors.primary,
                 onChanged: (_) => ref.read(themeProvider.notifier).toggle(),
               ),
             ),

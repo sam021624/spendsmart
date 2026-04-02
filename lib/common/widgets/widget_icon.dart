@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:shimmer/shimmer.dart';
 
 class WidgetIcon extends StatelessWidget {
   const WidgetIcon({
@@ -18,31 +19,42 @@ class WidgetIcon extends StatelessWidget {
   final bool? isSvg;
   final BoxFit? boxFit;
 
+  Widget _shimmer(double w, double h) {
+    return Shimmer.fromColors(
+      baseColor: Colors.grey.shade300,
+      highlightColor: Colors.grey.shade100,
+      child: Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: Colors.grey.shade300,
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const double defaultSize = 250;
     final double iconWidth = width ?? defaultSize;
     final double iconHeight = height ?? defaultSize;
 
-    // Check if the path is a remote URL or a local asset
     final bool isNetwork = imageLoc.startsWith('http');
     final bool useSvg = isSvg ?? true;
 
     Widget imageWidget;
 
     if (useSvg) {
-      // SVG Logic
       imageWidget = isNetwork
           ? SvgPicture.network(
               imageLoc,
               width: iconWidth,
               height: iconHeight,
-              placeholderBuilder: (context) =>
-                  const CircularProgressIndicator(),
+              placeholderBuilder: (_) => _shimmer(iconWidth, iconHeight),
             )
           : SvgPicture.asset(imageLoc, width: iconWidth, height: iconHeight);
     } else {
-      // Standard Image Logic (PNG/JPG)
       imageWidget = ClipRRect(
         borderRadius: BorderRadius.circular(8.r),
         child: isNetwork
@@ -53,10 +65,9 @@ class WidgetIcon extends StatelessWidget {
                 fit: boxFit,
                 loadingBuilder: (context, child, loadingProgress) {
                   if (loadingProgress == null) return child;
-                  return const Center(child: CircularProgressIndicator());
+                  return _shimmer(iconWidth, iconHeight);
                 },
-                errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.broken_image),
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
               )
             : Image.asset(
                 imageLoc,
