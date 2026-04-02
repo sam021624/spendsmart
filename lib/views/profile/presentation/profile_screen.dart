@@ -16,6 +16,7 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
+import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/checkout/presentation/checkout_screen.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
@@ -82,14 +83,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
       final result = await callable.call({'plan': plan});
       final url = result.data['checkoutUrl'] as String;
-      if (context.mounted) {
-        context.navigateTo(CheckoutScreen(checkoutUrl: url));
-      }
+      if (context.mounted) context.navigateTo(CheckoutScreen(checkoutUrl: url));
     } catch (e) {
       debugPrint('Checkout error: $e');
-      if (context.mounted) {
+      if (context.mounted)
         WidgetSnackbar.showError(context: context, message: e.toString());
-      }
     }
   }
 
@@ -149,9 +147,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         );
       }
     } catch (e) {
-      if (context.mounted) {
+      if (context.mounted)
         WidgetSnackbar.showError(context: context, message: "Logout failed.");
-      }
     }
   }
 
@@ -196,29 +193,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
 
     if (source == null) return;
-
     setState(() => _isUploadingImage = true);
 
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid != null) {
       final imageService = ref.read(imageServiceProvider);
       final File? imageFile = await imageService.pickImage(source);
-
       if (imageFile != null) {
         final url = await imageService.uploadAndSyncProfilePicture(
           uid: uid,
           imageFile: imageFile,
         );
-
-        if (mounted && url != null) {
+        if (mounted && url != null)
           WidgetSnackbar.showSuccess(
             context: context,
             message: "Profile updated!",
           );
-        }
       }
     }
-
     if (mounted) setState(() => _isUploadingImage = false);
   }
 
@@ -245,9 +237,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 error: (e, _) =>
                     _buildUserHeader(name: "Error", email: "Try again later"),
               ),
-
               SizedBox(height: 4.h),
-
               const Align(
                 alignment: Alignment.centerLeft,
                 child: WidgetText(
@@ -256,7 +246,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               userAsync.when(
                 data: (user) {
                   final totalIncome = user?.monthlyIncome ?? 0.0;
@@ -264,12 +253,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     data: (envelopes) {
                       final allocated = envelopes.fold(
                         0.0,
-                        (sum, e) => sum + e.budgetAmount,
+                        (a, e) => a + e.budgetAmount,
                       );
-                      final readyToAssign = totalIncome - allocated;
                       return _buildFundingCard(
                         context,
-                        readyToAssign,
+                        totalIncome - allocated,
                         totalIncome,
                       );
                     },
@@ -280,9 +268,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 loading: () => const SizedBox(),
                 error: (e, _) => const SizedBox(),
               ),
-
               SizedBox(height: 4.h),
-
               const Align(
                 alignment: Alignment.topLeft,
                 child: WidgetText(
@@ -290,9 +276,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
-              _buildPreferencesTab(context, ref),
-
+              _buildPreferencesTab(
+                context,
+                ref,
+                userAsync.value?.isPremium ?? false,
+              ),
               SizedBox(height: 24.h),
             ],
           ),
@@ -301,7 +289,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildPreferencesTab(BuildContext context, WidgetRef ref) {
+  Widget _buildPreferencesTab(
+    BuildContext context,
+    WidgetRef ref,
+    bool isPremium,
+  ) {
     return Column(
       spacing: 8.h,
       children: [
@@ -329,6 +321,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: "Chat with us",
           onTap: () => context.navigateTo(const SupportSettingsScreen()),
         ),
+        if (isPremium)
+          _buildSettingsTile(
+            icon: Ionicons.chatbubble_ellipses_outline,
+            iconColor: Colors.deepPurple,
+            title: "AI Expense Logger",
+            titleColor: Colors.deepPurple,
+            subtitle: "Log expenses by chatting",
+            onTap: () => context.navigateTo(const ChatbotScreen()),
+          ),
         _buildSettingsTile(
           icon: Ionicons.star_outline,
           iconColor: Colors.amber,
@@ -434,8 +435,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ],
     );
   }
-
-  // ... (Keep _buildFundingCard, _showDepositModal, _showLogoutDialog, and _buildSettingsTile exactly as they were)
 
   Widget _buildFundingCard(
     BuildContext context,
