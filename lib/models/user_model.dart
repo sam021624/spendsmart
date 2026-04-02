@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+enum AccountType { standard, premium }
+
 class UserModel {
   final String uid;
   final String username;
@@ -9,6 +11,8 @@ class UserModel {
   final double totalSavings;
   final String? profilePicture;
   final DateTime? createdAt;
+  final AccountType accountType;
+  final DateTime? subscriptionExpiry;
 
   UserModel({
     required this.uid,
@@ -19,7 +23,14 @@ class UserModel {
     this.totalSavings = 0.0,
     this.profilePicture,
     this.createdAt,
+    this.accountType = AccountType.standard,
+    this.subscriptionExpiry,
   });
+
+  bool get isPremium =>
+      accountType == AccountType.premium &&
+      (subscriptionExpiry == null ||
+          subscriptionExpiry!.isAfter(DateTime.now()));
 
   Map<String, dynamic> toMap() {
     return {
@@ -30,6 +41,8 @@ class UserModel {
       'totalSavings': totalSavings,
       'profilePicture': profilePicture,
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
+      'accountType': accountType.name,
+      'subscriptionExpiry': subscriptionExpiry,
     };
   }
 
@@ -45,6 +58,13 @@ class UserModel {
       createdAt: map['createdAt'] != null
           ? (map['createdAt'] as Timestamp).toDate()
           : null,
+      accountType: AccountType.values.firstWhere(
+        (e) => e.name == map['accountType'],
+        orElse: () => AccountType.standard,
+      ),
+      subscriptionExpiry: map['subscriptionExpiry'] != null
+          ? (map['subscriptionExpiry'] as Timestamp).toDate()
+          : null,
     );
   }
 
@@ -56,6 +76,8 @@ class UserModel {
     double? totalSavings,
     String? profilePicture,
     DateTime? createdAt,
+    AccountType? accountType,
+    DateTime? subscriptionExpiry,
   }) {
     return UserModel(
       uid: uid,
@@ -66,6 +88,8 @@ class UserModel {
       totalSavings: totalSavings ?? this.totalSavings,
       profilePicture: profilePicture ?? this.profilePicture,
       createdAt: createdAt ?? this.createdAt,
+      accountType: accountType ?? this.accountType,
+      subscriptionExpiry: subscriptionExpiry ?? this.subscriptionExpiry,
     );
   }
 }

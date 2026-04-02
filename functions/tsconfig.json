@@ -3,12 +3,13 @@
     "module": "NodeNext",
     "esModuleInterop": true,
     "moduleResolution": "nodenext",
+    "rootDir": "src", // <--- Add this line here
     "noImplicitReturns": true,
     "noUnusedLocals": false,
     "outDir": "lib",
     "sourceMap": true,
     "strict": true,
-    "target": "es2017"
+    "target": "es2022" // Updated for better Node 20+ support
   },
   "compileOnSave": true,
   "include": ["src"]
