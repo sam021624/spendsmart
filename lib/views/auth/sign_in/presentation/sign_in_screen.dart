@@ -10,8 +10,10 @@ import 'package:spendsmart/common/widgets/widget_icon.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
-import 'package:spendsmart/core/helper/navigation_extension.dart';
-import 'package:spendsmart/core/helper/validators.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
+import 'package:spendsmart/common/helper/validators.dart';
+import 'package:spendsmart/models/onboarding_model.dart';
+import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/auth/forgot_password/forgot_password_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/sign_up_screen.dart';
@@ -126,22 +128,32 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authData = ref.watch(authContentProvider('sign_in'));
+
     return Scaffold(
-      body: SingleChildScrollView(
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                spacing: 8.h,
-                children: [
-                  const WidgetIcon(imageLoc: IconRoutes.loginIcon, isSvg: true),
-                  _buildHeader(),
-                  _buildForms(),
-                  _buildButtons(),
-                ],
-              ),
+      body: authData.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, stack) => _buildBody(null),
+        data: (data) => _buildBody(data),
+      ),
+    );
+  }
+
+  Widget _buildBody(OnboardingModel? data) {
+    return SingleChildScrollView(
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              spacing: 8.h,
+              children: [
+                WidgetIcon(imageLoc: data?.imageUrl ?? IconRoutes.loginIcon),
+                _buildHeader(data),
+                _buildForms(),
+                _buildButtons(),
+              ],
             ),
           ),
         ),
@@ -149,17 +161,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(OnboardingModel? data) {
     return Column(
       children: [
         WidgetText(
-          text: 'Sign-In',
+          text: data?.title ?? 'Sign-In',
           fontSize: 16.sp,
           fontWeight: FontWeight.bold,
         ),
         SizedBox(height: 8.h),
         WidgetText(
-          text: 'Sign in to save your progress and track your expenses today!',
+          text: data?.description ?? 'Sign in to save your progress!',
           fontSize: 12.sp,
           textAlign: TextAlign.center,
         ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:spendsmart/common/constants/app_colors.dart';
 
 class WidgetText extends StatelessWidget {
   const WidgetText({
@@ -15,6 +14,7 @@ class WidgetText extends StatelessWidget {
     this.textUnderline,
     this.fontStyle,
   });
+
   final String text;
   final Color? textColor;
   final double? fontSize;
@@ -27,7 +27,7 @@ class WidgetText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final defaultColor = AppColors.black;
+    final defaultColor = Theme.of(context).colorScheme.onSurface;
 
     return Text(
       text,
@@ -42,7 +42,7 @@ class WidgetText extends StatelessWidget {
         decoration: (textUnderline == true)
             ? TextDecoration.underline
             : TextDecoration.none,
-        decorationColor: AppColors.primary,
+        decorationColor: Theme.of(context).colorScheme.primary,
       ),
     );
   }

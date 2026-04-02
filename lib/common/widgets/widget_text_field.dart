@@ -50,6 +50,10 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
+    final iconColor = isDark ? Colors.grey.shade400 : AppColors.grey;
+
     final bool showToggle = widget.obscureText ?? false;
     return TextFormField(
       controller: widget.controller,
@@ -57,29 +61,29 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
       keyboardType: widget.keyboardType,
       obscureText: _isObscure,
       maxLength: widget.maxLength,
-      onChanged: widget.onChanged, // 3. Pass it to the TextFormField
+      onChanged: widget.onChanged,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       textAlign: widget.textAlign ?? TextAlign.start,
+      style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
       decoration: InputDecoration(
         counterText: '',
         hintText: widget.hintText,
-        hintStyle: TextStyle(color: widget.hintTextColor ?? AppColors.grey),
+        hintStyle: TextStyle(color: widget.hintTextColor ?? iconColor),
         prefixIcon: widget.iconData != null ? Icon(widget.iconData) : null,
-        prefixIconColor: AppColors.grey,
+        prefixIconColor: iconColor,
         suffixIcon: showToggle
             ? IconButton(
                 icon: Icon(
                   _isObscure ? Ionicons.eye_off : Ionicons.eye,
-                  color: AppColors.grey,
+                  color: iconColor,
                 ),
                 onPressed: _toggleVisibility,
               )
             : null,
         enabledBorder: OutlineInputBorder(
-          borderSide: const BorderSide(color: AppColors.grey),
+          borderSide: BorderSide(color: borderColor),
           borderRadius: BorderRadius.circular(12.r),
         ),
-        // Adding focused and error borders makes the UI feel more polished
         focusedBorder: OutlineInputBorder(
           borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
           borderRadius: BorderRadius.circular(12.r),

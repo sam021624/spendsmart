@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/constants/app_sizes.dart';
@@ -7,20 +8,22 @@ import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_icon.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/core/helper/navigation_extension.dart';
-import 'package:spendsmart/core/helper/validators.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
+import 'package:spendsmart/common/helper/validators.dart';
+import 'package:spendsmart/models/onboarding_model.dart';
+import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
 
-class SignUpScreen extends StatefulWidget {
+class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
 
   @override
-  State<SignUpScreen> createState() => _SignUpScreenState();
+  ConsumerState<SignUpScreen> createState() => _SignUpScreenState();
 }
 
-class _SignUpScreenState extends State<SignUpScreen> {
+class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final TextEditingController usernameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController phoneNumberController = TextEditingController();
@@ -31,26 +34,34 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authData = ref.watch(authContentProvider('sign_up'));
+
     return Scaffold(
       appBar: AppBar(forceMaterialTransparency: true),
-      body: Form(
-        key: _formKey,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsetsGeometry.symmetric(
-                horizontal: AppSizes.defaultPaddingh,
-              ),
-              child: Column(
-                spacing: 8.h,
-                children: [
-                  _buildImage(),
-                  _buildHeader(),
-                  _buildForms(),
-                  _buildTermsAndAgreement(),
-                  _buildButton(context),
-                ],
-              ),
+      body: authData.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, stack) => _buildBody(null),
+        data: (data) => _buildBody(data),
+      ),
+    );
+  }
+
+  Widget _buildBody(OnboardingModel? data) {
+    return SingleChildScrollView(
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              spacing: 8.h,
+              children: [
+                _buildImage(data?.imageUrl ?? IconRoutes.loginIcon),
+                _buildHeader(data),
+                _buildForms(),
+                _buildTermsAndAgreement(),
+                _buildButton(context),
+              ],
             ),
           ),
         ),
@@ -58,21 +69,21 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  Widget _buildImage() {
-    return const WidgetIcon(imageLoc: IconRoutes.signupIcon, isSvg: true);
+  Widget _buildImage(String imageUrl) {
+    return WidgetIcon(imageLoc: imageUrl);
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(OnboardingModel? data) {
     return Column(
       children: [
         WidgetText(
-          text: 'Sign-Up',
+          text: data?.title ?? 'Sign-Up',
           fontSize: 16.sp,
           fontWeight: FontWeight.bold,
         ),
         SizedBox(height: 4.h),
         WidgetText(
-          text: 'Sign up to create an account!',
+          text: data?.description ?? 'Sign up to create an account!',
           fontSize: 12.sp,
           fontWeight: FontWeight.normal,
           textAlign: TextAlign.center,

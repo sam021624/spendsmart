@@ -61,10 +61,11 @@ class GoalsScreen extends ConsumerWidget {
     double globalSavings,
     double unallocated,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.black,
         borderRadius: BorderRadius.circular(24.r),
       ),
       child: Column(
@@ -130,9 +131,9 @@ class GoalsScreen extends ConsumerWidget {
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey.withOpacity(0.1)),
+          border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
         ),
         child: Column(
           children: [
@@ -141,7 +142,7 @@ class GoalsScreen extends ConsumerWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: goalColor.withOpacity(0.1),
+                    color: goalColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -181,7 +182,7 @@ class GoalsScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             LinearProgressIndicator(
               value: progress,
-              backgroundColor: Colors.grey.withOpacity(0.1),
+              backgroundColor: Colors.grey.withValues(alpha: 0.1),
               valueColor: AlwaysStoppedAnimation<Color>(goalColor),
               minHeight: 10,
               borderRadius: BorderRadius.circular(5),
@@ -192,7 +193,10 @@ class GoalsScreen extends ConsumerWidget {
               children: [
                 Text(
                   "₱${goal.currentAmount.toInt()}",
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 Text(
                   "₱${goal.targetAmount.toInt()}",

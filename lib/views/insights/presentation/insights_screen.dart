@@ -188,7 +188,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 }).whereType<PieChartSectionData>(),
 
                 PieChartSectionData(
-                  color: Colors.grey.withOpacity(0.2),
+                  color: Colors.grey.withValues(alpha: 0.2),
                   value: totalRemaining > 0 ? totalRemaining : 0.1,
                   title: totalRemaining > 0
                       ? "${((totalRemaining / totalBudget) * 100).toStringAsFixed(0)}%"
@@ -274,7 +274,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       backDrawRodData: BackgroundBarChartRodData(
                         show: true,
                         toY: e.budgetAmount,
-                        color: Colors.grey.withOpacity(0.1),
+                        color: Colors.grey.withValues(alpha: 0.1),
                       ),
                     ),
                   ],
@@ -365,7 +365,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 text: "₱${spent.toInt()}",
                 fontSize: 13.sp,
                 fontWeight: FontWeight.bold,
-                textColor: spent >= e.budgetAmount ? Colors.red : Colors.black,
+                textColor: spent >= e.budgetAmount
+                    ? Colors.red
+                    : Theme.of(context).colorScheme.onSurface,
               ),
               WidgetText(
                 text: " / ₱${e.budgetAmount.toInt()}",
@@ -392,7 +394,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             width: 10.w,
             height: 10.w,
             decoration: BoxDecoration(
-              color: Colors.grey.withOpacity(0.4),
+              color: Colors.grey.withValues(alpha: 0.4),
               shape: BoxShape.circle,
             ),
           ),
@@ -473,9 +475,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     return Container(
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
-        color: Colors.deepPurple.withOpacity(0.1),
+        color: Colors.deepPurple.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: Colors.deepPurple.withOpacity(0.2)),
+        border: Border.all(color: Colors.deepPurple.withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,13 +516,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       margin: EdgeInsets.only(bottom: 12.h),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16.r),
-        side: BorderSide(color: Colors.grey.withOpacity(0.1)),
+        side: BorderSide(color: Colors.grey.withValues(alpha: 0.1)),
       ),
       child: ListTile(
         leading: Container(
           padding: EdgeInsets.all(8.w),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: color, size: 22.sp),
@@ -532,9 +534,18 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
         subtitle: Text(
           subtitle,
-          style: TextStyle(fontSize: 11.sp, color: Colors.grey[600]),
+          style: TextStyle(
+            fontSize: 11.sp,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.6),
+          ),
         ),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
+        trailing: Icon(
+          Icons.chevron_right,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
+        ),
       ),
     );
   }

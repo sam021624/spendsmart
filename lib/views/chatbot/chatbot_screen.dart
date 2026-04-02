@@ -1,0 +1,530 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/providers/envelop_provider.dart';
+
+class _ChatMessage {
+  final String text;
+  final bool isUser;
+  final DateTime timestamp;
+
+  _ChatMessage({required this.text, required this.isUser, DateTime? timestamp})
+    : timestamp = timestamp ?? DateTime.now();
+
+  Map<String, dynamic> toMap() => {
+    'text': text,
+    'isUser': isUser,
+    'timestamp': Timestamp.fromDate(timestamp),
+  };
+
+  factory _ChatMessage.fromMap(Map<String, dynamic> map) => _ChatMessage(
+    text: map['text'] ?? '',
+    isUser: map['isUser'] ?? false,
+    timestamp: (map['timestamp'] as Timestamp?)?.toDate(),
+  );
+}
+
+class ChatbotScreen extends ConsumerStatefulWidget {
+  const ChatbotScreen({super.key});
+
+  @override
+  ConsumerState<ChatbotScreen> createState() => _ChatbotScreenState();
+}
+
+class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
+  final TextEditingController _controller = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  final List<_ChatMessage> _messages = [];
+  bool _isLoading = false;
+  bool _isLoadingHistory = true;
+
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  CollectionReference<Map<String, dynamic>>? get _chatRef {
+    final uid = _uid;
+    if (uid == null) return null;
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('chatHistory');
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    final ref = _chatRef;
+    if (ref == null) return;
+    final snap = await ref.orderBy('timestamp', descending: false).get();
+    final loaded = snap.docs
+        .map((d) => _ChatMessage.fromMap(d.data()))
+        .toList();
+    setState(() {
+      _messages.clear();
+      if (loaded.isEmpty) {
+        _messages.add(
+          _ChatMessage(
+            text:
+                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent ₱150 on Jollibee today\"",
+            isUser: false,
+          ),
+        );
+      } else {
+        _messages.addAll(loaded);
+      }
+      _isLoadingHistory = false;
+    });
+    _scrollToBottom();
+  }
+
+  Future<void> _saveMessage(_ChatMessage msg) async {
+    await _chatRef?.add(msg.toMap());
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<bool?> _showCreateEnvelopeDialog(String suggestedName) {
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("No matching envelope"),
+        content: Text(
+          "I couldn't find an envelope for this. Would you like me to create a \"$suggestedName\" envelope?",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text("No thanks"),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text("Create & Log"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<double?> _showBudgetDialog(
+    String envelopeName,
+    double unallocated,
+  ) async {
+    final controller = TextEditingController();
+    return showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("Budget for \"$envelopeName\""),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "You have ₱${unallocated.toStringAsFixed(2)} unallocated.",
+              style: const TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                hintText: "Enter budget amount (or 0 to skip)",
+                prefixText: "₱ ",
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 0.0),
+            child: const Text("Skip"),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final val = double.tryParse(controller.text) ?? 0.0;
+              Navigator.pop(context, val);
+            },
+            child: const Text("Set Budget"),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _isLoading) return;
+
+    _controller.clear();
+    final userMsg = _ChatMessage(text: text, isUser: true);
+    setState(() {
+      _messages.add(userMsg);
+      _isLoading = true;
+    });
+    _scrollToBottom();
+    await _saveMessage(userMsg);
+
+    try {
+      final callable = FirebaseFunctions.instance.httpsCallable(
+        'parseExpenseChat',
+      );
+      final result = await callable.call({'message': text});
+      final data = result.data as Map<String, dynamic>;
+      final type = data['type'] as String? ?? 'chat';
+
+      if (type == 'log') {
+        final amount = (data['amount'] as num).toDouble();
+        final productName = data['productName'] as String;
+        final envelopeId = data['envelopeId'] as String;
+        final reply = data['reply'] as String;
+
+        final service = ref.read(envelopeServiceProvider);
+        final envelopes = ref.read(envelopesStreamProvider).value ?? [];
+        final matchedEnv = envelopes.firstWhere(
+          (e) => e.id == envelopeId,
+          orElse: () => envelopes.first,
+        );
+
+        // If envelope is unallocated, ask for budget first
+        if (matchedEnv.budgetAmount <= 0 && mounted) {
+          final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
+          final previewMsg = _ChatMessage(
+            text:
+                "\"${matchedEnv.name}\" has no budget set yet. How much would you like to allocate to it? You have ₱${unallocated.toStringAsFixed(2)} unallocated.",
+            isUser: false,
+          );
+          setState(() => _messages.add(previewMsg));
+          await _saveMessage(previewMsg);
+
+          final budget = await _showBudgetDialog(matchedEnv.name, unallocated);
+          if (budget != null && budget > 0 && service != null) {
+            await service.updateEnvelopeBudget(
+              id: envelopeId,
+              newBudget: budget,
+              newRemaining: budget,
+            );
+          }
+        }
+
+        if (service != null) {
+          await service.addTransaction(
+            envelopeId: envelopeId,
+            amount: amount,
+            productName: productName,
+          );
+        }
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+      } else if (type == 'no_match') {
+        final amount = (data['amount'] as num).toDouble();
+        final productName = data['productName'] as String;
+        final suggestedName = data['suggestedEnvelopeName'] as String;
+        final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
+        final reply = data['reply'] as String;
+
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+
+        if (!mounted) return;
+        final confirmed = await _showCreateEnvelopeDialog(suggestedName);
+
+        if (confirmed == true && mounted) {
+          final budget = await _showBudgetDialog(suggestedName, unallocated);
+          final service = ref.read(envelopeServiceProvider);
+          if (service != null) {
+            await service.addEnvelope(
+              name: suggestedName,
+              amount: budget ?? 0,
+              type: 'spending',
+              category: 'AI',
+            );
+            await Future.delayed(const Duration(milliseconds: 600));
+            final envelopes = ref.read(envelopesStreamProvider).value ?? [];
+            final newEnv = envelopes.firstWhere(
+              (e) => e.name == suggestedName,
+              orElse: () => envelopes.last,
+            );
+            await service.addTransaction(
+              envelopeId: newEnv.id,
+              amount: amount,
+              productName: productName,
+            );
+            final budgetNote = (budget != null && budget > 0)
+                ? " with a ₱${budget.toStringAsFixed(0)} budget"
+                : " (unallocated — you can set a budget anytime)";
+            final confirmMsg = _ChatMessage(
+              text:
+                  "Done! Created \"$suggestedName\" envelope$budgetNote and logged ₱${amount.toStringAsFixed(2)} for $productName.",
+              isUser: false,
+            );
+            setState(() => _messages.add(confirmMsg));
+            await _saveMessage(confirmMsg);
+          }
+        } else if (mounted) {
+          final cancelMsg = _ChatMessage(
+            text:
+                "No problem! The expense wasn't logged. You can create an envelope manually and try again.",
+            isUser: false,
+          );
+          setState(() => _messages.add(cancelMsg));
+          await _saveMessage(cancelMsg);
+        }
+      } else {
+        // type == 'chat'
+        final reply = data['reply'] as String? ?? "I'm here to help!";
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+      }
+    } on FirebaseFunctionsException catch (e) {
+      final errMsg = e.code == 'permission-denied'
+          ? "This feature is for Premium users only."
+          : "Something went wrong. Please try again.";
+      debugPrint(
+        'FirebaseFunctionsException: ${e.code} — ${e.message} — ${e.details}',
+      );
+      final botMsg = _ChatMessage(text: errMsg, isUser: false);
+      setState(() => _messages.add(botMsg));
+      await _saveMessage(botMsg);
+    } catch (e) {
+      debugPrint('Chatbot error: $e');
+      final botMsg = _ChatMessage(text: e.toString(), isUser: false);
+      setState(() => _messages.add(botMsg));
+      await _saveMessage(botMsg);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+      _scrollToBottom();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      appBar: AppBar(
+        forceMaterialTransparency: true,
+        title: const WidgetText(
+          text: "AI Expense Logger",
+          fontWeight: FontWeight.bold,
+        ),
+        actions: [
+          Container(
+            margin: EdgeInsets.only(right: 12.w),
+            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Colors.amber, Colors.orange],
+              ),
+              borderRadius: BorderRadius.circular(20.r),
+            ),
+            child: Row(
+              children: [
+                Icon(Ionicons.star, size: 10.sp, color: Colors.white),
+                SizedBox(width: 3.w),
+                WidgetText(
+                  text: "Premium",
+                  fontSize: 10.sp,
+                  textColor: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      body: _isLoadingHistory
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: EdgeInsets.all(16.w),
+                    itemCount: _messages.length + (_isLoading ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == _messages.length)
+                        return _buildTypingIndicator();
+                      return _buildBubble(_messages[index], isDark);
+                    },
+                  ),
+                ),
+                _buildInput(isDark),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildBubble(_ChatMessage msg, bool isDark) {
+    final isUser = msg.isUser;
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: EdgeInsets.only(bottom: 10.h),
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+        constraints: BoxConstraints(maxWidth: 0.75.sw),
+        decoration: BoxDecoration(
+          color: isUser
+              ? AppColors.primary
+              : (isDark ? const Color(0xFF2C2C2C) : Colors.grey.shade100),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(16.r),
+            topRight: Radius.circular(16.r),
+            bottomLeft: Radius.circular(isUser ? 16.r : 4.r),
+            bottomRight: Radius.circular(isUser ? 4.r : 16.r),
+          ),
+        ),
+        child: WidgetText(
+          text: msg.text,
+          fontSize: 13.sp,
+          textColor: isUser ? Colors.white : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTypingIndicator() {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: EdgeInsets.only(bottom: 10.h),
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade200,
+          borderRadius: BorderRadius.circular(16.r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4.w,
+          children: List.generate(
+            3,
+            (i) => _Dot(delay: Duration(milliseconds: i * 200)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInput(bool isDark) {
+    return SafeArea(
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          border: Border(
+            top: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+        ),
+        child: Row(
+          spacing: 8.w,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                onSubmitted: (_) => _sendMessage(),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                decoration: InputDecoration(
+                  hintText: "e.g. Spent ₱150 on Jollibee",
+                  hintStyle: TextStyle(color: Colors.grey.shade500),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 16.w,
+                    vertical: 10.h,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24.r),
+                    borderSide: BorderSide.none,
+                  ),
+                  filled: true,
+                  fillColor: isDark
+                      ? const Color(0xFF2C2C2C)
+                      : Colors.grey.shade100,
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTap: _sendMessage,
+              child: CircleAvatar(
+                backgroundColor: AppColors.primary,
+                radius: 22.r,
+                child: Icon(Ionicons.send, color: Colors.white, size: 18.sp),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatefulWidget {
+  final Duration delay;
+  const _Dot({required this.delay});
+
+  @override
+  State<_Dot> createState() => _DotState();
+}
+
+class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _anim;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    Future.delayed(widget.delay, () {
+      if (mounted) _ctrl.repeat(reverse: true);
+    });
+    _anim = Tween(begin: 0.4, end: 1.0).animate(_ctrl);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _anim,
+      child: Container(
+        width: 7.w,
+        height: 7.w,
+        decoration: const BoxDecoration(
+          color: Colors.grey,
+          shape: BoxShape.circle,
+        ),
+      ),
+    );
+  }
+}
