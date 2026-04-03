@@ -16,7 +16,6 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
-import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/checkout/presentation/checkout_screen.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
@@ -321,15 +320,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: "Chat with us",
           onTap: () => context.navigateTo(const SupportSettingsScreen()),
         ),
-        if (isPremium)
-          _buildSettingsTile(
-            icon: Ionicons.chatbubble_ellipses_outline,
-            iconColor: Colors.deepPurple,
-            title: "AI Expense Logger",
-            titleColor: Colors.deepPurple,
-            subtitle: "Log expenses by chatting",
-            onTap: () => context.navigateTo(const ChatbotScreen()),
-          ),
         _buildSettingsTile(
           icon: Ionicons.star_outline,
           iconColor: Colors.amber,

@@ -3,23 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
 import 'package:spendsmart/views/goal/presentation/goal_screen.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
 
-class NavigationScreen extends StatefulWidget {
+class NavigationScreen extends ConsumerStatefulWidget {
   const NavigationScreen({super.key});
 
   @override
-  State<NavigationScreen> createState() => _NavigationScreenState();
+  ConsumerState<NavigationScreen> createState() => _NavigationScreenState();
 }
 
-class _NavigationScreenState extends State<NavigationScreen> {
+class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   int _selectedIndex = 0;
 
   final List<Widget> _pages = [
@@ -30,16 +33,37 @@ class _NavigationScreenState extends State<NavigationScreen> {
   ];
 
   void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
+    setState(() => _selectedIndex = index);
   }
 
   @override
   Widget build(BuildContext context) {
+    final isPremium = ref.watch(userDataProvider).value?.isPremium ?? false;
+
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: _pages),
+      body: Stack(
+        children: [
+          IndexedStack(index: _selectedIndex, children: _pages),
+          if (isPremium)
+            Positioned(
+              bottom: 10.h,
+              right: 16.w,
+              child: FloatingActionButton.small(
+                heroTag: 'ai_chat',
+                onPressed: () => context.navigateTo(const ChatbotScreen()),
+                backgroundColor: Colors.deepPurple,
+                shape: const CircleBorder(),
+                child: Icon(
+                  Ionicons.chatbubble_ellipses,
+                  size: 18.sp,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'add_expense',
         onPressed: () => _showTransactionModal(context),
         backgroundColor: AppColors.primary,
         shape: const CircleBorder(),
