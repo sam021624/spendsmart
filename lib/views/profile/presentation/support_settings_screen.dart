@@ -61,7 +61,7 @@ class SupportSettingsScreen extends ConsumerWidget {
         Container(
           padding: EdgeInsets.all(20.w),
           decoration: BoxDecoration(
-            color: AppColors.primary.withOpacity(0.1),
+            color: AppColors.primary.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: Icon(
@@ -90,26 +90,36 @@ class SupportSettingsScreen extends ConsumerWidget {
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.grey.shade100),
-      ),
-      child: ListTile(
-        onTap: onTap,
-        leading: Icon(icon, color: AppColors.primary),
-        title: WidgetText(
-          text: title,
-          fontWeight: FontWeight.bold,
-          fontSize: 14.sp,
+    return Builder(
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(16.r),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
-        subtitle: WidgetText(
-          text: subtitle,
-          fontSize: 11.sp,
-          textColor: Colors.grey,
+        child: ListTile(
+          onTap: onTap,
+          leading: Icon(icon, color: AppColors.primary),
+          title: WidgetText(
+            text: title,
+            fontWeight: FontWeight.bold,
+            fontSize: 14.sp,
+          ),
+          subtitle: WidgetText(
+            text: subtitle,
+            fontSize: 11.sp,
+            textColor: Colors.grey,
+          ),
+          trailing: Icon(
+            Icons.chevron_right,
+            size: 18,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.4),
+          ),
         ),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
       ),
     );
   }

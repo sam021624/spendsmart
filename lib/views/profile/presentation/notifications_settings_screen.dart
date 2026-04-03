@@ -93,12 +93,16 @@ class _NotificationsSettingsScreenState
     return Container(
       margin: EdgeInsets.only(bottom: 8.h),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.white),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: SwitchListTile(
-        secondary: Icon(icon, color: Colors.black, size: 22.sp),
+        secondary: Icon(
+          icon,
+          color: Theme.of(context).colorScheme.onSurface,
+          size: 22.sp,
+        ),
         title: WidgetText(
           text: title,
           fontWeight: FontWeight.w600,
@@ -120,7 +124,7 @@ class _NotificationsSettingsScreenState
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.05),
+        color: Colors.blue.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16.r),
       ),
       child: Row(
