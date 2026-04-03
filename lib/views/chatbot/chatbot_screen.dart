@@ -74,7 +74,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         _messages.add(
           _ChatMessage(
             text:
-                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent ₱150 on Jollibee today\"",
+                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent ₱150 on Burger today\"",
             isUser: false,
           ),
         );
@@ -446,11 +446,14 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               child: TextField(
                 controller: _controller,
                 onSubmitted: (_) => _sendMessage(),
+                maxLines: 3,
+                minLines: 1,
+                textInputAction: TextInputAction.newline,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
                 decoration: InputDecoration(
-                  hintText: "e.g. Spent ₱150 on Jollibee",
+                  hintText: "e.g. Spent ₱150 on Burger",
                   hintStyle: TextStyle(color: Colors.grey.shade500),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 16.w,

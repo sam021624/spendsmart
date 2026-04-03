@@ -175,7 +175,8 @@ export const parseExpenseChat = onCall(
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
       {
-        model: "openrouter/free",
+        // model: "openrouter/free",
+        model: "openai/gpt-4o-mini",
         max_tokens: 300,
         temperature: 0.3,
         messages: [
@@ -203,6 +204,8 @@ You must ALWAYS respond with valid JSON only. Choose the correct type:
 {"type":"chat","reply":"string"}
 
 Rules:
+- Be flexible with natural language. "today i spent 150 on jollibee", "bought groceries for 500", "paid 200 for gas" are all valid expense entries
+- Extract the numeric amount even if written without ₱ symbol
 - For type "log" and "no_match", amount must be a positive number
 - reply should be warm, short, and friendly
 - For "chat", answer naturally based on the user's financial data above
