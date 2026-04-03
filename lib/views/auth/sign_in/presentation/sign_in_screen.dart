@@ -16,6 +16,7 @@ import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/auth/forgot_password/forgot_password_screen.dart';
+import 'package:spendsmart/views/auth/sign_up/presentation/complete_profile_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/sign_up_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
 
@@ -104,14 +105,25 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final user = await ref.read(authServiceProvider).signInWithGoogle();
+      final result = await ref.read(authServiceProvider).signInWithGoogle();
+      final user = result.user;
+      final isNewUser = result.isNewUser;
+
+      if (!mounted) return;
 
       if (user != null) {
-        if (mounted) {
+        if (isNewUser) {
+          context.pushAndClear(
+            CompleteProfileScreen(
+              uid: user.uid,
+              prefillUsername: user.displayName ?? '',
+            ),
+          );
+        } else {
           WidgetSnackbar.showSuccess(
             context: context,
-            title: "Google Sign-In Successful",
-            message: "Welcome, ${user.displayName ?? 'User'}!",
+            title: "Welcome back!",
+            message: "Signed in as ${user.displayName ?? user.email}",
           );
           context.pushAndClear(const NavigationScreen());
         }
@@ -120,9 +132,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      if (mounted) {
-        debugPrint(e.toString());
-      }
+      if (mounted) debugPrint(e.toString());
     }
   }
 

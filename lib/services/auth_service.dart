@@ -48,13 +48,12 @@ class AuthService {
       User? user = result.user;
 
       if (user != null) {
-        // Using the Model to handle the data structure
         final newUser = UserModel(
           uid: user.uid,
           username: username,
           email: email,
           phoneNumber: phoneNumber,
-          monthlyIncome: 0.0, // Initialized to 0
+          monthlyIncome: 0.0,
         );
 
         await _firestore.collection('users').doc(user.uid).set(newUser.toMap());
@@ -79,14 +78,13 @@ class AuthService {
     }
   }
 
-  Future<User?> signInWithGoogle() async {
+  Future<({User? user, bool isNewUser})> signInWithGoogle() async {
     try {
       final String? webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
       await GoogleSignIn.instance.initialize(serverClientId: webClientId);
 
       final GoogleSignInAccount googleUser = await GoogleSignIn.instance
           .authenticate();
-
       final GoogleSignInAuthentication googleAuth = googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
@@ -94,6 +92,7 @@ class AuthService {
 
       final userCred = await _auth.signInWithCredential(credential);
       final user = userCred.user;
+      bool isNewUser = false;
 
       if (user != null) {
         final userDoc = await _firestore
@@ -102,30 +101,27 @@ class AuthService {
             .get();
 
         if (!userDoc.exists) {
-          final newUser = UserModel(
-            uid: user.uid,
-            username: user.displayName ?? "",
-            email: user.email ?? "",
-            phoneNumber: user.phoneNumber ?? "",
-            monthlyIncome: 0.0,
-          );
-
-          await _firestore
-              .collection('users')
-              .doc(user.uid)
-              .set(newUser.toMap());
-          debugPrint(
-            "New Firestore account created for Google user: ${user.uid}",
-          );
+          isNewUser = true;
+          // Save minimal data — username/phone collected on next screen
+          await _firestore.collection('users').doc(user.uid).set({
+            'uid': user.uid,
+            'email': user.email ?? '',
+            'username': user.displayName ?? '',
+            'phoneNumber': '',
+            'monthlyIncome': 0.0,
+            'totalSavings': 0.0,
+            'profilePicture': user.photoURL ?? '',
+            'createdAt': FieldValue.serverTimestamp(),
+          });
         }
       }
 
-      return user;
+      return (user: user, isNewUser: isNewUser);
     } on FirebaseAuthException catch (e) {
       throw Exception(e.message);
     } catch (e) {
       debugPrint("Google Sign-In Error: $e");
-      return null;
+      return (user: null, isNewUser: false);
     }
   }
 
