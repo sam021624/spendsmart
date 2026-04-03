@@ -14,7 +14,7 @@ import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
-import 'package:spendsmart/views/home/navigation_screen.dart';
+import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
@@ -154,11 +154,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 phoneNumber: phoneNumberController.text.trim(),
               );
 
+              if (!mounted) return;
               if (user != null) {
-                context.pushAndClear(NavigationScreen());
+                context.pushAndClear(EnvelopeTemplateScreen(uid: user.uid));
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
+                  const SnackBar(
                     content: Text("Registration Failed. Please try again."),
                   ),
                 );

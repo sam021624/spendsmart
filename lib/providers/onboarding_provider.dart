@@ -36,3 +36,13 @@ final authContentProvider = FutureProvider.family<OnboardingModel?, String>((
   }
   return null;
 });
+
+final envelopeTemplatesProvider = FutureProvider<List<dynamic>>((ref) async {
+  final snap = await FirebaseFirestore.instance
+      .collection('cms')
+      .doc('main_content')
+      .collection('envelope_templates')
+      .orderBy('order')
+      .get();
+  return snap.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+});
