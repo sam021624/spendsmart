@@ -401,7 +401,12 @@ export const onAnnouncementCreated = onDocumentCreated(
 
       // Collect FCM tokens
       const token = userData.fcmToken as string | undefined;
-      if (token) fcmTokens.push(token);
+      if (token) {
+        fcmTokens.push(token);
+        console.log(`Token found for user ${userDoc.id}: ${token.substring(0, 20)}...`);
+      } else {
+        console.log(`No FCM token for user ${userDoc.id}`);
+      }
     }
 
     await batch.commit();
@@ -413,10 +418,14 @@ export const onAnnouncementCreated = onDocumentCreated(
         chunks.push(fcmTokens.slice(i, i + 500));
       }
       for (const chunk of chunks) {
-        await admin.messaging().sendEachForMulticast({
+        const response = await admin.messaging().sendEachForMulticast({
           tokens: chunk,
           notification: { title, body },
           data: { announcementId },
+        });
+        console.log(`FCM sent: ${response.successCount} success, ${response.failureCount} failed`);
+        response.responses.forEach((r, i) => {
+          if (!r.success) console.error(`Token ${chunk[i].substring(0, 20)}... failed: ${r.error?.code} - ${r.error?.message}`);
         });
       }
     }

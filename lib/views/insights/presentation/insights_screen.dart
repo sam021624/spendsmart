@@ -124,6 +124,27 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             SizedBox(height: 24.h),
 
             const WidgetText(
+              text: "Budget Allocation",
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+            SizedBox(height: 8.h),
+
+            envelopesAsync.when(
+              data: (envelopes) {
+                final user = ref.watch(userDataProvider).value;
+                final income = user?.monthlyIncome ?? 0.0;
+                final savings = user?.totalSavings ?? 0.0;
+                if (income <= 0) return const SizedBox();
+                return _buildBudgetAllocationChart(envelopes, income, savings);
+              },
+              loading: () => const SizedBox(),
+              error: (_, __) => const SizedBox(),
+            ),
+
+            SizedBox(height: 24.h),
+
+            const WidgetText(
               text: "Smart Suggestions",
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -531,6 +552,153 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       Colors.cyan,
     ];
     return colors[name.length % colors.length];
+  }
+
+  Widget _buildBudgetAllocationChart(
+    List<EnvelopeModel> envelopes,
+    double income,
+    double savings,
+  ) {
+    final needsBudget = envelopes
+        .where(
+          (e) =>
+              e.category == 'Needs' || e.category == 'Need' || e.type == 'bill',
+        )
+        .fold(0.0, (s, e) => s + e.budgetAmount);
+    final wantsBudget = envelopes
+        .where((e) => e.category == 'Wants' || e.category == 'Want')
+        .fold(0.0, (s, e) => s + e.budgetAmount);
+    final unallocated = (income - needsBudget - wantsBudget - savings).clamp(
+      0.0,
+      income,
+    );
+
+    final sections = <PieChartSectionData>[];
+    if (needsBudget > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.blue,
+          value: needsBudget,
+          title: "${((needsBudget / income) * 100).toStringAsFixed(0)}%",
+          radius: 50.r,
+          titleStyle: TextStyle(
+            fontSize: 10.sp,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      );
+    }
+    if (wantsBudget > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.orange,
+          value: wantsBudget,
+          title: "${((wantsBudget / income) * 100).toStringAsFixed(0)}%",
+          radius: 50.r,
+          titleStyle: TextStyle(
+            fontSize: 10.sp,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      );
+    }
+    if (savings > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.green,
+          value: savings,
+          title: "${((savings / income) * 100).toStringAsFixed(0)}%",
+          radius: 50.r,
+          titleStyle: TextStyle(
+            fontSize: 10.sp,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      );
+    }
+    if (unallocated > 0) {
+      sections.add(
+        PieChartSectionData(
+          color: Colors.grey.withValues(alpha: 0.3),
+          value: unallocated,
+          title: "${((unallocated / income) * 100).toStringAsFixed(0)}%",
+          radius: 45.r,
+          titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
+        ),
+      );
+    }
+
+    if (sections.isEmpty) return const SizedBox();
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 180.h,
+          child: PieChart(
+            PieChartData(
+              sectionsSpace: 2,
+              centerSpaceRadius: 40.r,
+              sections: sections,
+            ),
+          ),
+        ),
+        SizedBox(height: 12.h),
+        _buildAllocationLegend(
+          needsBudget,
+          wantsBudget,
+          savings,
+          unallocated,
+          income,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAllocationLegend(
+    double needs,
+    double wants,
+    double savings,
+    double unallocated,
+    double income,
+  ) {
+    return Column(
+      children: [
+        _legendRow(Colors.blue, "Needs", needs, income),
+        _legendRow(Colors.orange, "Wants", wants, income),
+        _legendRow(Colors.green, "Savings", savings, income),
+        if (unallocated > 0)
+          _legendRow(Colors.grey, "Unallocated", unallocated, income),
+      ],
+    );
+  }
+
+  Widget _legendRow(Color color, String label, double amount, double income) {
+    final pct = income > 0 ? (amount / income * 100).toStringAsFixed(1) : "0";
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 4.h),
+      child: Row(
+        children: [
+          Container(
+            width: 10.w,
+            height: 10.w,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: WidgetText(text: label, fontSize: 13.sp),
+          ),
+          WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
+          WidgetText(
+            text: "₱${amount.toInt()}",
+            fontSize: 13.sp,
+            fontWeight: FontWeight.bold,
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildAICoachCard(String tip) {

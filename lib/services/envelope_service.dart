@@ -52,9 +52,9 @@ class EnvelopeService {
 
     String input = name.toLowerCase();
     for (var keyword in needsKeywords) {
-      if (input.contains(keyword)) return "Need";
+      if (input.contains(keyword)) return "Needs";
     }
-    return "Want";
+    return "Wants";
   }
 
   Future<void> addEnvelope({

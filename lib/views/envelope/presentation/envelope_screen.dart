@@ -222,11 +222,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               children: [
                 _buildTotalBalanceCard(totalBalance, unallocated),
                 SizedBox(height: 8.h),
-                const WidgetText(
-                  text: "Spending Envelopes",
-                  fontWeight: FontWeight.w600,
-                ),
-                ...envelopes.map((env) => _buildEnvelopeItem(env)),
+                ..._buildGroupedEnvelopes(envelopes),
                 _buildAddEnvelopeCTA(),
                 _buildAITip(ref),
               ],
@@ -235,6 +231,53 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         },
       ),
     );
+  }
+
+  List<Widget> _buildGroupedEnvelopes(List<EnvelopeModel> envelopes) {
+    final needs = envelopes
+        .where(
+          (e) =>
+              e.category == 'Needs' || e.category == 'Need' || e.type == 'bill',
+        )
+        .toList();
+    final wants = envelopes
+        .where((e) => e.category == 'Wants' || e.category == 'Want')
+        .toList();
+    final other = envelopes
+        .where(
+          (e) =>
+              e.category != 'Needs' &&
+              e.category != 'Need' &&
+              e.category != 'Wants' &&
+              e.category != 'Want' &&
+              e.type != 'bill',
+        )
+        .toList();
+
+    final widgets = <Widget>[];
+
+    if (needs.isNotEmpty) {
+      widgets.add(
+        WidgetText(text: "Needs", fontSize: 14.sp, fontWeight: FontWeight.bold),
+      );
+      widgets.addAll(needs.map((e) => _buildEnvelopeItem(e)));
+    }
+    if (wants.isNotEmpty) {
+      widgets.add(SizedBox(height: 4.h));
+      widgets.add(
+        WidgetText(text: "Wants", fontSize: 14.sp, fontWeight: FontWeight.bold),
+      );
+      widgets.addAll(wants.map((e) => _buildEnvelopeItem(e)));
+    }
+    if (other.isNotEmpty) {
+      widgets.add(SizedBox(height: 4.h));
+      widgets.add(
+        WidgetText(text: "Other", fontSize: 14.sp, fontWeight: FontWeight.bold),
+      );
+      widgets.addAll(other.map((e) => _buildEnvelopeItem(e)));
+    }
+
+    return widgets;
   }
 
   Widget _buildTotalBalanceCard(double totalAvailable, double unallocated) {
