@@ -293,6 +293,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     WidgetRef ref,
     bool isPremium,
   ) {
+    final user = ref.watch(userDataProvider).value;
+    final expiry = user?.subscriptionExpiry;
+    final expiryText = expiry != null
+        ? "Active until ${expiry.day}/${expiry.month}/${expiry.year}"
+        : "Unlock all features";
+
     return Column(
       spacing: 8.h,
       children: [
@@ -321,12 +327,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => context.navigateTo(const SupportSettingsScreen()),
         ),
         _buildSettingsTile(
-          icon: Ionicons.star_outline,
+          icon: isPremium ? Ionicons.star : Ionicons.star_outline,
           iconColor: Colors.amber,
-          title: "Go Premium",
+          title: isPremium ? "Premium Active" : "Go Premium",
           titleColor: Colors.amber,
-          subtitle: "Unlock all features",
-          onTap: () => _handleGoPremium(context),
+          subtitle: expiryText,
+          onTap: isPremium ? null : () => _handleGoPremium(context),
         ),
         _buildSettingsTile(
           icon: Ionicons.refresh_outline,
