@@ -13,7 +13,13 @@ class ProfileService {
     final batch = db.batch();
 
     try {
-      final collections = ['envelopes', 'bills', 'transactions', 'goals'];
+      final collections = [
+        'envelopes',
+        'bills',
+        'transactions',
+        'goals',
+        'chatHistory',
+      ];
 
       for (var coll in collections) {
         final snapshots = await db
