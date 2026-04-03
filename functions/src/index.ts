@@ -247,3 +247,110 @@ Rules:
     }
   }
 );
+
+export const getSmartSuggestions = onCall(
+  { secrets: ["OPENROUTER_API_KEY"] },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
+
+    const uid = request.auth.uid;
+    const userDoc = await admin.firestore().collection("users").doc(uid).get();
+    const userData = userDoc.data() ?? {};
+
+    if (userData.accountType !== "premium") {
+      throw new HttpsError("permission-denied", "Premium required.");
+    }
+
+    const monthlyIncome = userData.monthlyIncome ?? 0;
+    const totalSavings = userData.totalSavings ?? 0;
+
+    const envelopesSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("envelopes").get();
+    const envelopes = envelopesSnap.docs.map(d => ({
+      id: d.id, name: d.data().name,
+      budgetAmount: d.data().budgetAmount ?? 0,
+      remainingAmount: d.data().remainingAmount ?? 0,
+      type: d.data().type ?? "spending",
+    }));
+
+    const billsSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("bills")
+      .where("isPaid", "==", false).get();
+    const bills = billsSnap.docs.map(d => ({
+      id: d.id, name: d.data().name,
+      amount: d.data().amount ?? 0,
+      envelopeId: d.data().envelopeId ?? "",
+      dueDate: d.data().dueDate ?? "",
+    }));
+
+    const goalsSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("goals").get();
+    const goals = goalsSnap.docs.map(d => ({
+      id: d.id, title: d.data().title,
+      targetAmount: d.data().targetAmount ?? 0,
+      currentAmount: d.data().currentAmount ?? 0,
+    }));
+
+    const totalBudgeted = envelopes.reduce((s, e) => s + e.budgetAmount, 0);
+    const totalGoals = goals.reduce((s, g) => s + g.currentAmount, 0);
+    const unallocated = Math.max(0, monthlyIncome - totalBudgeted - totalGoals - totalSavings);
+
+    const snapshot = `
+Monthly Income: ₱${monthlyIncome}
+Unallocated: ₱${unallocated.toFixed(2)}
+Savings Vault: ₱${totalSavings}
+
+Envelopes:
+${envelopes.map(e => `- ${e.name}: budget ₱${e.budgetAmount}, remaining ₱${e.remainingAmount}`).join("\n")}
+
+Unpaid Bills:
+${bills.length ? bills.map(b => `- ${b.name}: ₱${b.amount}, due ${b.dueDate}, envelopeId: ${b.envelopeId}, billId: ${b.id}`).join("\n") : "None"}
+
+Goals:
+${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.targetAmount}`).join("\n") : "None"}
+`;
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    const response = await axios.post(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        model: "openrouter/free",
+        max_tokens: 500,
+        temperature: 0.3,
+        messages: [
+          {
+            role: "system",
+            content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+
+Each suggestion must follow this exact schema:
+{
+  "title": "short title",
+  "subtitle": "one sentence explanation",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "none",
+  "actionLabel": "button label or null",
+  "color": one of: "red" | "orange" | "green" | "blue",
+  "billId": "bill id if actionType is pay_bill, else null",
+  "envelopeId": "envelope id if actionType is reallocate, else null",
+  "amount": number if actionType is reallocate or move_to_vault, else null
+}
+
+Return ONLY a valid JSON array. No markdown, no explanation.`,
+          },
+          { role: "user", content: snapshot },
+        ],
+      },
+      { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
+    );
+
+    const content = response.data.choices?.[0]?.message?.content ?? "[]";
+    try {
+      const cleaned = content.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
+      const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
+      const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+      return { suggestions };
+    } catch {
+      console.error("Failed to parse suggestions:", content);
+      return { suggestions: [] };
+    }
+  }
+);
