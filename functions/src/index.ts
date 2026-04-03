@@ -357,3 +357,70 @@ Return ONLY a valid JSON array. No markdown, no explanation.`,
     }
   }
 );
+
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
+
+export const onAnnouncementCreated = onDocumentCreated(
+  "cms/main_content/announcements/{announcementId}",
+  async (event) => {
+    const data = event.data?.data();
+    if (!data) return;
+
+    const title = data.title as string;
+    const body = data.body as string;
+    const targetAudience = (data.targetAudience as string) ?? "all";
+    const announcementId = event.params.announcementId;
+
+    // Fetch users based on audience
+    let usersQuery = admin.firestore().collection("users");
+    const usersSnap = await usersQuery.get(); 
+
+    const batch = admin.firestore().batch();
+    const fcmTokens: string[] = [];
+
+    for (const userDoc of usersSnap.docs) {
+      const userData = userDoc.data();
+      const accountType = userData.accountType ?? "standard";
+
+      if (targetAudience === "premium" && accountType !== "premium") continue;
+
+      // Save to user's notifications subcollection
+      const notifRef = admin.firestore()
+        .collection("users")
+        .doc(userDoc.id)
+        .collection("notifications")
+        .doc(announcementId);
+
+      batch.set(notifRef, {
+        id: announcementId,
+        title,
+        body,
+        createdAt: data.createdAt ?? admin.firestore.FieldValue.serverTimestamp(),
+        isRead: false,
+      });
+
+      // Collect FCM tokens
+      const token = userData.fcmToken as string | undefined;
+      if (token) fcmTokens.push(token);
+    }
+
+    await batch.commit();
+
+    // Send push notifications in batches of 500
+    if (fcmTokens.length > 0) {
+      const chunks = [];
+      for (let i = 0; i < fcmTokens.length; i += 500) {
+        chunks.push(fcmTokens.slice(i, i + 500));
+      }
+      for (const chunk of chunks) {
+        await admin.messaging().sendEachForMulticast({
+          tokens: chunk,
+          notification: { title, body },
+          data: { announcementId },
+        });
+      }
+    }
+
+    console.log(`Announcement ${announcementId} sent to ${fcmTokens.length} users`);
+  }
+);

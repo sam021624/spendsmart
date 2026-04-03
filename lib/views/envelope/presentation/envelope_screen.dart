@@ -13,6 +13,7 @@ import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
+import 'package:spendsmart/views/notifications/notifications_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import '../../../providers/envelop_provider.dart';
 
@@ -199,7 +200,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () {},
+            onPressed: () => context.navigateTo(const NotificationsScreen()),
             icon: const Icon(Ionicons.notifications_outline),
           ),
         ],
