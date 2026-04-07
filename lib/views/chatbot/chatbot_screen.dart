@@ -365,8 +365,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     padding: EdgeInsets.all(16.w),
                     itemCount: _messages.length + (_isLoading ? 1 : 0),
                     itemBuilder: (context, index) {
-                      if (index == _messages.length)
+                      if (index == _messages.length) {
                         return _buildTypingIndicator();
+                      }
                       return _buildBubble(_messages[index], isDark);
                     },
                   ),

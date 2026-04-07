@@ -45,11 +45,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       final list = (data['suggestions'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _aiSuggestions = list;
           _suggestionsLoaded = true;
         });
+      }
     } catch (e) {
       debugPrint('Smart suggestions error: $e');
       if (mounted) setState(() => _suggestionsLoaded = true);
@@ -135,7 +136,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 final user = ref.watch(userDataProvider).value;
                 final income = user?.monthlyIncome ?? 0.0;
                 final savings = user?.totalSavings ?? 0.0;
-                if (income <= 0) return const SizedBox();
+                if (income <= 0 && envelopes.isEmpty)
+                  return _buildEmptyState(
+                    "No budget data yet. Set your monthly income and add envelopes to see allocation.",
+                  );
+                if (income <= 0)
+                  return _buildEmptyState(
+                    "Set your monthly income in the Profile screen to see budget allocation.",
+                  );
                 return _buildBudgetAllocationChart(envelopes, income, savings);
               },
               loading: () => const SizedBox(),
@@ -196,17 +204,19 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       VoidCallback? onAction;
                       if (actionType == 'pay_bill' && billId != null) {
                         final matches = bills.where((b) => b.id == billId);
-                        if (matches.isNotEmpty)
+                        if (matches.isNotEmpty) {
                           onAction = () => _markBillPaid(matches.first);
+                        }
                       } else if (actionType == 'reallocate' &&
                           envelopeId != null &&
                           amount != null) {
                         final matches = envelopes.where(
                           (e) => e.id == envelopeId,
                         );
-                        if (matches.isNotEmpty)
+                        if (matches.isNotEmpty) {
                           onAction = () =>
                               _reallocateToEnvelope(matches.first, amount);
+                        }
                       } else if (actionType == 'move_to_vault' &&
                           amount != null) {
                         onAction = () => _moveToVault(amount);
@@ -898,8 +908,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         await _loadAISuggestions();
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       if (mounted) setState(() => _actionInProgress = false);
     }
@@ -919,11 +930,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final unallocated = ref.read(unallocatedBalanceProvider);
     final toAdd = amount > unallocated ? unallocated : amount;
     if (toAdd <= 0) {
-      if (mounted)
+      if (mounted) {
         WidgetSnackbar.showError(
           context: context,
           message: "No unallocated funds available.",
         );
+      }
       setState(() => _actionInProgress = false);
       return;
     }
@@ -941,8 +953,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         await _loadAISuggestions();
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       if (mounted) setState(() => _actionInProgress = false);
     }
@@ -966,20 +979,24 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         await _loadAISuggestions();
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       if (mounted) setState(() => _actionInProgress = false);
     }
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState([
+    String message = "No spending data yet. Add envelopes to see insights!",
+  ]) {
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(vertical: 40.h),
-        child: const WidgetText(
-          text: "No spending data yet. Add envelopes to see insights!",
+        child: WidgetText(
+          text: message,
           textColor: Colors.grey,
+          textAlign: TextAlign.center,
         ),
       ),
     );

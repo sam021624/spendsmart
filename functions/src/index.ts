@@ -19,7 +19,7 @@ export const createCheckout = onCall(
     }
 
     const isAnnual = plan === "annual";
-    const amount = isAnnual ? 99900 : 9900; // in centavos
+    const amount = isAnnual ? 99900 : 9900;
     const planName = isAnnual
       ? "SpendSmart Premium (Annual)"
       : "SpendSmart Premium (Monthly)";
@@ -383,8 +383,8 @@ export const onAnnouncementCreated = onDocumentCreated(
       const accountType = userData.accountType ?? "standard";
 
       if (targetAudience === "premium" && accountType !== "premium") continue;
+      if (targetAudience === "standard" && accountType === "premium") continue;
 
-      // Save to user's notifications subcollection
       const notifRef = admin.firestore()
         .collection("users")
         .doc(userDoc.id)
@@ -399,19 +399,22 @@ export const onAnnouncementCreated = onDocumentCreated(
         isRead: false,
       });
 
-      // Collect FCM tokens
+      const notifSettings = await admin.firestore()
+        .collection("users").doc(userDoc.id)
+        .collection("settings").doc("notifications").get();
+      const pushEnabled = notifSettings.data()?.pushEnabled ?? true;
+
       const token = userData.fcmToken as string | undefined;
-      if (token) {
+      if (token && pushEnabled) {
         fcmTokens.push(token);
         console.log(`Token found for user ${userDoc.id}: ${token.substring(0, 20)}...`);
       } else {
-        console.log(`No FCM token for user ${userDoc.id}`);
+        console.log(`Skipping user ${userDoc.id}: pushEnabled=${pushEnabled}, hasToken=${!!token}`);
       }
     }
 
     await batch.commit();
 
-    // Send push notifications in batches of 500
     if (fcmTokens.length > 0) {
       const chunks = [];
       for (let i = 0; i < fcmTokens.length; i += 500) {
@@ -431,5 +434,91 @@ export const onAnnouncementCreated = onDocumentCreated(
     }
 
     console.log(`Announcement ${announcementId} sent to ${fcmTokens.length} users`);
+  }
+);
+
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onDocumentUpdated } from "firebase-functions/v2/firestore";
+
+export const dailyBillReminder = onSchedule("every day 09:00", async () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = tomorrow.toISOString().split("T")[0];
+
+  const usersSnap = await admin.firestore().collection("users").get();
+
+  for (const userDoc of usersSnap.docs) {
+    const userData = userDoc.data();
+    const token = userData.fcmToken as string | undefined;
+    if (!token) continue;
+
+    const settingsSnap = await admin.firestore()
+      .collection("users").doc(userDoc.id)
+      .collection("settings").doc("notifications").get();
+    const billReminders = settingsSnap.data()?.billReminders ?? true;
+    const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
+    if (!billReminders || !pushEnabled) continue;
+
+    const billsSnap = await admin.firestore()
+      .collection("users").doc(userDoc.id)
+      .collection("bills")
+      .where("isPaid", "==", false)
+      .get();
+
+    for (const billDoc of billsSnap.docs) {
+      const bill = billDoc.data();
+      const dueDate = bill.dueDate as string | undefined;
+      if (!dueDate) continue;
+      const dueDateStr = new Date(dueDate).toISOString().split("T")[0];
+      if (dueDateStr !== tomorrowStr) continue;
+
+      await admin.messaging().send({
+        token,
+        notification: {
+          title: "Bill Due Tomorrow 📅",
+          body: `${bill.name} (₱${bill.amount}) is due tomorrow. Don't forget to pay!`,
+        },
+      });
+      console.log(`Bill reminder sent to ${userDoc.id} for ${bill.name}`);
+    }
+  }
+});
+
+export const onEnvelopeUpdated = onDocumentUpdated(
+  "users/{userId}/envelopes/{envelopeId}",
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!before || !after) return;
+
+    const budget = after.budgetAmount as number ?? 0;
+    const remaining = after.remainingAmount as number ?? 0;
+    if (budget <= 0) return;
+
+    const pct = remaining / budget;
+    const prevPct = (before.remainingAmount as number ?? 0) / budget;
+
+    if (pct >= 0.1 || prevPct < 0.1) return;
+
+    const userId = event.params.userId;
+    const userData = (await admin.firestore().collection("users").doc(userId).get()).data();
+    const token = userData?.fcmToken as string | undefined;
+    if (!token) return;
+
+    const settingsSnap = await admin.firestore()
+      .collection("users").doc(userId)
+      .collection("settings").doc("notifications").get();
+    const overspendingAlerts = settingsSnap.data()?.overspendingAlerts ?? true;
+    const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
+    if (!overspendingAlerts || !pushEnabled) return;
+
+    await admin.messaging().send({
+      token,
+      notification: {
+        title: "Envelope Almost Empty ⚠️",
+        body: `Your "${after.name}" envelope is almost empty — only ₱${remaining.toFixed(0)} left.`,
+      },
+    });
+    console.log(`Overspending alert sent to ${userId} for ${after.name}`);
   }
 );

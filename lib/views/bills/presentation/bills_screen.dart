@@ -407,8 +407,9 @@ class BillsScreen extends ConsumerWidget {
               ),
               onSelected: (value) {
                 if (value == 'edit') showEditBillModal(context, ref, bill);
-                if (value == 'delete')
+                if (value == 'delete') {
                   confirmDeleteBill(context, ref, bill, envelopeId);
+                }
               },
               itemBuilder: (context) => [
                 if (!bill.isPaid)

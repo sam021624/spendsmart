@@ -12,6 +12,7 @@ import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
+import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
@@ -85,8 +86,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (context.mounted) context.navigateTo(CheckoutScreen(checkoutUrl: url));
     } catch (e) {
       debugPrint('Checkout error: $e');
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: e.toString());
+      }
     }
   }
 
@@ -146,8 +148,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         );
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Logout failed.");
+      }
     }
   }
 
@@ -203,11 +206,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           uid: uid,
           imageFile: imageFile,
         );
-        if (mounted && url != null)
+        if (mounted && url != null) {
           WidgetSnackbar.showSuccess(
             context: context,
             message: "Profile updated!",
           );
+        }
       }
     }
     if (mounted) setState(() => _isUploadingImage = false);
@@ -296,7 +300,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final user = ref.watch(userDataProvider).value;
     final expiry = user?.subscriptionExpiry;
     final expiryText = expiry != null
-        ? "Active until ${expiry.day}/${expiry.month}/${expiry.year}"
+        ? "Active until ${formatDate(expiry)}"
         : "Unlock all features";
 
     return Column(

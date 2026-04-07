@@ -24,8 +24,9 @@ class OnboardingView extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text('Error: $err')),
         data: (slides) {
-          if (slides.isEmpty)
+          if (slides.isEmpty) {
             return const Center(child: Text("No slides found"));
+          }
 
           return SafeArea(
             child: SingleChildScrollView(
