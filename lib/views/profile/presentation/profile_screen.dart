@@ -1,6 +1,4 @@
-import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'dart:io';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -11,12 +9,9 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
 import 'package:spendsmart/views/checkout/presentation/checkout_screen.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
@@ -221,7 +216,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final userAsync = ref.watch(userDataProvider);
-    final envelopesAsync = ref.watch(envelopesStreamProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -241,37 +235,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 error: (e, _) =>
                     _buildUserHeader(name: "Error", email: "Try again later"),
               ),
-              SizedBox(height: 4.h),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: WidgetText(
-                  text: "Income & Funding",
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              userAsync.when(
-                data: (user) {
-                  final totalIncome = user?.monthlyIncome ?? 0.0;
-                  return envelopesAsync.when(
-                    data: (envelopes) {
-                      final allocated = envelopes.fold(
-                        0.0,
-                        (a, e) => a + e.budgetAmount,
-                      );
-                      return _buildFundingCard(
-                        context,
-                        totalIncome - allocated,
-                        totalIncome,
-                      );
-                    },
-                    loading: () => const LinearProgressIndicator(),
-                    error: (e, _) => Text("Error: $e"),
-                  );
-                },
-                loading: () => const SizedBox(),
-                error: (e, _) => const SizedBox(),
-              ),
+
               SizedBox(height: 4.h),
               const Align(
                 alignment: Alignment.topLeft,
@@ -434,92 +398,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         WidgetText(text: email, textColor: Colors.grey, fontSize: 12.sp),
       ],
-    );
-  }
-
-  Widget _buildFundingCard(
-    BuildContext context,
-    double readyAmount,
-    double totalIncome,
-  ) {
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: Colors.green.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const WidgetText(text: "Ready to Assign"),
-              WidgetText(
-                text: "${formatPeso(readyAmount)}",
-                fontWeight: FontWeight.bold,
-                fontSize: 16.sp,
-                textColor: readyAmount < 0 ? Colors.red : AppColors.primary,
-              ),
-            ],
-          ),
-          SizedBox(height: 8.h),
-          WidgetButton(
-            text: "Deposit Income",
-            onPressed: () => _showDepositModal(context, totalIncome),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDepositModal(BuildContext context, double currentIncome) {
-    final controller = TextEditingController();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-          left: 20.w,
-          right: 20.w,
-          top: 20.h,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const WidgetText(
-              text: "Add Monthly Income",
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(height: 10.h),
-            WidgetTextField(
-              controller: controller,
-              hintText: "Enter amount (e.g. 5000)",
-              keyboardType: TextInputType.number,
-              iconData: Ionicons.cash_outline,
-            ),
-            SizedBox(height: 20.h),
-            WidgetButton(
-              text: "Add to Funds",
-              onPressed: () async {
-                final amount = double.tryParse(controller.text) ?? 0;
-                final uid = FirebaseAuth.instance.currentUser?.uid;
-                if (uid != null && amount > 0) {
-                  await FirebaseFirestore.instance
-                      .collection('users')
-                      .doc(uid)
-                      .update({'monthlyIncome': currentIncome + amount});
-                  if (context.mounted) Navigator.pop(context);
-                }
-              },
-            ),
-          ],
-        ),
-      ),
     );
   }
 

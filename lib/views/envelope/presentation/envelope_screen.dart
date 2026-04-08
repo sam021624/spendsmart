@@ -3,6 +3,7 @@ import 'package:dotted_border/dotted_border.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
@@ -270,7 +271,27 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
     if (needs.isNotEmpty) {
       widgets.add(
-        WidgetText(text: "Needs", fontSize: 14.sp, fontWeight: FontWeight.bold),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            WidgetText(
+              text: "Needs",
+              fontSize: 14.sp,
+              fontWeight: FontWeight.bold,
+            ),
+            Row(
+              children: [
+                Icon(Icons.touch_app_outlined, size: 12.sp, color: Colors.grey),
+                SizedBox(width: 3.w),
+                WidgetText(
+                  text: "Hold to adjust",
+                  fontSize: 10.sp,
+                  textColor: Colors.grey,
+                ),
+              ],
+            ),
+          ],
+        ),
       );
       widgets.addAll(needs.map((e) => _buildEnvelopeItem(e)));
     }
@@ -400,68 +421,68 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     Color progressColor = _getProgressColor(progress);
     final bool isNotAllocated = envelope.budgetAmount <= 0;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          if (envelope.type == 'bill') {
-            context.navigateTo(BillsScreen(envelopeId: envelope.id));
-          } else {
-            context.navigateTo(EnvelopeDetailScreen(envelope: envelope));
-          }
-        },
-        onLongPress: () => showAdjustBudgetModal(context, ref, envelope),
-        borderRadius: BorderRadius.circular(16.r),
-        child: Container(
-          padding: EdgeInsets.all(12.w),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(16.r),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
-                blurRadius: 10,
-              ),
-            ],
-          ),
-          child: Column(
-            spacing: 8.h,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
-                  WidgetText(
-                    text: isNotAllocated
-                        ? "UNALLOCATED"
-                        : "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
-                    textColor: isNotAllocated ? Colors.grey : progressColor,
-                    fontSize: 10.sp,
-                    fontWeight: isNotAllocated
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                ],
-              ),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10.r),
-                child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 8.h,
-                  backgroundColor: progressColor.withValues(alpha: 0.1),
-                  valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: WidgetText(
-                  text: "${formatPeso(envelope.remainingAmount)} left",
+    return InkWell(
+      onTap: () {
+        if (envelope.type == 'bill') {
+          context.navigateTo(BillsScreen(envelopeId: envelope.id));
+        } else {
+          context.navigateTo(EnvelopeDetailScreen(envelope: envelope));
+        }
+      },
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        showAdjustBudgetModal(context, ref, envelope);
+      },
+      borderRadius: BorderRadius.circular(16.r),
+      child: Container(
+        padding: EdgeInsets.all(12.w),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(16.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: Column(
+          spacing: 8.h,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
+                WidgetText(
+                  text: isNotAllocated
+                      ? "UNALLOCATED"
+                      : "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
+                  textColor: isNotAllocated ? Colors.grey : progressColor,
                   fontSize: 10.sp,
-                  textColor: Colors.grey,
+                  fontWeight: isNotAllocated
+                      ? FontWeight.bold
+                      : FontWeight.normal,
                 ),
+              ],
+            ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10.r),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8.h,
+                backgroundColor: progressColor.withValues(alpha: 0.1),
+                valueColor: AlwaysStoppedAnimation<Color>(progressColor),
               ),
-            ],
-          ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: WidgetText(
+                text: "${formatPeso(envelope.remainingAmount)} left",
+                fontSize: 10.sp,
+                textColor: Colors.grey,
+              ),
+            ),
+          ],
         ),
       ),
     );
