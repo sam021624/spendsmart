@@ -1,4 +1,6 @@
 import 'package:dotted_border/dotted_border.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -9,6 +11,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
@@ -300,13 +303,82 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             fontSize: 26.sp,
             fontWeight: FontWeight.bold,
           ),
-          SizedBox(height: 12.h),
-          WidgetText(
-            text: "₱ ${unallocated.toStringAsFixed(2)} Unallocated",
-            fontSize: 12.sp,
-            textColor: unallocated < 0 ? Colors.redAccent : Colors.greenAccent,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              WidgetText(
+                text: "₱ ${unallocated.toStringAsFixed(2)} Unallocated",
+                fontSize: 12.sp,
+                textColor: unallocated < 0
+                    ? Colors.redAccent
+                    : Colors.greenAccent,
+              ),
+              ElevatedButton(
+                onPressed: () => _showDepositModal(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text("+ Deposit"),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  void _showDepositModal() {
+    final controller = TextEditingController();
+    final currentIncome =
+        ref.read(userDataProvider).value?.monthlyIncome ?? 0.0;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+          left: 20.w,
+          right: 20.w,
+          top: 20.h,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const WidgetText(
+              text: "Add Monthly Income",
+              fontWeight: FontWeight.bold,
+            ),
+            SizedBox(height: 10.h),
+            WidgetTextField(
+              controller: controller,
+              hintText: "Enter amount (e.g. 5000)",
+              keyboardType: TextInputType.number,
+              iconData: Ionicons.cash_outline,
+            ),
+            SizedBox(height: 20.h),
+            WidgetButton(
+              text: "Add to Funds",
+              onPressed: () async {
+                final amount = double.tryParse(controller.text) ?? 0;
+                final uid = FirebaseAuth.instance.currentUser?.uid;
+                if (uid != null && amount > 0) {
+                  await FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(uid)
+                      .update({'monthlyIncome': currentIncome + amount});
+                  if (context.mounted) Navigator.pop(context);
+                }
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

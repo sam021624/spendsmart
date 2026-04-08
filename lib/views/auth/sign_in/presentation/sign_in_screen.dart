@@ -336,6 +336,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           color: Colors.white,
           textColor: Colors.black,
         ),
+        SizedBox(height: 16.h),
       ],
     );
   }

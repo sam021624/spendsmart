@@ -3,38 +3,114 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
 
-class EnvelopeDetailScreen extends ConsumerWidget {
+class EnvelopeDetailScreen extends ConsumerStatefulWidget {
   final EnvelopeModel envelope;
-
   const EnvelopeDetailScreen({super.key, required this.envelope});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // 1. We only need the transactions stream here.
-    // The 'unallocated' math is now handled by the modal itself.
-    final transactionsAsync = ref.watch(
-      transactionsStreamProvider(envelope.id),
+  ConsumerState<EnvelopeDetailScreen> createState() =>
+      _EnvelopeDetailScreenState();
+}
+
+class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
+  void _showLogExpenseModal() {
+    final nameController = TextEditingController();
+    final amountController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+          left: 20.w,
+          right: 20.w,
+          top: 20.h,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12.h,
+          children: [
+            WidgetText(
+              text: "Log Expense",
+              fontSize: 18.sp,
+              fontWeight: FontWeight.bold,
+            ),
+            WidgetText(
+              text: "Logging to: ${widget.envelope.name}",
+              fontSize: 12.sp,
+              textColor: Colors.grey,
+            ),
+            WidgetTextField(
+              controller: nameController,
+              hintText: "What did you buy? (e.g. Starbucks)",
+              iconData: Ionicons.create_outline,
+            ),
+            WidgetTextField(
+              controller: amountController,
+              hintText: "0.00",
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              iconData: Ionicons.cash_outline,
+            ),
+            WidgetButton(
+              text: "Deduct from Envelope",
+              onPressed: () async {
+                final amount = double.tryParse(amountController.text) ?? 0;
+                final name = nameController.text.trim();
+                if (amount > 0 && name.isNotEmpty) {
+                  await ref
+                      .read(envelopeServiceProvider)!
+                      .addTransaction(
+                        envelopeId: widget.envelope.id,
+                        amount: amount,
+                        productName: name,
+                      );
+                  if (context.mounted) Navigator.pop(context);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final transactionsAsync = ref.watch(
+      transactionsStreamProvider(widget.envelope.id),
+    );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
+        title: WidgetText(
+          text: widget.envelope.name,
+          fontWeight: FontWeight.bold,
+        ),
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'edit') {
-                // FIXED: Removed unallocatedBalance parameter.
-                // The modal will now fetch the fresh value via ref.watch
-                showAdjustBudgetModal(context, ref, envelope);
+                showAdjustBudgetModal(context, ref, widget.envelope);
               } else if (value == 'delete') {
-                confirmDeleteEnvelope(context, ref, envelope.id);
+                confirmDeleteEnvelope(context, ref, widget.envelope.id);
               }
             },
             itemBuilder: (context) => [
@@ -62,41 +138,63 @@ class EnvelopeDetailScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12.h,
-          children: [
-            _buildHeaderCard(),
-            const WidgetText(
-              text: "Transaction History",
-              fontWeight: FontWeight.bold,
-            ),
-            Expanded(
-              child: transactionsAsync.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, stack) => Center(
-                  child: WidgetText(
-                    text: "Error loading transactions",
-                    textColor: Colors.red,
-                    fontSize: 12.sp,
-                  ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showLogExpenseModal,
+        backgroundColor: AppColors.primary,
+        label: const WidgetText(
+          text: "Add Expense",
+          textColor: AppColors.white,
+        ),
+        icon: const Icon(Ionicons.add, color: AppColors.white),
+      ),
+      body: transactionsAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (err, stack) => Center(
+          child: WidgetText(
+            text: "Error loading transactions",
+            textColor: Colors.red,
+            fontSize: 12.sp,
+          ),
+        ),
+        data: (transactions) => CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 16.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 12.h,
+                  children: [
+                    _buildHeaderCard(isDark),
+                    const WidgetText(
+                      text: "Transaction History",
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ],
                 ),
-                data: (transactions) {
-                  if (transactions.isEmpty) {
-                    return _buildEmptyState();
-                  }
-
-                  return ListView.builder(
-                    padding: EdgeInsets.only(top: 8.h),
-                    itemCount: transactions.length,
-                    itemBuilder: (context, index) {
-                      final tx = transactions[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            if (transactions.isEmpty)
+              SliverFillRemaining(child: _buildEmptyState())
+            else
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final tx = transactions[index];
+                    return Padding(
+                      padding: EdgeInsets.only(bottom: 8.h),
+                      child: ListTile(
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12.w,
+                          vertical: 4.h,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        tileColor: Theme.of(context).cardColor,
                         leading: CircleAvatar(
-                          backgroundColor: Colors.red.withOpacity(0.1),
+                          backgroundColor: Colors.red.withValues(alpha: 0.1),
                           child: const Icon(
                             Ionicons.arrow_down,
                             color: Colors.red,
@@ -117,28 +215,27 @@ class EnvelopeDetailScreen extends ConsumerWidget {
                           textColor: Colors.red,
                           fontWeight: FontWeight.bold,
                         ),
-                      );
-                    },
-                  );
-                },
+                      ),
+                    );
+                  }, childCount: transactions.length),
+                ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeaderCard() {
-    double progress = envelope.budgetAmount > 0
-        ? (envelope.remainingAmount / envelope.budgetAmount)
-        : 0;
+  Widget _buildHeaderCard(bool isDark) {
+    final progress = widget.envelope.budgetAmount > 0
+        ? (widget.envelope.remainingAmount / widget.envelope.budgetAmount)
+        : 0.0;
 
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
-        color: Colors.black,
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.black,
         borderRadius: BorderRadius.circular(24.r),
       ),
       child: Column(
@@ -150,7 +247,7 @@ class EnvelopeDetailScreen extends ConsumerWidget {
           ),
           SizedBox(height: 4.h),
           WidgetText(
-            text: "₱ ${envelope.remainingAmount.toStringAsFixed(2)}",
+            text: "₱ ${widget.envelope.remainingAmount.toStringAsFixed(2)}",
             textColor: Colors.white,
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
@@ -160,7 +257,7 @@ class EnvelopeDetailScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "Budget: ₱${envelope.budgetAmount.toInt()}",
+                text: "Budget: ₱${widget.envelope.budgetAmount.toInt()}",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),
@@ -177,7 +274,7 @@ class EnvelopeDetailScreen extends ConsumerWidget {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6.h,
-              backgroundColor: Colors.white.withOpacity(0.2),
+              backgroundColor: Colors.white.withValues(alpha: 0.2),
               valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
             ),
           ),
