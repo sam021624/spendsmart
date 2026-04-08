@@ -210,9 +210,25 @@ class BillsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: const WidgetText(
-          text: "Monthly Bills",
-          fontWeight: FontWeight.bold,
+        title: allEnvelopesAsync.when(
+          data: (envelopes) {
+            final envelope = envelopes.firstWhere(
+              (e) => e.id == envelopeId,
+              orElse: () => envelopes.first,
+            );
+            return WidgetText(
+              text: "${envelope.name} (Monthly Bill)",
+              fontWeight: FontWeight.bold,
+            );
+          },
+          loading: () => const WidgetText(
+            text: "Monthly Bills",
+            fontWeight: FontWeight.bold,
+          ),
+          error: (_, __) => const WidgetText(
+            text: "Monthly Bills",
+            fontWeight: FontWeight.bold,
+          ),
         ),
         actions: [
           allEnvelopesAsync.when(
@@ -316,20 +332,22 @@ class BillsScreen extends ConsumerWidget {
       duration: const Duration(milliseconds: 300),
       margin: EdgeInsets.only(bottom: 12.h),
       decoration: BoxDecoration(
-        color: bill.isPaid ? Colors.green.withOpacity(0.03) : Colors.white,
+        color: bill.isPaid
+            ? Colors.green.withValues(alpha: 0.05)
+            : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16.r),
         border: Border.all(
           color: bill.isPaid
-              ? Colors.green.withOpacity(0.1)
-              : Colors.grey.shade100,
+              ? Colors.green.withValues(alpha: 0.15)
+              : Theme.of(context).colorScheme.outlineVariant,
         ),
       ),
       child: ListTile(
         contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
         leading: CircleAvatar(
           backgroundColor: bill.isPaid
-              ? Colors.green.withOpacity(0.1)
-              : Colors.orange.withOpacity(0.1),
+              ? Colors.green.withValues(alpha: 0.1)
+              : Colors.orange.withValues(alpha: 0.1),
           child: Icon(
             bill.isPaid ? Ionicons.checkmark_done : Ionicons.calendar_outline,
             color: bill.isPaid ? Colors.green : Colors.orange,
@@ -339,7 +357,7 @@ class BillsScreen extends ConsumerWidget {
         title: WidgetText(
           text: bill.name,
           fontWeight: FontWeight.bold,
-          textColor: bill.isPaid ? Colors.grey : Colors.black,
+          textColor: bill.isPaid ? Colors.grey : null,
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -347,7 +365,7 @@ class BillsScreen extends ConsumerWidget {
             SizedBox(height: 4.h),
             WidgetText(
               text: "₱${bill.amount.toInt()}",
-              textColor: bill.isPaid ? Colors.grey : Colors.black,
+              textColor: bill.isPaid ? Colors.grey : null,
               fontSize: 12.sp,
             ),
             WidgetText(
@@ -367,8 +385,8 @@ class BillsScreen extends ConsumerWidget {
                 style: ElevatedButton.styleFrom(
                   elevation: 0,
                   backgroundColor: canAfford
-                      ? AppColors.primary.withOpacity(0.1)
-                      : Colors.grey.shade100,
+                      ? AppColors.primary.withValues(alpha: 0.1)
+                      : Colors.grey.withValues(alpha: 0.1),
                   padding: EdgeInsets.symmetric(horizontal: 12.w),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8.r),
@@ -388,7 +406,7 @@ class BillsScreen extends ConsumerWidget {
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.1),
+                  color: Colors.green.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20.r),
                 ),
                 child: WidgetText(
@@ -398,7 +416,6 @@ class BillsScreen extends ConsumerWidget {
                   textColor: Colors.green,
                 ),
               ),
-
             PopupMenuButton<String>(
               icon: const Icon(
                 Ionicons.ellipsis_vertical,
@@ -407,9 +424,8 @@ class BillsScreen extends ConsumerWidget {
               ),
               onSelected: (value) {
                 if (value == 'edit') showEditBillModal(context, ref, bill);
-                if (value == 'delete') {
+                if (value == 'delete')
                   confirmDeleteBill(context, ref, bill, envelopeId);
-                }
               },
               itemBuilder: (context) => [
                 if (!bill.isPaid)
