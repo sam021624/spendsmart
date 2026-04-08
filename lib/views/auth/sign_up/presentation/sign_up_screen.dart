@@ -13,7 +13,9 @@ import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
+import 'package:spendsmart/services/biometric_service.dart';
 import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
+import 'package:spendsmart/views/auth/sign_up/presentation/biometric_setup_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
@@ -156,7 +158,20 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
               if (!mounted) return;
               if (user != null) {
-                context.pushAndClear(EnvelopeTemplateScreen(uid: user.uid));
+                final biometricsAvailable =
+                    await BiometricService.isAvailable();
+                if (!mounted) return;
+                if (biometricsAvailable) {
+                  context.pushAndClear(
+                    BiometricSetupScreen(
+                      uid: user.uid,
+                      email: emailController.text.trim(),
+                      password: passwordController.text.trim(),
+                    ),
+                  );
+                } else {
+                  context.pushAndClear(EnvelopeTemplateScreen(uid: user.uid));
+                }
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(

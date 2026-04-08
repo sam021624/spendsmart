@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/helper/validators.dart';
+import 'package:spendsmart/services/biometric_service.dart';
 
 class SecuritySettingsScreen extends ConsumerStatefulWidget {
   const SecuritySettingsScreen({super.key});
@@ -25,6 +27,111 @@ class _SecuritySettingsScreenState
   final _confirmPasswordController = TextEditingController();
 
   bool _isLoading = false;
+  bool _biometricsEnabled = false;
+  bool _biometricsAvailable = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometricState();
+  }
+
+  Future<void> _loadBiometricState() async {
+    final available = await BiometricService.isAvailable();
+    final enabled = await BiometricService.isEnabled();
+    if (mounted)
+      setState(() {
+        _biometricsAvailable = available;
+        _biometricsEnabled = enabled;
+      });
+  }
+
+  Future<void> _toggleBiometrics(bool value) async {
+    if (value) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+      final available = await BiometricService.isAvailable();
+      if (!available) {
+        if (mounted)
+          WidgetSnackbar.showError(
+            context: context,
+            message: "Biometrics not available on this device.",
+          );
+        return;
+      }
+      final authenticated = await BiometricService.authenticate();
+      if (!authenticated) {
+        if (mounted)
+          WidgetSnackbar.showError(
+            context: context,
+            message: "Biometric authentication failed.",
+          );
+        return;
+      }
+      final password = await _promptPassword();
+      if (password == null || password.isEmpty) return;
+
+      try {
+        final credential = EmailAuthProvider.credential(
+          email: user.email!,
+          password: password,
+        );
+        await user.reauthenticateWithCredential(credential);
+      } on FirebaseAuthException {
+        if (mounted)
+          WidgetSnackbar.showError(
+            context: context,
+            message: "Incorrect password. Biometrics not enabled.",
+          );
+        return;
+      }
+
+      await BiometricService.enable(email: user.email!, password: password);
+      if (mounted) {
+        setState(() => _biometricsEnabled = true);
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: "Biometric login enabled.",
+        );
+      }
+    } else {
+      await BiometricService.disable();
+      if (mounted) {
+        setState(() => _biometricsEnabled = false);
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: "Biometric login disabled.",
+        );
+      }
+    }
+  }
+
+  Future<String?> _promptPassword() async {
+    final controller = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Confirm Password"),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: const InputDecoration(
+            hintText: "Enter your current password",
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Cancel"),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, controller.text),
+            child: const Text("Confirm"),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -104,6 +211,39 @@ class _SecuritySettingsScreenState
                 fontSize: 10.sp,
                 textColor: Colors.grey,
               ),
+              if (_biometricsAvailable) ...[
+                const Divider(),
+                Container(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).cardColor,
+                    borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: SwitchListTile(
+                    secondary: Icon(
+                      Ionicons.finger_print_outline,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    title: WidgetText(
+                      text: "Biometric Login",
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14.sp,
+                    ),
+                    subtitle: WidgetText(
+                      text: "Use fingerprint or Face ID to sign in.",
+                      fontSize: 11.sp,
+                      textColor: Colors.grey,
+                    ),
+                    value: _biometricsEnabled,
+                    activeThumbColor: AppColors.white,
+                    onChanged: _toggleBiometrics,
+                  ),
+                ),
+                const Divider(),
+              ] else
+                const Divider(),
               WidgetTextField(
                 controller: _oldPasswordController,
                 hintText: "Current Password",

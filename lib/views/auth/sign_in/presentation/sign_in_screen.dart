@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/constants/app_sizes.dart';
@@ -15,6 +16,7 @@ import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
+import 'package:spendsmart/services/biometric_service.dart';
 import 'package:spendsmart/views/auth/forgot_password/forgot_password_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/complete_profile_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/sign_up_screen.dart';
@@ -34,6 +36,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   bool _isLoading = false;
   bool _rememberMe = false;
+  bool _biometricsEnabled = false;
 
   static const String _rememberMeKey = 'rememberMe';
   static const String _emailKey = 'savedEmail';
@@ -43,6 +46,42 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void initState() {
     super.initState();
     _loadSavedCredentials();
+    _checkBiometrics();
+  }
+
+  Future<void> _checkBiometrics() async {
+    final enabled = await BiometricService.isEnabled();
+    if (mounted) setState(() => _biometricsEnabled = enabled);
+    if (enabled) _triggerBiometricLogin();
+  }
+
+  Future<void> _triggerBiometricLogin() async {
+    final authenticated = await BiometricService.authenticate();
+    if (!authenticated || !mounted) return;
+
+    setState(() => _isLoading = true);
+    final creds = await BiometricService.getCredentials();
+    if (creds.email == null || creds.password == null) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    final user = await AuthService().login(creds.email!, creds.password!);
+    if (!mounted) return;
+    if (user != null) {
+      context.pushAndClear(const NavigationScreen());
+    } else {
+      await BiometricService.disable();
+      setState(() {
+        _isLoading = false;
+        _biometricsEnabled = false;
+      });
+      WidgetSnackbar.showError(
+        context: context,
+        message:
+            "Biometric login failed — credentials may have changed. Please sign in manually and re-enable biometrics in Security settings.",
+      );
+    }
   }
 
   Future<void> _loadSavedCredentials() async {
@@ -241,6 +280,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           textColor: Colors.white,
         ),
         SizedBox(height: 16.h),
+
+        if (_biometricsEnabled) ...[
+          WidgetButton(
+            text: 'Sign in with Biometrics',
+            icon: Icon(
+              Ionicons.finger_print_outline,
+              size: 20.sp,
+              color: AppColors.primary,
+            ),
+            onPressed: _isLoading ? null : _triggerBiometricLogin,
+            color: Colors.white,
+            textColor: AppColors.primary,
+          ),
+          SizedBox(height: 16.h),
+        ],
 
         Row(
           children: [
