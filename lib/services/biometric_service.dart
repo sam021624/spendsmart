@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -24,6 +25,13 @@ class BiometricService {
 
   static Future<bool> authenticate() async {
     try {
+      final canCheck = await _auth.canCheckBiometrics;
+      final isSupported = await _auth.isDeviceSupported();
+      final available = await _auth.getAvailableBiometrics();
+      debugPrint(
+        'canCheckBiometrics: $canCheck, isSupported: $isSupported, available: $available',
+      );
+
       return await _auth.authenticate(
         localizedReason: 'Use biometrics to sign in to SpendSmart',
         options: const AuthenticationOptions(
@@ -31,7 +39,8 @@ class BiometricService {
           stickyAuth: true,
         ),
       );
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      debugPrint('Biometric error: ${e.code} - ${e.message}');
       return false;
     }
   }
