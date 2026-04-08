@@ -44,6 +44,7 @@ export const parseExpenseChat = onCall(
       "https://openrouter.ai/api/v1/chat/completions",
       {
         model: "openai/gpt-4o-mini",
+        // model: "openrouter/free",
         max_tokens: 300,
         temperature: 0.3,
         messages: [
