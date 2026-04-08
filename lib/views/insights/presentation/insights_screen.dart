@@ -456,7 +456,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 textColor: Colors.grey,
               ),
               WidgetText(
-                text: "${formatPesoInt(spent)}",
+                text: "${formatPeso(spent)}",
                 fontSize: 13.sp,
                 fontWeight: FontWeight.bold,
                 textColor: spent >= e.budgetAmount
@@ -464,7 +464,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     : Theme.of(context).colorScheme.onSurface,
               ),
               WidgetText(
-                text: " / ${formatPesoInt(e.budgetAmount)}",
+                text: " / ${formatPeso(e.budgetAmount)}",
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
@@ -508,7 +508,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 textColor: Colors.grey,
               ),
               WidgetText(
-                text: "${formatPesoInt(remaining)}",
+                text: "${formatPeso(remaining)}",
                 fontSize: 13.sp,
                 fontWeight: FontWeight.bold,
                 textColor: Colors.grey,
@@ -537,13 +537,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         Row(
           children: [
             WidgetText(
-              text: "${formatPesoInt(spent)}",
+              text: "${formatPeso(spent)}",
               fontWeight: FontWeight.bold,
               fontSize: 14,
               textColor: spent > budget ? Colors.red : AppColors.primary,
             ),
             WidgetText(
-              text: " / ${formatPesoInt(budget)}",
+              text: " / ${formatPeso(budget)}",
               fontSize: 13.sp,
               textColor: Colors.grey,
             ),
@@ -703,7 +703,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
           WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
           WidgetText(
-            text: "${formatPesoInt(amount)}",
+            text: "${formatPeso(amount)}",
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
           ),

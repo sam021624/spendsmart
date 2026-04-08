@@ -193,14 +193,14 @@ class GoalsScreen extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  "${formatPesoInt(goal.currentAmount)}",
+                  "${formatPeso(goal.currentAmount)}",
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 Text(
-                  "${formatPesoInt(goal.targetAmount)}",
+                  "${formatPeso(goal.targetAmount)}",
                   style: const TextStyle(color: Colors.grey),
                 ),
               ],

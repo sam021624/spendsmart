@@ -425,7 +425,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   WidgetText(
                     text: isNotAllocated
                         ? "UNALLOCATED"
-                        : "${formatPesoInt(spentAmount)} / ${formatPesoInt(envelope.budgetAmount)}",
+                        : "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
                     textColor: isNotAllocated ? Colors.grey : progressColor,
                     fontSize: 10.sp,
                     fontWeight: isNotAllocated
@@ -446,7 +446,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: WidgetText(
-                  text: "${formatPesoInt(envelope.remainingAmount)} left",
+                  text: "${formatPeso(envelope.remainingAmount)} left",
                   fontSize: 10.sp,
                   textColor: Colors.grey,
                 ),

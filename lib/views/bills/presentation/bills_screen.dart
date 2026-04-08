@@ -365,7 +365,7 @@ class BillsScreen extends ConsumerWidget {
           children: [
             SizedBox(height: 4.h),
             WidgetText(
-              text: "${formatPesoInt(bill.amount)}",
+              text: "${formatPeso(bill.amount)}",
               textColor: bill.isPaid ? Colors.grey : null,
               fontSize: 12.sp,
             ),
