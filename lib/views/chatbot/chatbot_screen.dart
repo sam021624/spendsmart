@@ -261,14 +261,36 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               type: 'spending',
               category: 'AI',
             );
-            await Future.delayed(const Duration(milliseconds: 600));
-            final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-            final newEnv = envelopes.firstWhere(
-              (e) => e.name == suggestedName,
-              orElse: () => envelopes.last,
-            );
+
+            // Fetch the new envelope ID directly from Firestore
+            final uid = FirebaseAuth.instance.currentUser?.uid;
+            String? newEnvelopeId;
+            if (uid != null) {
+              final snap = await FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(uid)
+                  .collection('envelopes')
+                  .where('name', isEqualTo: suggestedName)
+                  .limit(1)
+                  .get();
+              if (snap.docs.isNotEmpty) {
+                newEnvelopeId = snap.docs.first.id;
+              }
+            }
+
+            if (newEnvelopeId == null) {
+              final errMsg = _ChatMessage(
+                text:
+                    "Envelope was created but I couldn't log the expense. Please log it manually.",
+                isUser: false,
+              );
+              setState(() => _messages.add(errMsg));
+              await _saveMessage(errMsg);
+              return;
+            }
+
             await service.addTransaction(
-              envelopeId: newEnv.id,
+              envelopeId: newEnvelopeId,
               amount: amount,
               productName: productName,
             );
