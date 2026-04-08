@@ -111,7 +111,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         WidgetTextField(
           controller: phoneNumberController,
           hintText: 'Enter phone number',
-          validator: Validators.validateEmail,
+          validator: Validators.validatePhoneNumber,
           keyboardType: TextInputType.numberWithOptions(),
         ),
         WidgetTextField(

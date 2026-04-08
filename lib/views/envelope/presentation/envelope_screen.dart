@@ -217,18 +217,27 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             (sum, env) => sum + env.remainingAmount,
           );
 
-          return SingleChildScrollView(
-            padding: EdgeInsets.all(16.w),
-            child: Column(
-              spacing: 8.h,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildTotalBalanceCard(totalBalance, unallocated),
-                SizedBox(height: 8.h),
-                ..._buildGroupedEnvelopes(envelopes),
-                _buildAddEnvelopeCTA(),
-                _buildAITip(ref),
-              ],
+          return RefreshIndicator(
+            onRefresh: () async {
+              final notifier = ref.read(aiTipProvider.notifier);
+              final transactions =
+                  ref.read(allTransactionsStreamProvider).value ?? [];
+              await notifier.fetchNewTip(transactions);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.all(16.w),
+              child: Column(
+                spacing: 8.h,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildTotalBalanceCard(totalBalance, unallocated),
+                  SizedBox(height: 8.h),
+                  ..._buildGroupedEnvelopes(envelopes),
+                  _buildAddEnvelopeCTA(),
+                  _buildAITip(ref),
+                ],
+              ),
             ),
           );
         },
