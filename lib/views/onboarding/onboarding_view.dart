@@ -67,7 +67,7 @@ class OnboardingView extends ConsumerWidget {
         );
       },
       options: CarouselOptions(
-        height: 250.h,
+        height: 260.h,
         viewportFraction: 1.0,
         autoPlay: true,
         onPageChanged: (index, reason) {
