@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -211,7 +212,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           textColor: Colors.grey,
                         ),
                         trailing: WidgetText(
-                          text: "- ₱${tx.amount.toStringAsFixed(2)}",
+                          text: "- PHP ${tx.amount.toStringAsFixed(2)}",
                           textColor: Colors.red,
                           fontWeight: FontWeight.bold,
                         ),
@@ -247,7 +248,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           ),
           SizedBox(height: 4.h),
           WidgetText(
-            text: "₱ ${widget.envelope.remainingAmount.toStringAsFixed(2)}",
+            text: "${formatPeso(widget.envelope.remainingAmount)}",
             textColor: Colors.white,
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
@@ -257,7 +258,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "Budget: ₱${widget.envelope.budgetAmount.toInt()}",
+                text: "Budget: PHP ${widget.envelope.budgetAmount.toInt()}",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),

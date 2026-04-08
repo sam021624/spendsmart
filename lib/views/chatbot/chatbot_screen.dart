@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -74,7 +75,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         _messages.add(
           _ChatMessage(
             text:
-                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent ₱150 on Burger today\"",
+                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent PHP 150 on Burger today\"",
             isUser: false,
           ),
         );
@@ -138,7 +139,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              "You have ₱${unallocated.toStringAsFixed(2)} unallocated.",
+              "You have ${formatPeso(unallocated)} unallocated.",
               style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
             const SizedBox(height: 12),
@@ -149,7 +150,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               ),
               decoration: const InputDecoration(
                 hintText: "Enter budget amount (or 0 to skip)",
-                prefixText: "₱ ",
+                prefixText: "PHP  ",
               ),
             ),
           ],
@@ -210,7 +211,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
           final previewMsg = _ChatMessage(
             text:
-                "\"${matchedEnv.name}\" has no budget set yet. How much would you like to allocate to it? You have ₱${unallocated.toStringAsFixed(2)} unallocated.",
+                "\"${matchedEnv.name}\" has no budget set yet. How much would you like to allocate to it? You have ${formatPeso(unallocated)} unallocated.",
             isUser: false,
           );
           setState(() => _messages.add(previewMsg));
@@ -272,11 +273,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               productName: productName,
             );
             final budgetNote = (budget != null && budget > 0)
-                ? " with a ₱${budget.toStringAsFixed(0)} budget"
+                ? " with a ${formatPesoInt(budget)} budget"
                 : " (unallocated — you can set a budget anytime)";
             final confirmMsg = _ChatMessage(
               text:
-                  "Done! Created \"$suggestedName\" envelope$budgetNote and logged ₱${amount.toStringAsFixed(2)} for $productName.",
+                  "Done! Created \"$suggestedName\" envelope$budgetNote and logged ${formatPeso(amount)} for $productName.",
               isUser: false,
             );
             setState(() => _messages.add(confirmMsg));
@@ -454,7 +455,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
                 decoration: InputDecoration(
-                  hintText: "e.g. Spent ₱150 on Burger",
+                  hintText: "e.g. Spent PHP 150 on Burger",
                   hintStyle: TextStyle(color: Colors.grey.shade500),
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 16.w,

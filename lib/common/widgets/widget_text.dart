@@ -39,6 +39,7 @@ class WidgetText extends StatelessWidget {
         fontWeight: fontWeight ?? FontWeight.normal,
         overflow: overflow ?? TextOverflow.visible,
         fontStyle: fontStyle ?? FontStyle.normal,
+        fontFamilyFallback: const ['Roboto', 'NotoSans', 'sans-serif'],
         decoration: (textUnderline == true)
             ? TextDecoration.underline
             : TextDecoration.none,

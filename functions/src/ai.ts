@@ -159,7 +159,7 @@ ${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.ta
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
       {
-        model: "openrouter/auto",
+        model: "openrouter/free",
         max_tokens: 500,
         temperature: 0.3,
         messages: [

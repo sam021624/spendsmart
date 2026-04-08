@@ -32,12 +32,12 @@ final unallocatedBalanceProvider = Provider<double>((ref) {
   // --- THE LOGS ---
   debugPrint("""
   ╔════════ BUDGET MATH LOG ════════╗
-  ║ Income:        ₱${income.toStringAsFixed(2)}
-  ║ (-) Envelopes: ₱${totalEnvelopes.toStringAsFixed(2)}
-  ║ (-) Goals:     ₱${totalInGoals.toStringAsFixed(2)}
-  ║ (-) Vault:     ₱${vault.toStringAsFixed(2)}
+  ║ Income:        PHP ${income.toStringAsFixed(2)}
+  ║ (-) Envelopes: PHP ${totalEnvelopes.toStringAsFixed(2)}
+  ║ (-) Goals:     PHP ${totalInGoals.toStringAsFixed(2)}
+  ║ (-) Vault:     PHP ${vault.toStringAsFixed(2)}
   ╠═════════════════════════════════╣
-  ║ UNALLOCATED:   ₱${result.toStringAsFixed(2)}
+  ║ UNALLOCATED:   PHP ${result.toStringAsFixed(2)}
   ╚═════════════════════════════════╝
   """);
 

@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -381,7 +382,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   tooltipMargin: 8,
                   getTooltipItem: (group, groupIndex, rod, rodIndex) {
                     return BarTooltipItem(
-                      "₱${rod.toY.toInt()}",
+                      "${formatPesoInt(rod.toY)}",
                       TextStyle(
                         color: _getCategoryColor(envelopes[groupIndex].name),
                         fontWeight: FontWeight.bold,
@@ -455,7 +456,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 textColor: Colors.grey,
               ),
               WidgetText(
-                text: "₱${spent.toInt()}",
+                text: "${formatPesoInt(spent)}",
                 fontSize: 13.sp,
                 fontWeight: FontWeight.bold,
                 textColor: spent >= e.budgetAmount
@@ -463,7 +464,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     : Theme.of(context).colorScheme.onSurface,
               ),
               WidgetText(
-                text: " / ₱${e.budgetAmount.toInt()}",
+                text: " / ${formatPesoInt(e.budgetAmount)}",
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
@@ -507,7 +508,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 textColor: Colors.grey,
               ),
               WidgetText(
-                text: "₱${remaining.toInt()}",
+                text: "${formatPesoInt(remaining)}",
                 fontSize: 13.sp,
                 fontWeight: FontWeight.bold,
                 textColor: Colors.grey,
@@ -536,13 +537,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         Row(
           children: [
             WidgetText(
-              text: "₱${spent.toInt()}",
+              text: "${formatPesoInt(spent)}",
               fontWeight: FontWeight.bold,
               fontSize: 14,
               textColor: spent > budget ? Colors.red : AppColors.primary,
             ),
             WidgetText(
-              text: " / ₱${budget.toInt()}",
+              text: " / ${formatPesoInt(budget)}",
               fontSize: 13.sp,
               textColor: Colors.grey,
             ),
@@ -702,7 +703,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
           WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
           WidgetText(
-            text: "₱${amount.toInt()}",
+            text: "${formatPesoInt(amount)}",
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
           ),
@@ -948,7 +949,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       if (mounted) {
         WidgetSnackbar.showSuccess(
           context: context,
-          message: "₱${toAdd.toStringAsFixed(0)} added to ${envelope.name}!",
+          message: "${formatPesoInt(toAdd)} added to ${envelope.name}!",
         );
         await _loadAISuggestions();
       }
@@ -974,7 +975,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       if (mounted) {
         WidgetSnackbar.showSuccess(
           context: context,
-          message: "₱${amount.toStringAsFixed(0)} moved to your savings vault!",
+          message: "${formatPesoInt(amount)} moved to your savings vault!",
         );
         await _loadAISuggestions();
       }

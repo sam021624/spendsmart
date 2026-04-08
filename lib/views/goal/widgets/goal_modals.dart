@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -228,7 +229,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
 
           if (controller.text.isNotEmpty && inputAmount > vaultBalance) {
             errorMessage =
-                "Not enough in Vault (Available: ₱${vaultBalance.toStringAsFixed(2)})";
+                "Not enough in Vault (Available: ${formatPeso(vaultBalance)})";
           }
 
           return Padding(
@@ -249,7 +250,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                   fontSize: 20,
                 ),
                 WidgetText(
-                  text: "Vault Balance: ₱${vaultBalance.toStringAsFixed(2)}",
+                  text: "Vault Balance: ${formatPeso(vaultBalance)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
@@ -307,7 +308,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
           // 2. Validation uses the same live provider
           if (controller.text.isNotEmpty && inputAmount > unallocated) {
             errorMessage =
-                "Exceeds unallocated income (₱${unallocated.toStringAsFixed(0)} left)";
+                "Exceeds unallocated income (${formatPesoInt(unallocated)} left)";
           }
 
           return Padding(
@@ -328,7 +329,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                   fontSize: 18,
                 ),
                 WidgetText(
-                  text: "Available to save: ₱${unallocated.toStringAsFixed(2)}",
+                  text: "Available to save: ${formatPeso(unallocated)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),

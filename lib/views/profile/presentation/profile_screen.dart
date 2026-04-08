@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -57,14 +58,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               _buildPlanTile(
                 context,
                 title: "Monthly",
-                price: "₱99 / month",
+                price: "PHP 99 / month",
                 plan: "monthly",
               ),
               SizedBox(height: 8.h),
               _buildPlanTile(
                 context,
                 title: "Annual",
-                price: "₱999 / year  •  Save 16%",
+                price: "PHP 999 / year  •  Save 16%",
                 plan: "annual",
                 highlight: true,
               ),
@@ -455,7 +456,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             children: [
               const WidgetText(text: "Ready to Assign"),
               WidgetText(
-                text: "₱ ${readyAmount.toStringAsFixed(2)}",
+                text: "${formatPeso(readyAmount)}",
                 fontWeight: FontWeight.bold,
                 fontSize: 16.sp,
                 textColor: readyAmount < 0 ? Colors.red : AppColors.primary,

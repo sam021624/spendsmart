@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -68,8 +69,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               if (unallocated <= 0) {
                 amountError = "No unallocated funds available.";
               } else if (enteredAmount > unallocated) {
-                amountError =
-                    "Exceeds available ₱${unallocated.toStringAsFixed(2)}";
+                amountError = "Exceeds available ${formatPeso(unallocated)}";
               }
             }
 
@@ -91,7 +91,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                   WidgetText(
-                    text: "Available: ₱${unallocated.toStringAsFixed(2)}",
+                    text: "Available: ${formatPeso(unallocated)}",
                     fontSize: 12.sp,
                     textColor: Colors.grey,
                   ),
@@ -298,7 +298,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
           const WidgetText(text: "Total Available", textColor: Colors.white70),
           SizedBox(height: 8.h),
           WidgetText(
-            text: "₱ ${totalAvailable.toStringAsFixed(2)}",
+            text: "${formatPeso(totalAvailable)}",
             textColor: Colors.white,
             fontSize: 26.sp,
             fontWeight: FontWeight.bold,
@@ -307,7 +307,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "₱ ${unallocated.toStringAsFixed(2)} Unallocated",
+                text: "${formatPeso(unallocated)} Unallocated",
                 fontSize: 12.sp,
                 textColor: unallocated < 0
                     ? Colors.redAccent
@@ -425,7 +425,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   WidgetText(
                     text: isNotAllocated
                         ? "UNALLOCATED"
-                        : "₱${spentAmount.toInt()} / ₱${envelope.budgetAmount.toInt()}",
+                        : "${formatPesoInt(spentAmount)} / ${formatPesoInt(envelope.budgetAmount)}",
                     textColor: isNotAllocated ? Colors.grey : progressColor,
                     fontSize: 10.sp,
                     fontWeight: isNotAllocated
@@ -446,7 +446,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: WidgetText(
-                  text: "₱${envelope.remainingAmount.toInt()} left",
+                  text: "${formatPesoInt(envelope.remainingAmount)} left",
                   fontSize: 10.sp,
                   textColor: Colors.grey,
                 ),
@@ -459,10 +459,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   }
 
   Widget _buildAddEnvelopeCTA() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = isDark ? Colors.grey : Colors.black;
     return DottedBorder(
       options: RoundedRectDottedBorderOptions(
         radius: Radius.circular(16.r),
         dashPattern: const [6, 4],
+        color: color,
       ),
       child: InkWell(
         onTap: () => _showCreateEnvelopeModal(),
@@ -473,11 +476,11 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Ionicons.add, color: Colors.grey),
+              Icon(Ionicons.add, color: color),
               SizedBox(width: 8.w),
               WidgetText(
                 text: "Add New Envelope",
-                textColor: Colors.grey,
+                textColor: color,
                 fontSize: 14.sp,
               ),
             ],
@@ -505,7 +508,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               loading: () =>
                   const WidgetText(text: "AI is thinking...", fontSize: 12),
               error: (err, _) => const WidgetText(
-                text: "AI: Save some ₱ today!",
+                text: "AI: Save some money today!",
                 fontSize: 12,
               ),
             ),

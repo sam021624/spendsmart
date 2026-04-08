@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -74,7 +75,7 @@ class GoalsScreen extends ConsumerWidget {
         children: [
           const WidgetText(text: "Savings Vault", textColor: Colors.white70),
           WidgetText(
-            text: "₱ ${globalSavings.toStringAsFixed(2)}",
+            text: "${formatPeso(globalSavings)}",
             textColor: Colors.white,
             fontSize: 26.sp,
             fontWeight: FontWeight.bold,
@@ -91,7 +92,7 @@ class GoalsScreen extends ConsumerWidget {
                     fontSize: 10,
                   ),
                   WidgetText(
-                    text: "₱ ${unallocated.toStringAsFixed(2)}",
+                    text: "${formatPeso(unallocated)}",
                     textColor: unallocated > 0
                         ? Colors.greenAccent
                         : Colors.white70,
@@ -192,14 +193,14 @@ class GoalsScreen extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  "₱${goal.currentAmount.toInt()}",
+                  "${formatPesoInt(goal.currentAmount)}",
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),
                 Text(
-                  "₱${goal.targetAmount.toInt()}",
+                  "${formatPesoInt(goal.targetAmount)}",
                   style: const TextStyle(color: Colors.grey),
                 ),
               ],

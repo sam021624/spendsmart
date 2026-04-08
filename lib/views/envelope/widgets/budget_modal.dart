@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -39,7 +40,7 @@ void showAdjustBudgetModal(
             adjustError = "Not enough unallocated funds!";
           } else if (!isAdding && amount > envelope.remainingAmount) {
             adjustError =
-                "Cannot deduct more than remaining ₱${envelope.remainingAmount.toStringAsFixed(2)}";
+                "Cannot deduct more than remaining ${formatPeso(envelope.remainingAmount)}";
           }
 
           return Padding(
@@ -97,8 +98,8 @@ void showAdjustBudgetModal(
 
                 WidgetText(
                   text: isAdding
-                      ? "Available to add: ₱${unallocated.toStringAsFixed(2)}"
-                      : "Remaining in Envelope: ₱${envelope.remainingAmount.toStringAsFixed(2)}",
+                      ? "Available to add: ${formatPeso(unallocated)}"
+                      : "Remaining in Envelope: ${formatPeso(envelope.remainingAmount)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),

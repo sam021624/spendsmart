@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -162,7 +163,7 @@ class BillsScreen extends ConsumerWidget {
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: "Estimated: ₱${bill.amount.toStringAsFixed(2)}",
+              text: "Estimated: PHP ${bill.amount.toStringAsFixed(2)}",
               fontSize: 10.sp,
               textColor: Colors.blueGrey,
             ),
@@ -364,7 +365,7 @@ class BillsScreen extends ConsumerWidget {
           children: [
             SizedBox(height: 4.h),
             WidgetText(
-              text: "₱${bill.amount.toInt()}",
+              text: "${formatPesoInt(bill.amount)}",
               textColor: bill.isPaid ? Colors.grey : null,
               fontSize: 12.sp,
             ),
