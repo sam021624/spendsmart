@@ -217,7 +217,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           textColor: Colors.grey,
                         ),
                         trailing: WidgetText(
-                          text: "- PHP ${tx.amount.toStringAsFixed(2)}",
+                          text: "- ${formatPeso(tx.amount)}",
                           textColor: Colors.red,
                           fontWeight: FontWeight.bold,
                         ),
@@ -263,7 +263,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "Budget: PHP ${widget.envelope.budgetAmount.toInt()}",
+                text: "Budget: ${formatPeso(widget.envelope.budgetAmount)}",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),

@@ -161,6 +161,8 @@ class BillsScreen extends ConsumerWidget {
             WidgetTextField(
               controller: actualAmountController,
               hintText: "Amount",
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -168,7 +170,7 @@ class BillsScreen extends ConsumerWidget {
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: "Estimated: PHP ${bill.amount.toStringAsFixed(2)}",
+              text: "Estimated: ${formatPeso(bill.amount)}",
               fontSize: 10.sp,
               textColor: Colors.blueGrey,
             ),
@@ -183,8 +185,9 @@ class BillsScreen extends ConsumerWidget {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             child: WidgetText(text: 'Confirm', textColor: AppColors.white),
             onPressed: () async {
-              final actualAmount =
-                  double.tryParse(actualAmountController.text) ?? 0.0;
+              final actualAmount = CurrencyInputFormatter.parse(
+                actualAmountController.text,
+              );
 
               if (actualAmount <= 0) {
                 ScaffoldMessenger.of(context).showSnackBar(
