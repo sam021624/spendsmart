@@ -1,21 +1,18 @@
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
-import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/models/bill_model.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
-import 'package:spendsmart/services/goal_service.dart';
+import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
+import 'package:spendsmart/views/insights/insights_controller.dart';
 
 class InsightsScreen extends ConsumerStatefulWidget {
   const InsightsScreen({super.key});
@@ -26,45 +23,14 @@ class InsightsScreen extends ConsumerStatefulWidget {
 
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   bool isPieChart = true;
-  List<Map<String, dynamic>> _aiSuggestions = [];
-  bool _loadingSuggestions = false;
-  bool _suggestionsLoaded = false;
-  bool _actionInProgress = false;
-
-  Future<void> _loadAISuggestions() async {
-    if (_loadingSuggestions) return;
-    setState(() {
-      _loadingSuggestions = true;
-      _suggestionsLoaded = false;
-    });
-    try {
-      final callable = FirebaseFunctions.instance.httpsCallable(
-        'getSmartSuggestions',
-      );
-      final result = await callable.call();
-      final data = result.data as Map<String, dynamic>;
-      final list = (data['suggestions'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
-      if (mounted) {
-        setState(() {
-          _aiSuggestions = list;
-          _suggestionsLoaded = true;
-        });
-      }
-    } catch (e) {
-      debugPrint('Smart suggestions error: $e');
-      if (mounted) setState(() => _suggestionsLoaded = true);
-    } finally {
-      if (mounted) setState(() => _loadingSuggestions = false);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
     final billsAsync = ref.watch(allBillsStreamProvider);
     final aiTipAsync = ref.watch(aiTipProvider);
+    final suggestionsState = ref.watch(insightsControllerProvider);
+    final controller = ref.read(insightsControllerProvider.notifier);
 
     return Scaffold(
       appBar: AppBar(
@@ -165,35 +131,43 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 data: (bills) {
                   final isPremium =
                       ref.watch(userDataProvider).value?.isPremium ?? false;
-
                   if (!isPremium) return _buildUpgradePrompt();
 
-                  if (!_suggestionsLoaded && !_loadingSuggestions) {
+                  if (!suggestionsState.isLoaded &&
+                      !suggestionsState.isLoading) {
                     WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => _loadAISuggestions(),
+                      (_) => controller.loadSuggestions(),
                     );
                   }
 
-                  if (_loadingSuggestions) {
+                  if (suggestionsState.isLoading) {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(child: CircularProgressIndicator()),
                     );
                   }
 
-                  if (_aiSuggestions.isEmpty) {
+                  if (suggestionsState.suggestions.isEmpty) {
                     return _buildActionCard(
-                      title: "Budget is Healthy",
-                      subtitle: "You're on track this month!",
-                      icon: Ionicons.checkmark_done_circle,
-                      color: Colors.green,
+                      title: suggestionsState.rateLimited
+                          ? "AI suggestions unavailable"
+                          : "Budget is Healthy",
+                      subtitle: suggestionsState.rateLimited
+                          ? "Free AI limit reached. Try again later."
+                          : "You're on track this month!",
+                      icon: suggestionsState.rateLimited
+                          ? Ionicons.time_outline
+                          : Ionicons.checkmark_done_circle,
+                      color: suggestionsState.rateLimited
+                          ? Colors.grey
+                          : Colors.green,
                       actionLabel: null,
                       onAction: null,
                     );
                   }
 
                   return Column(
-                    children: _aiSuggestions.map((s) {
+                    children: suggestionsState.suggestions.map((s) {
                       final actionType = s['actionType'] as String? ?? 'none';
                       final color = _colorFromString(
                         s['color'] as String? ?? 'blue',
@@ -205,22 +179,47 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       VoidCallback? onAction;
                       if (actionType == 'pay_bill' && billId != null) {
                         final matches = bills.where((b) => b.id == billId);
-                        if (matches.isNotEmpty) {
-                          onAction = () => _markBillPaid(matches.first);
-                        }
+                        if (matches.isNotEmpty)
+                          onAction = () =>
+                              controller.markBillPaid(matches.first, context);
                       } else if (actionType == 'reallocate' &&
                           envelopeId != null &&
                           amount != null) {
                         final matches = envelopes.where(
                           (e) => e.id == envelopeId,
                         );
-                        if (matches.isNotEmpty) {
-                          onAction = () =>
-                              _reallocateToEnvelope(matches.first, amount);
-                        }
+                        if (matches.isNotEmpty)
+                          onAction = () => controller.reallocateToEnvelope(
+                            matches.first,
+                            amount,
+                            context,
+                          );
                       } else if (actionType == 'move_to_vault' &&
                           amount != null) {
-                        onAction = () => _moveToVault(amount);
+                        onAction = () =>
+                            controller.moveToVault(amount, context);
+                      } else if (actionType == 'remaining_to_vault' &&
+                          envelopeId != null) {
+                        final matches = envelopes.where(
+                          (e) => e.id == envelopeId,
+                        );
+                        if (matches.isNotEmpty)
+                          onAction = () => controller.moveRemainingToVault(
+                            matches.first,
+                            context,
+                          );
+                      } else if (actionType == 'savings_to_envelope' &&
+                          envelopeId != null &&
+                          amount != null) {
+                        final matches = envelopes.where(
+                          (e) => e.id == envelopeId,
+                        );
+                        if (matches.isNotEmpty)
+                          onAction = () => controller.savingsToEnvelope(
+                            matches.first,
+                            amount,
+                            context,
+                          );
                       }
 
                       return _buildActionCard(
@@ -246,14 +245,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     );
   }
 
+  // ── Chart Widgets ──────────────────────────────────────────────────────────
+
   Widget _buildSpendingPieChart(List<EnvelopeModel> envelopes) {
-    double totalBudget = envelopes.fold(0, (sum, e) => sum + e.budgetAmount);
-
-    double totalRemaining = envelopes.fold(
-      0,
-      (sum, e) => sum + e.remainingAmount,
-    );
-
+    final totalBudget = envelopes.fold(0.0, (s, e) => s + e.budgetAmount);
+    final totalRemaining = envelopes.fold(0.0, (s, e) => s + e.remainingAmount);
     return Column(
       children: [
         SizedBox(
@@ -266,7 +262,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 ...envelopes.map((e) {
                   final spent = e.budgetAmount - e.remainingAmount;
                   if (spent <= 0) return null;
-
                   return PieChartSectionData(
                     color: _getCategoryColor(e.name),
                     value: spent,
@@ -280,7 +275,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     ),
                   );
                 }).whereType<PieChartSectionData>(),
-
                 PieChartSectionData(
                   color: Colors.grey.withValues(alpha: 0.2),
                   value: totalRemaining > 0 ? totalRemaining : 0.1,
@@ -350,15 +344,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               ),
               barGroups: envelopes.asMap().entries.map((entry) {
                 final e = entry.value;
-                final spent = e.budgetAmount - e.remainingAmount;
-                final displaySpent = spent < 0 ? 0.0 : spent;
-
+                final spent = (e.budgetAmount - e.remainingAmount).clamp(
+                  0.0,
+                  double.infinity,
+                );
                 return BarChartGroupData(
                   x: entry.key,
                   showingTooltipIndicators: [0],
                   barRods: [
                     BarChartRodData(
-                      toY: displaySpent,
+                      toY: spent,
                       color: _getCategoryColor(e.name),
                       width: 22.w,
                       borderRadius: BorderRadius.only(
@@ -380,16 +375,15 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   getTooltipColor: (_) => Colors.transparent,
                   tooltipPadding: EdgeInsets.zero,
                   tooltipMargin: 8,
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    return BarTooltipItem(
-                      "${formatPesoInt(rod.toY)}",
-                      TextStyle(
-                        color: _getCategoryColor(envelopes[groupIndex].name),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 10.sp,
+                  getTooltipItem: (group, groupIndex, rod, rodIndex) =>
+                      BarTooltipItem(
+                        formatPesoInt(rod.toY),
+                        TextStyle(
+                          color: _getCategoryColor(envelopes[groupIndex].name),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10.sp,
+                        ),
                       ),
-                    );
-                  },
                 ),
               ),
             ),
@@ -401,22 +395,15 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _buildLegend(List<EnvelopeModel> envelopes) {
-    final totalBudget = envelopes.fold(0.0, (sum, e) => sum + e.budgetAmount);
-    final totalRemaining = envelopes.fold(
-      0.0,
-      (sum, e) => sum + e.remainingAmount,
-    );
-    final totalSpent = totalBudget - totalRemaining;
-
+    final totalBudget = envelopes.fold(0.0, (s, e) => s + e.budgetAmount);
+    final totalRemaining = envelopes.fold(0.0, (s, e) => s + e.remainingAmount);
     return Padding(
       padding: EdgeInsets.only(top: 8.h),
       child: Column(
         children: [
           ...envelopes.map((e) => _buildLegendItem(e, totalBudget)),
-
           _buildUnusedLegendItem(totalRemaining, totalBudget),
-
-          _buildTotalRow(totalSpent, totalBudget),
+          _buildTotalRow(totalBudget - totalRemaining, totalBudget),
         ],
       ),
     );
@@ -424,10 +411,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   Widget _buildLegendItem(EnvelopeModel e, double totalBudget) {
     final spent = e.budgetAmount - e.remainingAmount;
-    final percentage = totalBudget > 0
-        ? (spent / totalBudget * 100).toInt()
-        : 0;
-
+    final pct = totalBudget > 0 ? (spent / totalBudget * 100).toInt() : 0;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6.h),
       child: Row(
@@ -448,27 +432,19 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               fontWeight: FontWeight.w500,
             ),
           ),
-          Row(
-            children: [
-              WidgetText(
-                text: "$percentage% ",
-                fontSize: 12.sp,
-                textColor: Colors.grey,
-              ),
-              WidgetText(
-                text: "${formatPeso(spent)}",
-                fontSize: 13.sp,
-                fontWeight: FontWeight.bold,
-                textColor: spent >= e.budgetAmount
-                    ? Colors.red
-                    : Theme.of(context).colorScheme.onSurface,
-              ),
-              WidgetText(
-                text: " / ${formatPeso(e.budgetAmount)}",
-                fontSize: 12.sp,
-                textColor: Colors.grey,
-              ),
-            ],
+          WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
+          WidgetText(
+            text: formatPeso(spent),
+            fontSize: 13.sp,
+            fontWeight: FontWeight.bold,
+            textColor: spent >= e.budgetAmount
+                ? Colors.red
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+          WidgetText(
+            text: " / ${formatPeso(e.budgetAmount)}",
+            fontSize: 12.sp,
+            textColor: Colors.grey,
           ),
         ],
       ),
@@ -476,10 +452,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _buildUnusedLegendItem(double remaining, double totalBudget) {
-    final percentage = totalBudget > 0
-        ? (remaining / totalBudget * 100).toInt()
-        : 0;
-
+    final pct = totalBudget > 0 ? (remaining / totalBudget * 100).toInt() : 0;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6.h),
       child: Row(
@@ -500,20 +473,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               textColor: Colors.grey,
             ),
           ),
-          Row(
-            children: [
-              WidgetText(
-                text: "$percentage% ",
-                fontSize: 12.sp,
-                textColor: Colors.grey,
-              ),
-              WidgetText(
-                text: "${formatPeso(remaining)}",
-                fontSize: 13.sp,
-                fontWeight: FontWeight.bold,
-                textColor: Colors.grey,
-              ),
-            ],
+          WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
+          WidgetText(
+            text: formatPeso(remaining),
+            fontSize: 13.sp,
+            fontWeight: FontWeight.bold,
+            textColor: Colors.grey,
           ),
         ],
       ),
@@ -525,7 +490,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       children: [
         Icon(Ionicons.calculator_outline, size: 14.sp, color: Colors.grey),
         SizedBox(width: 10.w),
-
         const Expanded(
           child: WidgetText(
             text: "Total Monthly Spending",
@@ -533,36 +497,19 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             fontSize: 14,
           ),
         ),
-
-        Row(
-          children: [
-            WidgetText(
-              text: "${formatPeso(spent)}",
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-              textColor: spent > budget ? Colors.red : AppColors.primary,
-            ),
-            WidgetText(
-              text: " / ${formatPeso(budget)}",
-              fontSize: 13.sp,
-              textColor: Colors.grey,
-            ),
-          ],
+        WidgetText(
+          text: formatPeso(spent),
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+          textColor: spent > budget ? Colors.red : AppColors.primary,
+        ),
+        WidgetText(
+          text: " / ${formatPeso(budget)}",
+          fontSize: 13.sp,
+          textColor: Colors.grey,
         ),
       ],
     );
-  }
-
-  Color _getCategoryColor(String name) {
-    final List<Color> colors = [
-      Colors.deepPurple,
-      Colors.blue,
-      Colors.orange,
-      Colors.green,
-      Colors.pink,
-      Colors.cyan,
-    ];
-    return colors[name.length % colors.length];
   }
 
   Widget _buildBudgetAllocationChart(
@@ -585,12 +532,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     );
 
     final sections = <PieChartSectionData>[];
-    if (needsBudget > 0) {
+    void addSection(Color color, double value) {
+      if (value <= 0) return;
       sections.add(
         PieChartSectionData(
-          color: Colors.blue,
-          value: needsBudget,
-          title: "${((needsBudget / income) * 100).toStringAsFixed(0)}%",
+          color: color,
+          value: value,
+          title: "${((value / income) * 100).toStringAsFixed(0)}%",
           radius: 50.r,
           titleStyle: TextStyle(
             fontSize: 10.sp,
@@ -600,36 +548,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
       );
     }
-    if (wantsBudget > 0) {
-      sections.add(
-        PieChartSectionData(
-          color: Colors.orange,
-          value: wantsBudget,
-          title: "${((wantsBudget / income) * 100).toStringAsFixed(0)}%",
-          radius: 50.r,
-          titleStyle: TextStyle(
-            fontSize: 10.sp,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-      );
-    }
-    if (savings > 0) {
-      sections.add(
-        PieChartSectionData(
-          color: Colors.green,
-          value: savings,
-          title: "${((savings / income) * 100).toStringAsFixed(0)}%",
-          radius: 50.r,
-          titleStyle: TextStyle(
-            fontSize: 10.sp,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-      );
-    }
+
+    addSection(Colors.blue, needsBudget);
+    addSection(Colors.orange, wantsBudget);
+    addSection(Colors.green, savings);
     if (unallocated > 0) {
       sections.add(
         PieChartSectionData(
@@ -641,7 +563,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
       );
     }
-
     if (sections.isEmpty) return const SizedBox();
 
     return Column(
@@ -657,28 +578,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
         ),
         SizedBox(height: 12.h),
-        _buildAllocationLegend(
-          needsBudget,
-          wantsBudget,
-          savings,
-          unallocated,
-          income,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAllocationLegend(
-    double needs,
-    double wants,
-    double savings,
-    double unallocated,
-    double income,
-  ) {
-    return Column(
-      children: [
-        _legendRow(Colors.blue, "Needs", needs, income),
-        _legendRow(Colors.orange, "Wants", wants, income),
+        _legendRow(Colors.blue, "Needs", needsBudget, income),
+        _legendRow(Colors.orange, "Wants", wantsBudget, income),
         _legendRow(Colors.green, "Savings", savings, income),
         if (unallocated > 0)
           _legendRow(Colors.grey, "Unallocated", unallocated, income),
@@ -703,7 +604,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
           WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
           WidgetText(
-            text: "${formatPeso(amount)}",
+            text: formatPeso(amount),
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
           ),
@@ -744,32 +645,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ],
       ),
     );
-  }
-
-  Color _colorFromString(String c) {
-    switch (c) {
-      case 'red':
-        return Colors.redAccent;
-      case 'orange':
-        return Colors.orange;
-      case 'green':
-        return Colors.green;
-      default:
-        return Colors.blue;
-    }
-  }
-
-  IconData _iconFromAction(String actionType) {
-    switch (actionType) {
-      case 'pay_bill':
-        return Ionicons.alert_circle;
-      case 'reallocate':
-        return Ionicons.trending_down;
-      case 'move_to_vault':
-        return Ionicons.trending_up;
-      default:
-        return Ionicons.checkmark_done_circle;
-    }
   }
 
   Widget _buildActionCard({
@@ -854,138 +729,44 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _buildUpgradePrompt() {
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.only(bottom: 12.h),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16.r),
-        side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(16.w),
-        child: Row(
-          spacing: 12.w,
-          children: [
-            Icon(Ionicons.star, color: Colors.amber, size: 24.sp),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  WidgetText(
-                    text: "Premium Feature",
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13.sp,
-                  ),
-                  WidgetText(
-                    text:
-                        "Upgrade to Premium to unlock actionable smart suggestions.",
-                    fontSize: 11.sp,
-                    textColor: Colors.grey,
-                  ),
-                ],
+    return GestureDetector(
+      onTap: () => handleGoPremium(context),
+      child: Card(
+        elevation: 0,
+        margin: EdgeInsets.only(bottom: 12.h),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16.r),
+          side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(16.w),
+          child: Row(
+            spacing: 12.w,
+            children: [
+              Icon(Ionicons.star, color: Colors.amber, size: 24.sp),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WidgetText(
+                      text: "Premium Feature",
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.sp,
+                    ),
+                    WidgetText(
+                      text:
+                          "Upgrade to Premium to unlock actionable smart suggestions.",
+                      fontSize: 11.sp,
+                      textColor: Colors.grey,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
-  }
-
-  Future<void> _markBillPaid(BillModel bill) async {
-    if (_actionInProgress) return;
-    setState(() => _actionInProgress = true);
-    final service = ref.read(billServiceProvider);
-    if (service == null) {
-      setState(() => _actionInProgress = false);
-      return;
-    }
-    try {
-      await service.payBill(bill: bill);
-      if (mounted) {
-        WidgetSnackbar.showSuccess(
-          context: context,
-          message: "${bill.name} marked as paid!",
-        );
-        await _loadAISuggestions();
-      }
-    } catch (e) {
-      if (mounted) {
-        WidgetSnackbar.showError(context: context, message: "Error: $e");
-      }
-    } finally {
-      if (mounted) setState(() => _actionInProgress = false);
-    }
-  }
-
-  Future<void> _reallocateToEnvelope(
-    EnvelopeModel envelope,
-    double amount,
-  ) async {
-    if (_actionInProgress) return;
-    setState(() => _actionInProgress = true);
-    final service = ref.read(envelopeServiceProvider);
-    if (service == null) {
-      setState(() => _actionInProgress = false);
-      return;
-    }
-    final unallocated = ref.read(unallocatedBalanceProvider);
-    final toAdd = amount > unallocated ? unallocated : amount;
-    if (toAdd <= 0) {
-      if (mounted) {
-        WidgetSnackbar.showError(
-          context: context,
-          message: "No unallocated funds available.",
-        );
-      }
-      setState(() => _actionInProgress = false);
-      return;
-    }
-    try {
-      await service.updateEnvelopeBudget(
-        id: envelope.id,
-        newBudget: envelope.budgetAmount + toAdd,
-        newRemaining: envelope.remainingAmount + toAdd,
-      );
-      if (mounted) {
-        WidgetSnackbar.showSuccess(
-          context: context,
-          message: "${formatPesoInt(toAdd)} added to ${envelope.name}!",
-        );
-        await _loadAISuggestions();
-      }
-    } catch (e) {
-      if (mounted) {
-        WidgetSnackbar.showError(context: context, message: "Error: $e");
-      }
-    } finally {
-      if (mounted) setState(() => _actionInProgress = false);
-    }
-  }
-
-  Future<void> _moveToVault(double amount) async {
-    if (_actionInProgress) return;
-    setState(() => _actionInProgress = true);
-    final goalService = ref.read(goalServiceProvider);
-    if (goalService == null) {
-      setState(() => _actionInProgress = false);
-      return;
-    }
-    try {
-      await goalService.updateGlobalSavings(amount);
-      if (mounted) {
-        WidgetSnackbar.showSuccess(
-          context: context,
-          message: "${formatPesoInt(amount)} moved to your savings vault!",
-        );
-        await _loadAISuggestions();
-      }
-    } catch (e) {
-      if (mounted) {
-        WidgetSnackbar.showError(context: context, message: "Error: $e");
-      }
-    } finally {
-      if (mounted) setState(() => _actionInProgress = false);
-    }
   }
 
   Widget _buildEmptyState([
@@ -1001,5 +782,47 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
       ),
     );
+  }
+
+  Color _getCategoryColor(String name) {
+    const colors = [
+      Colors.deepPurple,
+      Colors.blue,
+      Colors.orange,
+      Colors.green,
+      Colors.pink,
+      Colors.cyan,
+    ];
+    return colors[name.length % colors.length];
+  }
+
+  Color _colorFromString(String c) {
+    switch (c) {
+      case 'red':
+        return Colors.redAccent;
+      case 'orange':
+        return Colors.orange;
+      case 'green':
+        return Colors.green;
+      default:
+        return Colors.blue;
+    }
+  }
+
+  IconData _iconFromAction(String actionType) {
+    switch (actionType) {
+      case 'pay_bill':
+        return Ionicons.alert_circle;
+      case 'reallocate':
+        return Ionicons.trending_down;
+      case 'move_to_vault':
+        return Ionicons.trending_up;
+      case 'remaining_to_vault':
+        return Ionicons.arrow_up_circle_outline;
+      case 'savings_to_envelope':
+        return Ionicons.arrow_down_circle_outline;
+      default:
+        return Ionicons.checkmark_done_circle;
+    }
   }
 }

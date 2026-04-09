@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -91,6 +92,8 @@ class BillsScreen extends ConsumerWidget {
               WidgetTextField(
                 controller: amountController,
                 hintText: 'Amount Due',
+                prefixText: "₱ ",
+                inputFormatters: [CurrencyInputFormatter()],
                 keyboardType: TextInputType.number,
                 iconData: Ionicons.cash_outline,
               ),
@@ -99,7 +102,9 @@ class BillsScreen extends ConsumerWidget {
                 text: 'Save Bill',
                 onPressed: () async {
                   final name = nameController.text.trim();
-                  final amount = double.tryParse(amountController.text) ?? 0.0;
+                  final amount = CurrencyInputFormatter.parse(
+                    amountController.text,
+                  );
 
                   if (name.isNotEmpty && amount > 0) {
                     final service = ref.read(billServiceProvider);
@@ -156,6 +161,8 @@ class BillsScreen extends ConsumerWidget {
             WidgetTextField(
               controller: actualAmountController,
               hintText: "Amount",
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -163,7 +170,7 @@ class BillsScreen extends ConsumerWidget {
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: "Estimated: PHP ${bill.amount.toStringAsFixed(2)}",
+              text: "Estimated: ${formatPeso(bill.amount)}",
               fontSize: 10.sp,
               textColor: Colors.blueGrey,
             ),
@@ -178,8 +185,9 @@ class BillsScreen extends ConsumerWidget {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
             child: WidgetText(text: 'Confirm', textColor: AppColors.white),
             onPressed: () async {
-              final actualAmount =
-                  double.tryParse(actualAmountController.text) ?? 0.0;
+              final actualAmount = CurrencyInputFormatter.parse(
+                actualAmountController.text,
+              );
 
               if (actualAmount <= 0) {
                 ScaffoldMessenger.of(context).showSnackBar(

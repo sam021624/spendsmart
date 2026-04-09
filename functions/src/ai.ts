@@ -37,13 +37,22 @@ export const parseExpenseChat = onCall(
       .map((e) => `- ${e.name} (id: ${e.id}, budget: ₱${e.budgetAmount}, remaining: ₱${e.remainingAmount})`)
       .join("\n");
     const txList = recentTx.map((t) => `- ₱${t.amount} on ${t.productName}`).join("\n") || "No recent transactions.";
-    const unallocated = (userDoc.data()?.monthlyIncome ?? 0) - envelopes.reduce((sum, e) => sum + e.budgetAmount, 0);
+
+    const monthlyIncome = userDoc.data()?.monthlyIncome ?? 0;
+    const totalSavings = userDoc.data()?.totalSavings ?? 0;
+
+    const goalsSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("goals").get();
+    const totalGoals = goalsSnap.docs.reduce((s, d) => s + (d.data().currentAmount ?? 0), 0);
+    const totalBudgeted = envelopes.reduce((sum, e) => sum + e.budgetAmount, 0);
+    const unallocated = Math.max(0, monthlyIncome - totalBudgeted - totalGoals - totalSavings);
 
     const apiKey = process.env.OPENROUTER_API_KEY;
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
       {
         model: "openai/gpt-4o-mini",
+        // model: "openrouter/free",
         max_tokens: 300,
         temperature: 0.3,
         messages: [
@@ -74,6 +83,9 @@ Rules:
 - Be flexible with natural language. "today i spent 150 on jollibee", "bought groceries for 500", "paid 200 for gas" are all valid expense entries
 - Extract the numeric amount even if written without ₱ symbol
 - For type "log" and "no_match", amount must be a positive number
+- IMPORTANT: Match expenses to envelopes by category/meaning, not just exact name. "Netflix" matches "Subscriptions", "Grab Food" matches "Food & Dining", "Meralco" matches "Utilities", etc.
+- Only return "no_match" if there is truly NO envelope that could reasonably cover this expense category
+- NEVER match to a "Miscellaneous" or generic catch-all envelope unless the user explicitly mentions it — always prefer a specific category match or return "no_match" so a proper envelope can be created
 - reply should be warm, short, and friendly
 - For "chat", answer naturally based on the user's financial data above
 - Never return plain text, always return JSON`,
@@ -156,36 +168,88 @@ ${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.ta
 `;
 
     const apiKey = process.env.OPENROUTER_API_KEY;
-    const response = await axios.post(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        model: "openrouter/free",
-        max_tokens: 500,
-        temperature: 0.3,
-        messages: [
-          {
-            role: "system",
-            content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+    let response;
+    try {
+      response = await axios.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          model: "openrouter/free",
+          max_tokens: 500,
+          temperature: 0.3,
+          messages: [
+            {
+              role: "system",
+              content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
 
 Each suggestion must follow this exact schema:
 {
   "title": "short title",
   "subtitle": "one sentence explanation",
-  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "none",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
   "actionLabel": "button label or null",
   "color": one of: "red" | "orange" | "green" | "blue",
   "billId": "bill id if actionType is pay_bill, else null",
-  "envelopeId": "envelope id if actionType is reallocate, else null",
-  "amount": number if actionType is reallocate or move_to_vault, else null
+  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
+  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
+  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
 }
 
 Return ONLY a valid JSON array. No markdown, no explanation.`,
-          },
-          { role: "user", content: snapshot },
-        ],
-      },
-      { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
-    );
+            },
+            { role: "user", content: snapshot },
+          ],
+        },
+        { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 429) {
+        console.warn("Free model rate limited — falling back to gpt-4o-mini");
+        // Retry with paid model
+        try {
+          const fallbackResponse = await axios.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              model: "openai/gpt-4o-mini",
+              max_tokens: 500,
+              temperature: 0.3,
+              messages: [
+                {
+                  role: "system",
+                  content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+
+Each suggestion must follow this exact schema:
+{
+  "title": "short title",
+  "subtitle": "one sentence explanation",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
+  "actionLabel": "button label or null",
+  "color": one of: "red" | "orange" | "green" | "blue",
+  "billId": "bill id if actionType is pay_bill, else null",
+  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
+  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
+  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
+}
+
+Return ONLY a valid JSON array. No markdown, no explanation.`,
+                },
+                { role: "user", content: snapshot },
+              ],
+            },
+            { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
+          );
+          const fallbackContent = fallbackResponse.data.choices?.[0]?.message?.content ?? "[]";
+          const cleaned = fallbackContent.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
+          const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
+          const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+          return { suggestions };
+        } catch (fallbackErr) {
+          console.error("Fallback model also failed:", fallbackErr);
+          return { suggestions: [], rateLimited: true };
+        }
+      }
+      throw err;
+    }
 
     const content = response.data.choices?.[0]?.message?.content ?? "[]";
     try {

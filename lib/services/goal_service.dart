@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/services/activity_log_service.dart';
 import '../models/goal_model.dart';
 
 class GoalService {
@@ -58,6 +59,13 @@ class GoalService {
     );
 
     await docRef.set(newGoal.toMap());
+
+    await ActivityLogService.log(
+      type: ActivityType.goalCreated,
+      description:
+          'Created goal "$title" — target \u20B1${target.toStringAsFixed(2)}',
+      metadata: {'goalId': docRef.id, 'target': target, 'deadline': deadline},
+    );
   }
 
   Future<void> updateGoal({
@@ -88,10 +96,17 @@ class GoalService {
   Future<void> updateGlobalSavings(double amount) async {
     try {
       final userRef = _firestore.collection('users').doc(uid);
-
       await userRef.update({'totalSavings': FieldValue.increment(amount)});
-
-      debugPrint("Vault Updated: +$amount");
+      await ActivityLogService.log(
+        type: amount >= 0
+            ? ActivityType.savingsDeposited
+            : ActivityType.savingsDeposited,
+        description: amount >= 0
+            ? 'Moved \u20B1${amount.toStringAsFixed(2)} to savings vault'
+            : 'Withdrew \u20B1${amount.abs().toStringAsFixed(2)} from savings vault',
+        metadata: {'amount': amount},
+      );
+      debugPrint("Vault Updated: $amount");
     } catch (e) {
       debugPrint("Update failed, attempting merge set: $e");
       await _firestore.collection('users').doc(uid).set({
@@ -104,7 +119,7 @@ class GoalService {
     final userRef = _firestore.collection('users').doc(uid);
     final goalRef = userRef.collection('goals').doc(goal.id);
 
-    return _firestore.runTransaction((transaction) async {
+    await _firestore.runTransaction((transaction) async {
       final userSnap = await transaction.get(userRef);
 
       double currentVault = (userSnap.data()?['totalSavings'] ?? 0.0)
@@ -122,6 +137,13 @@ class GoalService {
         'currentAmount': goal.currentAmount + amountToAllocate,
       });
     });
+
+    await ActivityLogService.log(
+      type: ActivityType.goalAllocated,
+      description:
+          'Allocated \u20B1${amountToAllocate.toStringAsFixed(2)} to "${goal.title}"',
+      metadata: {'goalId': goal.id, 'amount': amountToAllocate},
+    );
   }
 }
 

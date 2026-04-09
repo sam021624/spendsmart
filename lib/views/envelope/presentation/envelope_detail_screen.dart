@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -63,6 +64,8 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             WidgetTextField(
               controller: amountController,
               hintText: "0.00",
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -71,7 +74,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             WidgetButton(
               text: "Deduct from Envelope",
               onPressed: () async {
-                final amount = double.tryParse(amountController.text) ?? 0;
+                final amount = CurrencyInputFormatter.parse(
+                  amountController.text,
+                );
                 final name = nameController.text.trim();
                 if (amount > 0 && name.isNotEmpty) {
                   await ref
@@ -212,7 +217,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           textColor: Colors.grey,
                         ),
                         trailing: WidgetText(
-                          text: "- PHP ${tx.amount.toStringAsFixed(2)}",
+                          text: "- ${formatPeso(tx.amount)}",
                           textColor: Colors.red,
                           fontWeight: FontWeight.bold,
                         ),
@@ -258,7 +263,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "Budget: PHP ${widget.envelope.budgetAmount.toInt()}",
+                text: "Budget: ${formatPeso(widget.envelope.budgetAmount)}",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),

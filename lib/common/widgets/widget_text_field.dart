@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
@@ -15,7 +16,9 @@ class WidgetTextField extends StatefulWidget {
     this.keyboardType,
     this.maxLength,
     this.textAlign,
-    this.onChanged, // 1. Add it here
+    this.onChanged,
+    this.inputFormatters,
+    this.prefixText,
   });
 
   final TextEditingController controller;
@@ -27,7 +30,9 @@ class WidgetTextField extends StatefulWidget {
   final TextInputType? keyboardType;
   final int? maxLength;
   final TextAlign? textAlign;
-  final Function(String)? onChanged; // 2. Define the type
+  final Function(String)? onChanged;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? prefixText;
 
   @override
   State<WidgetTextField> createState() => _WidgetTextFieldState();
@@ -58,10 +63,12 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
     return TextFormField(
       controller: widget.controller,
       validator: widget.validator,
+
       keyboardType: widget.keyboardType,
       obscureText: _isObscure,
       maxLength: widget.maxLength,
       onChanged: widget.onChanged,
+      inputFormatters: widget.inputFormatters,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       textAlign: widget.textAlign ?? TextAlign.start,
       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -71,6 +78,11 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
         hintStyle: TextStyle(color: widget.hintTextColor ?? iconColor),
         prefixIcon: widget.iconData != null ? Icon(widget.iconData) : null,
         prefixIconColor: iconColor,
+        prefixText: widget.prefixText,
+        prefixStyle: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
+          fontSize: 16,
+        ),
         suffixIcon: showToggle
             ? IconButton(
                 icon: Icon(

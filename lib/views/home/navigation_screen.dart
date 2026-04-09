@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -179,6 +180,8 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                 WidgetTextField(
                   controller: amountController,
                   hintText: "0.00",
+                  prefixText: "₱ ",
+                  inputFormatters: [CurrencyInputFormatter()],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -255,8 +258,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                       onPressed: isBlocked
                           ? null
                           : () async {
-                              final amount =
-                                  double.tryParse(amountController.text) ?? 0;
+                              final amount = CurrencyInputFormatter.parse(
+                                amountController.text,
+                              );
 
                               if (selectedId.value != null && amount > 0) {
                                 await ref

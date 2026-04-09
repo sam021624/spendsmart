@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 
 class _ChatMessage {
@@ -143,15 +145,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: controller,
+            WidgetTextField(
+              hintText: 'Enter budget amount',
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                hintText: "Enter budget amount (or 0 to skip)",
-                prefixText: "PHP  ",
-              ),
+              iconData: Ionicons.cash_outline,
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
+              controller: controller,
             ),
           ],
         ),
@@ -162,7 +164,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              final val = double.tryParse(controller.text) ?? 0.0;
+              final val = CurrencyInputFormatter.parse(controller.text);
               Navigator.pop(context, val);
             },
             child: const Text("Set Budget"),
@@ -261,14 +263,36 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               type: 'spending',
               category: 'AI',
             );
-            await Future.delayed(const Duration(milliseconds: 600));
-            final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-            final newEnv = envelopes.firstWhere(
-              (e) => e.name == suggestedName,
-              orElse: () => envelopes.last,
-            );
+
+            // Fetch the new envelope ID directly from Firestore
+            final uid = FirebaseAuth.instance.currentUser?.uid;
+            String? newEnvelopeId;
+            if (uid != null) {
+              final snap = await FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(uid)
+                  .collection('envelopes')
+                  .where('name', isEqualTo: suggestedName)
+                  .limit(1)
+                  .get();
+              if (snap.docs.isNotEmpty) {
+                newEnvelopeId = snap.docs.first.id;
+              }
+            }
+
+            if (newEnvelopeId == null) {
+              final errMsg = _ChatMessage(
+                text:
+                    "Envelope was created but I couldn't log the expense. Please log it manually.",
+                isUser: false,
+              );
+              setState(() => _messages.add(errMsg));
+              await _saveMessage(errMsg);
+              return;
+            }
+
             await service.addTransaction(
-              envelopeId: newEnv.id,
+              envelopeId: newEnvelopeId,
               amount: amount,
               productName: productName,
             );

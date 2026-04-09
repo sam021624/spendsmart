@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -51,6 +52,8 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
             WidgetTextField(
               controller: amountController,
               hintText: "How much do you need?",
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
               keyboardType: TextInputType.number,
               iconData: Ionicons.cash_outline,
             ),
@@ -84,7 +87,9 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               text: "Create Goal",
               onPressed: () async {
                 final title = titleController.text.trim();
-                final target = double.tryParse(amountController.text) ?? 0;
+                final target = CurrencyInputFormatter.parse(
+                  amountController.text,
+                );
                 final dateDisplay = dateController.text;
 
                 if (title.isNotEmpty && target > 0 && dateDisplay.isNotEmpty) {
@@ -225,7 +230,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       return StatefulBuilder(
         builder: (context, setModalState) {
           String? errorMessage;
-          final inputAmount = double.tryParse(controller.text) ?? 0;
+          final inputAmount = CurrencyInputFormatter.parse(controller.text);
 
           if (controller.text.isNotEmpty && inputAmount > vaultBalance) {
             errorMessage =
@@ -258,6 +263,8 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                   controller: controller,
                   keyboardType: TextInputType.number,
                   hintText: "Amount to move from Vault",
+                  prefixText: "₱ ",
+                  inputFormatters: [CurrencyInputFormatter()],
                   iconData: Ionicons.wallet_outline,
                   onChanged: (_) => setModalState(() {}),
                 ),
@@ -302,7 +309,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
 
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final inputAmount = double.tryParse(controller.text) ?? 0;
+          final inputAmount = CurrencyInputFormatter.parse(controller.text);
           String? errorMessage;
 
           // 2. Validation uses the same live provider
@@ -336,6 +343,8 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                 WidgetTextField(
                   controller: controller,
                   hintText: "Amount to add",
+                  prefixText: "₱ ",
+                  inputFormatters: [CurrencyInputFormatter()],
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.wallet_outline,
                   onChanged: (_) => setModalState(() {}),

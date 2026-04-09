@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spendsmart/services/activity_log_service.dart';
 import '../models/envelope_model.dart';
 
 final authStateProvider = StreamProvider<User?>((ref) {
@@ -85,6 +86,12 @@ class EnvelopeService {
       'dueDate': dueDate?.toIso8601String(),
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    await ActivityLogService.log(
+      type: ActivityType.envelopeCreated,
+      description: 'Created envelope "$name" ($finalCategory)',
+      metadata: {'envelopeId': docRef.id, 'amount': amount},
+    );
   }
 
   Future<void> updateEnvelopeBudget({
@@ -112,6 +119,11 @@ class EnvelopeService {
           .collection('envelopes')
           .doc(id)
           .delete();
+      await ActivityLogService.log(
+        type: ActivityType.envelopeDeleted,
+        description: 'Deleted an envelope',
+        metadata: {'envelopeId': id},
+      );
     } catch (e) {
       debugPrint("Error deleting envelope: $e");
       rethrow;
@@ -136,7 +148,7 @@ class EnvelopeService {
         .collection('transactions')
         .doc();
 
-    return _firestore.runTransaction((transaction) async {
+    await _firestore.runTransaction((transaction) async {
       final envSnapshot = await transaction.get(envelopeDoc);
       if (!envSnapshot.exists) throw Exception("Envelope not found!");
 
@@ -164,6 +176,17 @@ class EnvelopeService {
         'timestamp': FieldValue.serverTimestamp(),
       });
     });
+
+    await ActivityLogService.log(
+      type: ActivityType.expenseLogged,
+      description:
+          'Logged expense "$productName" for \u20B1${amount.toStringAsFixed(2)}',
+      metadata: {
+        'envelopeId': envelopeId,
+        'amount': amount,
+        'productName': productName,
+      },
+    );
   }
 
   Stream<List<Map<String, dynamic>>> getTransactions() {
