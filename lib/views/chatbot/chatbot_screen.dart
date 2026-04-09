@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 
 class _ChatMessage {
@@ -143,15 +145,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               style: const TextStyle(color: Colors.grey, fontSize: 12),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: controller,
+            WidgetTextField(
+              hintText: 'Enter budget amount',
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
-                hintText: "Enter budget amount (or 0 to skip)",
-                prefixText: "PHP  ",
-              ),
+              iconData: Ionicons.cash_outline,
+              prefixText: "₱ ",
+              inputFormatters: [CurrencyInputFormatter()],
+              controller: controller,
             ),
           ],
         ),

@@ -19,6 +19,7 @@ class ProfileService {
         'transactions',
         'goals',
         'chatHistory',
+        'activityLog',
       ];
 
       for (var coll in collections) {

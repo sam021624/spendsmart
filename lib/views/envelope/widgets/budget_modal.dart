@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,6 +109,8 @@ void showAdjustBudgetModal(
                 WidgetTextField(
                   controller: adjustController,
                   hintText: 'Enter amount',
+                  prefixText: "₱ ",
+                  inputFormatters: [CurrencyInputFormatter()],
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.cash_outline,
                   onChanged: (val) => setModalState(() {}),

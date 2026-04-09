@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -105,7 +106,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   ),
                   WidgetTextField(
                     controller: amountController,
-                    hintText: 'Monthly Budget Amount',
+                    hintText: 'Budget Amount (e.g. 500)',
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
                     keyboardType: TextInputType.number,
                     iconData: Ionicons.cash_outline,
                     onChanged: (val) => setModalState(() {}),
@@ -367,6 +370,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     final controller = TextEditingController();
     final currentIncome =
         ref.read(userDataProvider).value?.monthlyIncome ?? 0.0;
+
+    final unallocated = ref.watch(unallocatedBalanceProvider);
+
     final currentSavings =
         ref.read(userDataProvider).value?.totalSavings ?? 0.0;
     bool isFromSavings = false;
@@ -433,7 +439,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               WidgetText(
                 text: isFromSavings
                     ? "Savings vault: ${formatPeso(currentSavings)}"
-                    : "Current income: ${formatPeso(currentIncome)}",
+                    : "Current balance: ${formatPeso(unallocated)}",
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
@@ -441,6 +447,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               WidgetTextField(
                 controller: controller,
                 hintText: "Enter amount",
+                prefixText: "₱ ",
+                inputFormatters: [CurrencyInputFormatter()],
                 keyboardType: TextInputType.number,
                 iconData: Ionicons.cash_outline,
               ),
@@ -460,7 +468,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       );
                       return;
                     }
-                    // Deduct from savings, add to income
                     await FirebaseFirestore.instance
                         .collection('users')
                         .doc(uid)
