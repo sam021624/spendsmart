@@ -41,7 +41,6 @@ export const parseExpenseChat = onCall(
     const monthlyIncome = userDoc.data()?.monthlyIncome ?? 0;
     const totalSavings = userDoc.data()?.totalSavings ?? 0;
 
-    // Fetch goals to get accurate unallocated (same formula as Flutter unallocatedBalanceProvider)
     const goalsSnap = await admin.firestore()
       .collection("users").doc(uid).collection("goals").get();
     const totalGoals = goalsSnap.docs.reduce((s, d) => s + (d.data().currentAmount ?? 0), 0);
@@ -169,36 +168,88 @@ ${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.ta
 `;
 
     const apiKey = process.env.OPENROUTER_API_KEY;
-    const response = await axios.post(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        model: "openrouter/free",
-        max_tokens: 500,
-        temperature: 0.3,
-        messages: [
-          {
-            role: "system",
-            content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+    let response;
+    try {
+      response = await axios.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        {
+          model: "openrouter/free",
+          max_tokens: 500,
+          temperature: 0.3,
+          messages: [
+            {
+              role: "system",
+              content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
 
 Each suggestion must follow this exact schema:
 {
   "title": "short title",
   "subtitle": "one sentence explanation",
-  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "none",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
   "actionLabel": "button label or null",
   "color": one of: "red" | "orange" | "green" | "blue",
   "billId": "bill id if actionType is pay_bill, else null",
-  "envelopeId": "envelope id if actionType is reallocate, else null",
-  "amount": number if actionType is reallocate or move_to_vault, else null
+  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
+  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
+  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
 }
 
 Return ONLY a valid JSON array. No markdown, no explanation.`,
-          },
-          { role: "user", content: snapshot },
-        ],
-      },
-      { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
-    );
+            },
+            { role: "user", content: snapshot },
+          ],
+        },
+        { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 429) {
+        console.warn("Free model rate limited — falling back to gpt-4o-mini");
+        // Retry with paid model
+        try {
+          const fallbackResponse = await axios.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              model: "openai/gpt-4o-mini",
+              max_tokens: 500,
+              temperature: 0.3,
+              messages: [
+                {
+                  role: "system",
+                  content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+
+Each suggestion must follow this exact schema:
+{
+  "title": "short title",
+  "subtitle": "one sentence explanation",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
+  "actionLabel": "button label or null",
+  "color": one of: "red" | "orange" | "green" | "blue",
+  "billId": "bill id if actionType is pay_bill, else null",
+  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
+  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
+  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
+}
+
+Return ONLY a valid JSON array. No markdown, no explanation.`,
+                },
+                { role: "user", content: snapshot },
+              ],
+            },
+            { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
+          );
+          const fallbackContent = fallbackResponse.data.choices?.[0]?.message?.content ?? "[]";
+          const cleaned = fallbackContent.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
+          const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
+          const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+          return { suggestions };
+        } catch (fallbackErr) {
+          console.error("Fallback model also failed:", fallbackErr);
+          return { suggestions: [], rateLimited: true };
+        }
+      }
+      throw err;
+    }
 
     const content = response.data.choices?.[0]?.message?.content ?? "[]";
     try {
