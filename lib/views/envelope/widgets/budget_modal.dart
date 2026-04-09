@@ -36,7 +36,7 @@ void showAdjustBudgetModal(
       return StatefulBuilder(
         builder: (context, setModalState) {
           String? adjustError;
-          final amount = double.tryParse(adjustController.text) ?? 0.0;
+          final amount = CurrencyInputFormatter.parse(adjustController.text);
 
           if (isAdding && amount > unallocated) {
             adjustError = "Not enough unallocated funds!";
@@ -164,8 +164,9 @@ void showAdjustBudgetModal(
                       (adjustError != null || adjustController.text.isEmpty)
                       ? null
                       : () async {
-                          final amt =
-                              double.tryParse(adjustController.text) ?? 0.0;
+                          final amt = CurrencyInputFormatter.parse(
+                            adjustController.text,
+                          );
                           final service = ref.read(envelopeServiceProvider);
                           if (service == null) return;
 

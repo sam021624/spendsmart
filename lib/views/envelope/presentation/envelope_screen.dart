@@ -67,7 +67,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
           builder: (context, setModalState) {
             String? amountError;
             final amountText = amountController.text.trim();
-            final enteredAmount = double.tryParse(amountText) ?? 0.0;
+            final enteredAmount = CurrencyInputFormatter.parse(amountText);
 
             if (enteredAmount > 0) {
               if (unallocated <= 0) {
@@ -168,8 +168,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                         ? null
                         : () async {
                             final name = nameController.text.trim();
-                            final amount =
-                                double.tryParse(amountController.text) ?? 0.0;
+                            final amount = CurrencyInputFormatter.parse(
+                              amountController.text,
+                            );
 
                             final service = ref.read(envelopeServiceProvider);
                             if (service != null) {
@@ -456,7 +457,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               WidgetButton(
                 text: isFromSavings ? "Withdraw from Savings" : "Add to Funds",
                 onPressed: () async {
-                  final amount = double.tryParse(controller.text) ?? 0;
+                  final amount = CurrencyInputFormatter.parse(controller.text);
                   final uid = FirebaseAuth.instance.currentUser?.uid;
                   if (uid == null || amount <= 0) return;
 

@@ -164,7 +164,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              final val = double.tryParse(controller.text) ?? 0.0;
+              final val = CurrencyInputFormatter.parse(controller.text);
               Navigator.pop(context, val);
             },
             child: const Text("Set Budget"),

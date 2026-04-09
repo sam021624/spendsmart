@@ -258,8 +258,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                       onPressed: isBlocked
                           ? null
                           : () async {
-                              final amount =
-                                  double.tryParse(amountController.text) ?? 0;
+                              final amount = CurrencyInputFormatter.parse(
+                                amountController.text,
+                              );
 
                               if (selectedId.value != null && amount > 0) {
                                 await ref

@@ -87,7 +87,9 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               text: "Create Goal",
               onPressed: () async {
                 final title = titleController.text.trim();
-                final target = double.tryParse(amountController.text) ?? 0;
+                final target = CurrencyInputFormatter.parse(
+                  amountController.text,
+                );
                 final dateDisplay = dateController.text;
 
                 if (title.isNotEmpty && target > 0 && dateDisplay.isNotEmpty) {
@@ -228,7 +230,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       return StatefulBuilder(
         builder: (context, setModalState) {
           String? errorMessage;
-          final inputAmount = double.tryParse(controller.text) ?? 0;
+          final inputAmount = CurrencyInputFormatter.parse(controller.text);
 
           if (controller.text.isNotEmpty && inputAmount > vaultBalance) {
             errorMessage =
@@ -307,7 +309,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
 
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final inputAmount = double.tryParse(controller.text) ?? 0;
+          final inputAmount = CurrencyInputFormatter.parse(controller.text);
           String? errorMessage;
 
           // 2. Validation uses the same live provider

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -82,6 +83,8 @@ void showEditBillModal(
               WidgetTextField(
                 controller: amountController,
                 hintText: 'Amount',
+                prefixText: "₱ ",
+                inputFormatters: [CurrencyInputFormatter()],
                 keyboardType: TextInputType.number,
                 iconData: Ionicons.cash_outline,
               ),
@@ -94,8 +97,7 @@ void showEditBillModal(
                   await service?.updateBill(
                     billId: bill.id,
                     name: nameController.text.trim(),
-                    amount:
-                        double.tryParse(amountController.text) ?? bill.amount,
+                    amount: CurrencyInputFormatter.parse(amountController.text),
                     dueDate: selectedDate,
                   );
                   if (context.mounted) Navigator.pop(context);
