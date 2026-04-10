@@ -11,6 +11,7 @@ import 'package:spendsmart/common/widgets/widget_icon.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
+import 'package:spendsmart/common/widgets/password_strength_indicator.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/models/onboarding_model.dart';
@@ -37,6 +38,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _isLoading = false;
   bool _rememberMe = false;
   bool _biometricsEnabled = false;
+  String _password = '';
 
   static const String _rememberMeKey = 'rememberMe';
   static const String _emailKey = 'savedEmail';
@@ -241,8 +243,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           controller: passwordController,
           hintText: 'Enter password',
           obscureText: true,
-          validator: Validators.validatePassword,
+          onChanged: (val) => setState(() => _password = val),
         ),
+        if (_password.isNotEmpty) ...[
+          SizedBox(height: 6.h),
+          PasswordStrengthIndicator(password: _password),
+        ],
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -275,7 +281,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       children: [
         WidgetButton(
           text: _isLoading ? 'Signing In...' : 'Sign In',
-          onPressed: _isLoading ? null : () => submitLogin(context),
+          onPressed:
+              (_isLoading || !PasswordStrengthIndicator.isStrong(_password))
+              ? null
+              : () => submitLogin(context),
           color: AppColors.primary,
           textColor: Colors.white,
         ),

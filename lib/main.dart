@@ -4,6 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:toastification/toastification.dart';
+import 'package:upgrader/upgrader.dart';
 import 'package:spendsmart/app/themes/app_theme.dart';
 import 'package:spendsmart/firebase_options.dart';
 import 'package:spendsmart/providers/theme_provider.dart';
@@ -39,17 +40,19 @@ class SpendSmart extends ConsumerWidget {
             theme: AppTheme.lightTheme(),
             darkTheme: AppTheme.darkTheme(),
             themeMode: themeMode,
-            home: authState.when(
-              data: (user) {
-                if (user != null) {
-                  return const NavigationScreen();
-                }
-                return const OnboardingScreen();
-              },
-              loading: () => const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
+            home: UpgradeAlert(
+              child: authState.when(
+                data: (user) {
+                  if (user != null) {
+                    return const NavigationScreen();
+                  }
+                  return const OnboardingScreen();
+                },
+                loading: () => const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, stack) => const OnboardingScreen(),
               ),
-              error: (err, stack) => const OnboardingScreen(),
             ),
           ),
         );

@@ -2,6 +2,7 @@ import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -146,14 +147,7 @@ class GoalsScreen extends ConsumerWidget {
                     color: goalColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    IconData(
-                      goal.iconCode,
-                      fontFamily: 'Ionicons',
-                      fontPackage: 'ionicons',
-                    ),
-                    color: goalColor,
-                  ),
+                  child: Icon(Ionicons.star, color: goalColor),
                 ),
                 const SizedBox(width: 15),
                 Expanded(

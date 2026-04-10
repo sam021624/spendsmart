@@ -10,6 +10,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/helper/validators.dart';
+import 'package:spendsmart/common/widgets/password_strength_indicator.dart';
 import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/services/auth_service.dart';
@@ -33,6 +34,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final TextEditingController confirmPassController = TextEditingController();
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  String _password = '';
 
   @override
   Widget build(BuildContext context) {
@@ -118,8 +120,11 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           controller: passwordController,
           hintText: 'Enter password',
           obscureText: true,
-          validator: Validators.validatePassword,
+          onChanged: (val) => setState(() => _password = val),
         ),
+        if (_password.isNotEmpty) ...[
+          PasswordStrengthIndicator(password: _password),
+        ],
         WidgetTextField(
           controller: confirmPassController,
           hintText: 'Confirm password',
@@ -147,40 +152,46 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       children: [
         WidgetButton(
           text: 'Create Account',
-          onPressed: () async {
-            if (_formKey.currentState!.validate()) {
-              final user = await AuthService().signUp(
-                email: emailController.text.trim(),
-                password: passwordController.text.trim(),
-                username: usernameController.text.trim(),
-                phoneNumber: phoneNumberController.text.trim(),
-              );
-
-              if (!mounted) return;
-              if (user != null) {
-                final biometricsAvailable =
-                    await BiometricService.isAvailable();
-                if (!mounted) return;
-                if (biometricsAvailable) {
-                  context.pushAndClear(
-                    BiometricSetupScreen(
-                      uid: user.uid,
+          onPressed: !PasswordStrengthIndicator.isStrong(_password)
+              ? null
+              : () async {
+                  if (_formKey.currentState!.validate()) {
+                    final user = await AuthService().signUp(
                       email: emailController.text.trim(),
                       password: passwordController.text.trim(),
-                    ),
-                  );
-                } else {
-                  context.pushAndClear(EnvelopeTemplateScreen(uid: user.uid));
-                }
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Registration Failed. Please try again."),
-                  ),
-                );
-              }
-            }
-          },
+                      username: usernameController.text.trim(),
+                      phoneNumber: phoneNumberController.text.trim(),
+                    );
+
+                    if (!mounted) return;
+                    if (user != null) {
+                      final biometricsAvailable =
+                          await BiometricService.isAvailable();
+                      if (!mounted) return;
+                      if (biometricsAvailable) {
+                        context.pushAndClear(
+                          BiometricSetupScreen(
+                            uid: user.uid,
+                            email: emailController.text.trim(),
+                            password: passwordController.text.trim(),
+                          ),
+                        );
+                      } else {
+                        context.pushAndClear(
+                          EnvelopeTemplateScreen(uid: user.uid),
+                        );
+                      }
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            "Registration Failed. Please try again.",
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
           color: AppColors.primary,
         ),
         SizedBox(height: 8.h),

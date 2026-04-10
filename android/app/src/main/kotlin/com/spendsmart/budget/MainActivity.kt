@@ -1,4 +1,4 @@
-package com.spendsmart.app
+package com.spendsmart.budget
 
 import io.flutter.embedding.android.FlutterFragmentActivity
 
