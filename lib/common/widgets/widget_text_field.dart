@@ -19,6 +19,7 @@ class WidgetTextField extends StatefulWidget {
     this.onChanged,
     this.inputFormatters,
     this.prefixText,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -33,6 +34,7 @@ class WidgetTextField extends StatefulWidget {
   final Function(String)? onChanged;
   final List<TextInputFormatter>? inputFormatters;
   final String? prefixText;
+  final FocusNode? focusNode;
 
   @override
   State<WidgetTextField> createState() => _WidgetTextFieldState();
@@ -63,7 +65,7 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
     return TextFormField(
       controller: widget.controller,
       validator: widget.validator,
-
+      focusNode: widget.focusNode,
       keyboardType: widget.keyboardType,
       obscureText: _isObscure,
       maxLength: widget.maxLength,

@@ -35,6 +35,30 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   String _password = '';
+  bool _passwordFocused = false;
+  bool _confirmFocused = false;
+  late final FocusNode _passwordFocus;
+  late final FocusNode _confirmFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordFocus = FocusNode()
+      ..addListener(() {
+        setState(() => _passwordFocused = _passwordFocus.hasFocus);
+      });
+    _confirmFocus = FocusNode()
+      ..addListener(() {
+        setState(() => _confirmFocused = _confirmFocus.hasFocus);
+      });
+  }
+
+  @override
+  void dispose() {
+    _passwordFocus.dispose();
+    _confirmFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -120,15 +144,19 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           controller: passwordController,
           hintText: 'Enter password',
           obscureText: true,
+          focusNode: _passwordFocus,
           onChanged: (val) => setState(() => _password = val),
         ),
-        if (_password.isNotEmpty) ...[
+        if ((_passwordFocused || _password.isNotEmpty) &&
+            !(PasswordStrengthIndicator.isStrong(_password) &&
+                _confirmFocused)) ...[
           PasswordStrengthIndicator(password: _password),
         ],
         WidgetTextField(
           controller: confirmPassController,
           hintText: 'Confirm password',
           obscureText: true,
+          focusNode: _confirmFocus,
           validator: (value) {
             if (value == null || value.isEmpty) {
               return 'Please confirm your password.';
