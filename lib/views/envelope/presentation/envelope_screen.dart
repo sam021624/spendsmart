@@ -15,6 +15,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/models/user_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
@@ -368,14 +369,16 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   }
 
   void _showDepositModal() {
-    final controller = TextEditingController();
-    final currentIncome =
-        ref.read(userDataProvider).value?.monthlyIncome ?? 0.0;
+    final userData = ref.read(userDataProvider).value;
+    final currentIncome = userData?.monthlyIncome ?? 0.0;
+    final currentSavings = userData?.totalSavings ?? 0.0;
+    final incomePerPeriod = userData?.incomePerPeriod ?? 0.0;
+    final payFrequency = userData?.payFrequency ?? PayFrequency.monthly;
 
+    final controller = TextEditingController(
+      text: incomePerPeriod > 0 ? incomePerPeriod.toStringAsFixed(2) : '',
+    );
     final unallocated = ref.watch(unallocatedBalanceProvider);
-
-    final currentSavings =
-        ref.read(userDataProvider).value?.totalSavings ?? 0.0;
     bool isFromSavings = false;
 
     showModalBottomSheet(
@@ -397,6 +400,37 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             spacing: 12.h,
             children: [
               const WidgetText(text: "Add Funds", fontWeight: FontWeight.bold),
+
+              if (incomePerPeriod > 0) ...[
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12.w,
+                    vertical: 8.h,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(10.r),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Ionicons.calendar_outline,
+                        size: 14.sp,
+                        color: AppColors.primary,
+                      ),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: WidgetText(
+                          text:
+                              "Expected ${payFrequency.label.toLowerCase()} income: ${formatPeso(incomePerPeriod)}",
+                          fontSize: 11.sp,
+                          textColor: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // Source toggle
               Container(

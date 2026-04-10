@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
+import 'package:spendsmart/models/user_model.dart';
 import 'package:spendsmart/services/envelope_service.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
 
@@ -26,6 +28,7 @@ class MonthlyIncomeScreen extends StatefulWidget {
 
 class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
   final TextEditingController _incomeController = TextEditingController();
+  PayFrequency _frequency = PayFrequency.monthly;
   bool _isSaving = false;
 
   @override
@@ -35,10 +38,10 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
   }
 
   Future<void> _handleFinish() async {
-    final income = double.tryParse(_incomeController.text.trim()) ?? 0.0;
-    if (income <= 0) {
+    final perPeriod = CurrencyInputFormatter.parse(_incomeController.text);
+    if (perPeriod <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please enter a valid monthly income.")),
+        const SnackBar(content: Text("Please enter a valid income amount.")),
       );
       return;
     }
@@ -46,13 +49,15 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
     setState(() => _isSaving = true);
 
     try {
-      // Save monthly income
       await FirebaseFirestore.instance
           .collection('users')
           .doc(widget.uid)
-          .update({'monthlyIncome': income});
+          .update({
+            'incomePerPeriod': perPeriod,
+            'payFrequency': _frequency.name,
+            'monthlyIncome': 0.0, // starts at 0, user deposits on payday
+          });
 
-      // Create selected envelopes (unallocated — user sets budget on home screen)
       final service = EnvelopeService(widget.uid);
       for (final template in widget.selectedTemplates) {
         await service.addEnvelope(
@@ -77,6 +82,9 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final perPeriod = CurrencyInputFormatter.parse(_incomeController.text);
+    final showHint = perPeriod > 0;
+
     return Scaffold(
       appBar: AppBar(forceMaterialTransparency: true),
       body: SafeArea(
@@ -86,26 +94,71 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               WidgetText(
-                text: "What's your monthly income?",
+                text: "What's your income?",
                 fontSize: 22.sp,
                 fontWeight: FontWeight.bold,
               ),
               SizedBox(height: 4.h),
               WidgetText(
                 text:
-                    "This helps SpendSmart calculate how much you have to allocate across your envelopes.",
+                    "SpendSmart will normalize your income to monthly for budgeting.",
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
-              SizedBox(height: 32.h),
+              SizedBox(height: 24.h),
+
+              // Frequency selector
+              WidgetText(
+                text: "How often do you get paid?",
+                fontSize: 13.sp,
+                fontWeight: FontWeight.w600,
+              ),
+              SizedBox(height: 8.h),
+              ...PayFrequency.values.map((freq) => _buildFrequencyTile(freq)),
+
+              SizedBox(height: 20.h),
               WidgetTextField(
                 controller: _incomeController,
-                hintText: "e.g. 25000",
+                hintText: "Income per ${_frequencyHint(_frequency)}",
                 keyboardType: TextInputType.number,
                 iconData: Ionicons.cash_outline,
+                prefixText: "₱ ",
+                inputFormatters: [CurrencyInputFormatter()],
+                onChanged: (_) => setState(() {}),
               ),
+
+              if (showHint) ...[
+                SizedBox(height: 12.h),
+                Container(
+                  padding: EdgeInsets.all(12.w),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Ionicons.information_circle_outline,
+                        color: AppColors.primary,
+                        size: 16.sp,
+                      ),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: WidgetText(
+                          text:
+                              "On payday, tap + Deposit and add ₱${perPeriod.toStringAsFixed(2)} to your balance.",
+                          fontSize: 12.sp,
+                          textColor: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               if (widget.selectedTemplates.isNotEmpty) ...[
-                SizedBox(height: 24.h),
+                SizedBox(height: 20.h),
                 WidgetText(
                   text: "Envelopes to be created:",
                   fontSize: 12.sp,
@@ -137,6 +190,7 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
                   }).toList(),
                 ),
               ],
+
               const Spacer(),
               WidgetButton(
                 text: _isSaving ? "Setting up..." : "Let's go!",
@@ -148,5 +202,53 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildFrequencyTile(PayFrequency freq) {
+    final selected = _frequency == freq;
+    return GestureDetector(
+      onTap: () => setState(() => _frequency = freq),
+      child: Container(
+        margin: EdgeInsets.only(bottom: 8.h),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primary.withValues(alpha: 0.1)
+              : Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(
+            color: selected ? AppColors.primary : Colors.grey.shade300,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Ionicons.radio_button_on : Ionicons.radio_button_off,
+              color: selected ? AppColors.primary : Colors.grey,
+              size: 18.sp,
+            ),
+            SizedBox(width: 12.w),
+            WidgetText(
+              text: freq.label,
+              fontSize: 13.sp,
+              textColor: selected ? AppColors.primary : null,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _frequencyHint(PayFrequency freq) {
+    switch (freq) {
+      case PayFrequency.monthly:
+        return 'month';
+      case PayFrequency.semiMonthly:
+        return 'pay period (15th & 30th)';
+      case PayFrequency.weekly:
+        return 'week';
+    }
   }
 }
