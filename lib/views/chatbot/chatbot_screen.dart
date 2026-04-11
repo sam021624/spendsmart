@@ -478,6 +478,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
+                maxLength: 50,
                 decoration: InputDecoration(
                   hintText: "e.g. Spent PHP 150 on Burger",
                   hintStyle: TextStyle(color: Colors.grey.shade500),

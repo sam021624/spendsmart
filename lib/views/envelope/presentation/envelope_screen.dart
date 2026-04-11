@@ -113,6 +113,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     keyboardType: TextInputType.number,
                     iconData: Ionicons.cash_outline,
                     onChanged: (val) => setModalState(() {}),
+                    maxValue: 999999999,
                   ),
                   if (amountError != null)
                     WidgetText(
@@ -486,6 +487,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 inputFormatters: [CurrencyInputFormatter()],
                 keyboardType: TextInputType.number,
                 iconData: Ionicons.cash_outline,
+                maxValue: 999999999,
               ),
 
               WidgetButton(

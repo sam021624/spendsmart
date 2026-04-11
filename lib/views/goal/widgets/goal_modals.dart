@@ -57,6 +57,7 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               inputFormatters: [CurrencyInputFormatter()],
               keyboardType: TextInputType.number,
               iconData: Ionicons.cash_outline,
+              maxValue: 999999999,
             ),
 
             GestureDetector(
@@ -413,6 +414,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.wallet_outline,
                   onChanged: (_) => setModalState(() {}),
+                  maxValue: 999999999,
                 ),
                 if (errorMessage != null)
                   WidgetText(
