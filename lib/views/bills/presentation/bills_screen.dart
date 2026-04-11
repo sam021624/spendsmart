@@ -51,7 +51,6 @@ class BillsScreen extends ConsumerWidget {
     if (pickedDate == null) return;
 
     final nameController = TextEditingController();
-    final amountController = TextEditingController();
 
     if (context.mounted) {
       showModalBottomSheet(
@@ -88,30 +87,22 @@ class BillsScreen extends ConsumerWidget {
                 hintText: 'Bill Name (e.g. Electricity)',
                 iconData: Ionicons.receipt_outline,
               ),
-              SizedBox(height: 12.h),
-              WidgetTextField(
-                controller: amountController,
-                hintText: 'Amount Due',
-                prefixText: "₱ ",
-                inputFormatters: [CurrencyInputFormatter()],
-                keyboardType: TextInputType.number,
-                iconData: Ionicons.cash_outline,
+              SizedBox(height: 8.h),
+              WidgetText(
+                text: "You'll enter the amount when paying.",
+                fontSize: 11.sp,
+                textColor: Colors.grey,
               ),
               SizedBox(height: 24.h),
               WidgetButton(
                 text: 'Save Bill',
                 onPressed: () async {
                   final name = nameController.text.trim();
-                  final amount = CurrencyInputFormatter.parse(
-                    amountController.text,
-                  );
-
-                  if (name.isNotEmpty && amount > 0) {
+                  if (name.isNotEmpty) {
                     final service = ref.read(billServiceProvider);
                     if (service != null) {
                       await service.addBill(
                         name: name,
-                        amount: amount,
                         dueDate: pickedDate,
                         envelopeId: envelopeId,
                       );
@@ -119,9 +110,7 @@ class BillsScreen extends ConsumerWidget {
                     }
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text("Enter a valid name and amount"),
-                      ),
+                      const SnackBar(content: Text("Enter a valid bill name")),
                     );
                   }
                 },
@@ -134,9 +123,8 @@ class BillsScreen extends ConsumerWidget {
   }
 
   void _confirmPayment(BuildContext context, WidgetRef ref, BillModel bill) {
-    final TextEditingController actualAmountController = TextEditingController(
-      text: bill.amount.toStringAsFixed(0),
-    );
+    final TextEditingController actualAmountController =
+        TextEditingController();
 
     showDialog(
       context: context,
@@ -167,12 +155,6 @@ class BillsScreen extends ConsumerWidget {
                 decimal: true,
               ),
               iconData: Ionicons.cash_outline,
-            ),
-            SizedBox(height: 8.h),
-            WidgetText(
-              text: "Estimated: ${formatPeso(bill.amount)}",
-              fontSize: 10.sp,
-              textColor: Colors.blueGrey,
             ),
           ],
         ),
