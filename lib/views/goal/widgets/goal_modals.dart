@@ -228,6 +228,7 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       final vaultBalance = ref.watch(vaultBalanceProvider).value ?? 0.0;
       final unallocated = ref.watch(unallocatedBalanceProvider);
       bool fromVault = false;
+      final remaining = goal.targetAmount - goal.currentAmount;
 
       return StatefulBuilder(
         builder: (context, setInnerState) {
@@ -238,6 +239,10 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
             err = fromVault
                 ? "Not enough in Vault (Available: ${formatPeso(vaultBalance)})"
                 : "Not enough unallocated (Available: ${formatPeso(unallocated)})";
+          }
+          if (controller.text.isNotEmpty && inputAmount > remaining) {
+            err =
+                "Exceeds remaining goal amount (${formatPeso(remaining)} left)";
           }
 
           return Padding(
@@ -305,6 +310,11 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                       ? "Vault Balance: ${formatPeso(vaultBalance)}"
                       : "Unallocated: ${formatPeso(unallocated)}",
                   fontSize: 12.sp,
+                  textColor: Colors.grey,
+                ),
+                WidgetText(
+                  text: "Still needed: ${formatPeso(remaining)}",
+                  fontSize: 11.sp,
                   textColor: Colors.grey,
                 ),
 

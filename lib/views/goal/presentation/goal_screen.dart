@@ -45,7 +45,7 @@ class GoalsScreen extends ConsumerWidget {
                   vaultBalance,
                   unallocatedBalance,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
                 const SizedBox(height: 8),
                 _buildCreateGoalButton(context, ref),
@@ -127,6 +127,8 @@ class GoalsScreen extends ConsumerWidget {
     int percentage = (progress * 100).toInt();
     Color goalColor = Color(goal.colorValue);
 
+    final bool isComplete = percentage >= 100;
+
     return GestureDetector(
       onTap: () => showEditGoalModal(context, ref, goal),
       child: Container(
@@ -200,10 +202,37 @@ class GoalsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            WidgetButton(
-              onPressed: () => showAllocationModal(context, ref, goal),
-              text: "Allocate from Vault",
-            ),
+            if (!isComplete)
+              WidgetButton(
+                onPressed: () => showAllocationModal(context, ref, goal),
+                text: "Allocate from Vault",
+              )
+            else
+              Container(
+                padding: EdgeInsets.symmetric(vertical: 10.h),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Ionicons.checkmark_circle,
+                      color: Colors.green,
+                      size: 16.sp,
+                    ),
+                    SizedBox(width: 6.w),
+                    WidgetText(
+                      text: "Goal Reached!",
+                      textColor: Colors.green,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.sp,
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
