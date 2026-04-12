@@ -19,6 +19,8 @@ class WidgetTextField extends StatefulWidget {
     this.onChanged,
     this.inputFormatters,
     this.prefixText,
+    this.focusNode,
+    this.maxValue,
   });
 
   final TextEditingController controller;
@@ -33,6 +35,8 @@ class WidgetTextField extends StatefulWidget {
   final Function(String)? onChanged;
   final List<TextInputFormatter>? inputFormatters;
   final String? prefixText;
+  final FocusNode? focusNode;
+  final double? maxValue;
 
   @override
   State<WidgetTextField> createState() => _WidgetTextFieldState();
@@ -63,12 +67,22 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
     return TextFormField(
       controller: widget.controller,
       validator: widget.validator,
-
+      focusNode: widget.focusNode,
       keyboardType: widget.keyboardType,
       obscureText: _isObscure,
-      maxLength: widget.maxLength,
+      maxLength:
+          widget.keyboardType == TextInputType.number ||
+              widget.keyboardType ==
+                  const TextInputType.numberWithOptions(decimal: true) ||
+              widget.keyboardType ==
+                  const TextInputType.numberWithOptions(signed: true)
+          ? null
+          : widget.maxLength ?? 30,
       onChanged: widget.onChanged,
-      inputFormatters: widget.inputFormatters,
+      inputFormatters: [
+        ...?widget.inputFormatters,
+        if (widget.maxValue != null) _MaxValueFormatter(widget.maxValue!),
+      ],
       autovalidateMode: AutovalidateMode.onUserInteraction,
       textAlign: widget.textAlign ?? TextAlign.start,
       style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
@@ -110,5 +124,22 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
         ),
       ),
     );
+  }
+}
+
+class _MaxValueFormatter extends TextInputFormatter {
+  final double maxValue;
+  _MaxValueFormatter(this.maxValue);
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.isEmpty) return newValue;
+    final parsed = double.tryParse(newValue.text.replaceAll(',', ''));
+    if (parsed == null) return oldValue;
+    if (parsed > maxValue) return oldValue;
+    return newValue;
   }
 }

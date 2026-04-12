@@ -114,6 +114,7 @@ void showAdjustBudgetModal(
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.cash_outline,
                   onChanged: (val) => setModalState(() {}),
+                  maxValue: 999999999,
                 ),
 
                 if (adjustError != null)

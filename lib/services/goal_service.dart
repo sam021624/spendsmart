@@ -115,6 +115,30 @@ class GoalService {
     }
   }
 
+  Future<void> allocateFromUnallocated(
+    GoalModel goal,
+    double amount,
+    double currentUnallocated,
+  ) async {
+    if (currentUnallocated < amount) {
+      throw Exception("Insufficient unallocated balance!");
+    }
+
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goal.id)
+        .update({'currentAmount': goal.currentAmount + amount});
+
+    await ActivityLogService.log(
+      type: ActivityType.goalAllocated,
+      description:
+          'Allocated ₱${amount.toStringAsFixed(2)} from unallocated to "${goal.title}"',
+      metadata: {'goalId': goal.id, 'amount': amount, 'source': 'unallocated'},
+    );
+  }
+
   Future<void> allocateToGoal(GoalModel goal, double amountToAllocate) async {
     final userRef = _firestore.collection('users').doc(uid);
     final goalRef = userRef.collection('goals').doc(goal.id);

@@ -44,3 +44,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Auto-generated Flutter plugin registrant
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+key.properties
+
+# Signing secrets
+**/android/key.properties
+*.jks
+*.keystore
+
+# Firebase/PayMongo secrets
+**/functions/.env

@@ -2,6 +2,33 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum AccountType { standard, premium }
 
+enum PayFrequency { monthly, semiMonthly, weekly }
+
+extension PayFrequencyLabel on PayFrequency {
+  String get label {
+    switch (this) {
+      case PayFrequency.monthly:
+        return 'Monthly';
+      case PayFrequency.semiMonthly:
+        return 'Twice a Month (15th & 30th)';
+      case PayFrequency.weekly:
+        return 'Weekly';
+    }
+  }
+
+  /// Multiplier to convert per-period amount to monthly equivalent
+  double get toMonthlyMultiplier {
+    switch (this) {
+      case PayFrequency.monthly:
+        return 1.0;
+      case PayFrequency.semiMonthly:
+        return 2.0;
+      case PayFrequency.weekly:
+        return 4.0; // ~4 weeks/month
+    }
+  }
+}
+
 class UserModel {
   final String uid;
   final String username;
@@ -9,10 +36,12 @@ class UserModel {
   final String phoneNumber;
   final double monthlyIncome;
   final double totalSavings;
+  final double incomePerPeriod;
   final String? profilePicture;
   final DateTime? createdAt;
   final AccountType accountType;
   final DateTime? subscriptionExpiry;
+  final PayFrequency payFrequency;
 
   UserModel({
     required this.uid,
@@ -21,10 +50,12 @@ class UserModel {
     required this.phoneNumber,
     this.monthlyIncome = 0.0,
     this.totalSavings = 0.0,
+    this.incomePerPeriod = 0.0,
     this.profilePicture,
     this.createdAt,
     this.accountType = AccountType.standard,
     this.subscriptionExpiry,
+    this.payFrequency = PayFrequency.monthly,
   });
 
   bool get isPremium =>
@@ -39,10 +70,12 @@ class UserModel {
       'phoneNumber': phoneNumber,
       'monthlyIncome': monthlyIncome,
       'totalSavings': totalSavings,
+      'incomePerPeriod': incomePerPeriod,
       'profilePicture': profilePicture,
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
       'accountType': accountType.name,
       'subscriptionExpiry': subscriptionExpiry,
+      'payFrequency': payFrequency.name,
     };
   }
 
@@ -54,6 +87,7 @@ class UserModel {
       phoneNumber: map['phoneNumber'] ?? '',
       monthlyIncome: (map['monthlyIncome'] ?? 0.0).toDouble(),
       totalSavings: (map['totalSavings'] ?? 0.0).toDouble(),
+      incomePerPeriod: (map['incomePerPeriod'] ?? 0.0).toDouble(),
       profilePicture: map['profilePicture'],
       createdAt: map['createdAt'] != null
           ? (map['createdAt'] as Timestamp).toDate()
@@ -65,6 +99,10 @@ class UserModel {
       subscriptionExpiry: map['subscriptionExpiry'] != null
           ? (map['subscriptionExpiry'] as Timestamp).toDate()
           : null,
+      payFrequency: PayFrequency.values.firstWhere(
+        (e) => e.name == map['payFrequency'],
+        orElse: () => PayFrequency.monthly,
+      ),
     );
   }
 
@@ -74,10 +112,12 @@ class UserModel {
     String? phoneNumber,
     double? monthlyIncome,
     double? totalSavings,
+    double? incomePerPeriod,
     String? profilePicture,
     DateTime? createdAt,
     AccountType? accountType,
     DateTime? subscriptionExpiry,
+    PayFrequency? payFrequency,
   }) {
     return UserModel(
       uid: uid,
@@ -86,10 +126,12 @@ class UserModel {
       phoneNumber: phoneNumber ?? this.phoneNumber,
       monthlyIncome: monthlyIncome ?? this.monthlyIncome,
       totalSavings: totalSavings ?? this.totalSavings,
+      incomePerPeriod: incomePerPeriod ?? this.incomePerPeriod,
       profilePicture: profilePicture ?? this.profilePicture,
       createdAt: createdAt ?? this.createdAt,
       accountType: accountType ?? this.accountType,
       subscriptionExpiry: subscriptionExpiry ?? this.subscriptionExpiry,
+      payFrequency: payFrequency ?? this.payFrequency,
     );
   }
 }

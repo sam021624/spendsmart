@@ -2,22 +2,32 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 class CurrencyInputFormatter extends TextInputFormatter {
-  final _formatter = NumberFormat('#,##0.##', 'en_US');
+  final _intFormatter = NumberFormat('#,##0', 'en_US');
 
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Allow empty
     if (newValue.text.isEmpty) return newValue;
 
-    // Strip everything except digits and one decimal point
-    final stripped = newValue.text.replaceAll(',', '');
-    final number = double.tryParse(stripped);
-    if (number == null) return oldValue;
+    // Only allow digits, commas, and one decimal point
+    final raw = newValue.text.replaceAll(',', '');
+    if (!RegExp(r'^\d*\.?\d*$').hasMatch(raw)) return oldValue;
 
-    final formatted = _formatter.format(number);
+    // Split on decimal point
+    final parts = raw.split('.');
+    final intPart = parts[0];
+    final hasDecimal = raw.contains('.');
+    final decimalPart = parts.length > 1 ? parts[1] : '';
+
+    // Format only the integer part with commas
+    final formattedInt = intPart.isEmpty
+        ? ''
+        : _intFormatter.format(int.parse(intPart));
+
+    // Reconstruct — preserve trailing dot and decimal digits as typed
+    final formatted = hasDecimal ? '$formattedInt.$decimalPart' : formattedInt;
 
     return TextEditingValue(
       text: formatted,

@@ -113,7 +113,7 @@ Rules:
 );
 
 export const getSmartSuggestions = onCall(
-  { secrets: ["OPENROUTER_API_KEY"] },
+  { secrets: ["OPENROUTER_API_KEY"], timeoutSeconds: 120 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
 
@@ -131,6 +131,7 @@ export const getSmartSuggestions = onCall(
       budgetAmount: d.data().budgetAmount ?? 0,
       remainingAmount: d.data().remainingAmount ?? 0,
       type: d.data().type ?? "spending",
+      category: d.data().category ?? "Other",
     }));
 
     const billsSnap = await admin.firestore().collection("users").doc(uid).collection("bills").where("isPaid", "==", false).get();
@@ -158,7 +159,7 @@ Unallocated: ₱${unallocated.toFixed(2)}
 Savings Vault: ₱${totalSavings}
 
 Envelopes:
-${envelopes.map(e => `- ${e.name}: budget ₱${e.budgetAmount}, remaining ₱${e.remainingAmount}`).join("\n")}
+${envelopes.map(e => `- ${e.name} (id: ${e.id}, category: ${e.category}, budget: ₱${e.budgetAmount}, remaining: ₱${e.remainingAmount})`).join("\n")}
 
 Unpaid Bills:
 ${bills.length ? bills.map(b => `- ${b.name}: ₱${b.amount}, due ${b.dueDate}, envelopeId: ${b.envelopeId}, billId: ${b.id}`).join("\n") : "None"}
@@ -168,87 +169,48 @@ ${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.ta
 `;
 
     const apiKey = process.env.OPENROUTER_API_KEY;
+    const suggestionSystemPrompt = `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+
+Each suggestion must follow this exact schema:
+{
+  "title": "short title",
+  "subtitle": "one sentence explanation",
+  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
+  "actionLabel": "button label or null",
+  "color": one of: "red" | "orange" | "green" | "blue",
+  "billId": "bill id if actionType is pay_bill, else null",
+  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
+  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
+  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
+}
+
+Rules:
+- NEVER suggest increasing, boosting, or adding budget to any envelope categorized as "Wants" or "Want" — high spending on wants is a signal to cut back, not increase
+- NEVER use actionType "reallocate" or "savings_to_envelope" for any wants envelope
+- If a wants envelope is nearly depleted, suggest moving its remaining balance to savings (remaining_to_vault) instead
+- Only suggest savings_to_envelope or reallocate for "Needs", "Need", or bill envelopes that are critically low
+- Prioritize: unpaid bills > low needs envelopes > savings opportunities > vault moves
+- Focus on helping the user save more and spend less on discretionary categories
+
+Return ONLY a valid JSON array. No markdown, no explanation.`;
     let response;
     try {
       response = await axios.post(
         "https://openrouter.ai/api/v1/chat/completions",
         {
-          model: "openrouter/free",
+          model: "openai/gpt-4o-mini",
           max_tokens: 500,
           temperature: 0.3,
           messages: [
-            {
-              role: "system",
-              content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
-
-Each suggestion must follow this exact schema:
-{
-  "title": "short title",
-  "subtitle": "one sentence explanation",
-  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
-  "actionLabel": "button label or null",
-  "color": one of: "red" | "orange" | "green" | "blue",
-  "billId": "bill id if actionType is pay_bill, else null",
-  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
-  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
-  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
-}
-
-Return ONLY a valid JSON array. No markdown, no explanation.`,
-            },
+            { role: "system", content: suggestionSystemPrompt },
             { role: "user", content: snapshot },
           ],
         },
         { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
       );
-    } catch (err: any) {
-      const status = err?.response?.status;
-      if (status === 429) {
-        console.warn("Free model rate limited — falling back to gpt-4o-mini");
-        // Retry with paid model
-        try {
-          const fallbackResponse = await axios.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-              model: "openai/gpt-4o-mini",
-              max_tokens: 500,
-              temperature: 0.3,
-              messages: [
-                {
-                  role: "system",
-                  content: `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
-
-Each suggestion must follow this exact schema:
-{
-  "title": "short title",
-  "subtitle": "one sentence explanation",
-  "actionType": one of: "pay_bill" | "reallocate" | "move_to_vault" | "remaining_to_vault" | "savings_to_envelope" | "none",
-  "actionLabel": "button label or null",
-  "color": one of: "red" | "orange" | "green" | "blue",
-  "billId": "bill id if actionType is pay_bill, else null",
-  "envelopeId": "envelope id if actionType is reallocate, remaining_to_vault, or savings_to_envelope, else null",
-  "amount": number if actionType is reallocate, move_to_vault, remaining_to_vault, or savings_to_envelope, else null,
-  "note": "remaining_to_vault: moves envelope remaining balance to savings. savings_to_envelope: pulls from savings vault to boost envelope budget"
-}
-
-Return ONLY a valid JSON array. No markdown, no explanation.`,
-                },
-                { role: "user", content: snapshot },
-              ],
-            },
-            { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
-          );
-          const fallbackContent = fallbackResponse.data.choices?.[0]?.message?.content ?? "[]";
-          const cleaned = fallbackContent.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
-          const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
-          const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
-          return { suggestions };
-        } catch (fallbackErr) {
-          console.error("Fallback model also failed:", fallbackErr);
-          return { suggestions: [], rateLimited: true };
-        }
-      }
-      throw err;
+    } catch (err) {
+      console.error("Smart suggestions model call failed:", err);
+      return { suggestions: [] };
     }
 
     const content = response.data.choices?.[0]?.message?.content ?? "[]";

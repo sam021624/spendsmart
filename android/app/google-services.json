@@ -7,20 +7,12 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:449891231221:android:984245b167cfddac15ecbc",
+        "mobilesdk_app_id": "1:449891231221:android:95dc7a702d4628cc15ecbc",
         "android_client_info": {
-          "package_name": "com.example.spendsmart"
+          "package_name": "com.spendsmart.budget"
         }
       },
       "oauth_client": [
-        {
-          "client_id": "449891231221-8kq16u5lk1v5djouah663nib4p5lsg6c.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.spendsmart",
-            "certificate_hash": "2f30c098c71d33ee9b2bf759677cd457c9d99ab0"
-          }
-        },
         {
           "client_id": "449891231221-tpkfj1dlo9pvfposs2l8rkf666pbt997.apps.googleusercontent.com",
           "client_type": 3

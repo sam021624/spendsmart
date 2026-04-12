@@ -49,6 +49,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     _checkBiometrics();
   }
 
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
   Future<void> _checkBiometrics() async {
     final enabled = await BiometricService.isEnabled();
     if (mounted) setState(() => _biometricsEnabled = enabled);

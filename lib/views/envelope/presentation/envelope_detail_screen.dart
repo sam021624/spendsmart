@@ -70,6 +70,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                 decimal: true,
               ),
               iconData: Ionicons.cash_outline,
+              maxValue: 999999999,
             ),
             WidgetButton(
               text: "Deduct from Envelope",

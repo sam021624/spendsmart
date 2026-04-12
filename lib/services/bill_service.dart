@@ -16,9 +16,9 @@ class BillService {
 
   Future<void> addBill({
     required String name,
-    required double amount,
     required DateTime dueDate,
     required String envelopeId,
+    double amount = 0.0,
   }) async {
     final docRef = _firestore
         .collection('users')

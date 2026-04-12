@@ -2,6 +2,7 @@ import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -44,7 +45,7 @@ class GoalsScreen extends ConsumerWidget {
                   vaultBalance,
                   unallocatedBalance,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
                 const SizedBox(height: 8),
                 _buildCreateGoalButton(context, ref),
@@ -126,6 +127,8 @@ class GoalsScreen extends ConsumerWidget {
     int percentage = (progress * 100).toInt();
     Color goalColor = Color(goal.colorValue);
 
+    final bool isComplete = percentage >= 100;
+
     return GestureDetector(
       onTap: () => showEditGoalModal(context, ref, goal),
       child: Container(
@@ -146,14 +149,7 @@ class GoalsScreen extends ConsumerWidget {
                     color: goalColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    IconData(
-                      goal.iconCode,
-                      fontFamily: 'Ionicons',
-                      fontPackage: 'ionicons',
-                    ),
-                    color: goalColor,
-                  ),
+                  child: Icon(Ionicons.star, color: goalColor),
                 ),
                 const SizedBox(width: 15),
                 Expanded(
@@ -206,10 +202,37 @@ class GoalsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            WidgetButton(
-              onPressed: () => showAllocationModal(context, ref, goal),
-              text: "Allocate from Vault",
-            ),
+            if (!isComplete)
+              WidgetButton(
+                onPressed: () => showAllocationModal(context, ref, goal),
+                text: "Allocate from Vault",
+              )
+            else
+              Container(
+                padding: EdgeInsets.symmetric(vertical: 10.h),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Ionicons.checkmark_circle,
+                      color: Colors.green,
+                      size: 16.sp,
+                    ),
+                    SizedBox(width: 6.w),
+                    WidgetText(
+                      text: "Goal Reached!",
+                      textColor: Colors.green,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.sp,
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

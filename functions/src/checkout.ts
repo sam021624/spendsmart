@@ -13,7 +13,7 @@ export const createCheckout = onCall(
     }
 
     const isAnnual = plan === "annual";
-    const amount = isAnnual ? 99900 : 9900;
+    const amount = isAnnual ? 79900 : 7900;
     const planName = isAnnual ? "SpendSmart Premium (Annual)" : "SpendSmart Premium (Monthly)";
     const secretKey = process.env.PAYMONGO_SK_KEY;
     const authHeader = `Basic ${Buffer.from(secretKey + ":").toString("base64")}`;

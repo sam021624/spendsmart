@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -56,6 +57,7 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               inputFormatters: [CurrencyInputFormatter()],
               keyboardType: TextInputType.number,
               iconData: Ionicons.cash_outline,
+              maxValue: 999999999,
             ),
 
             GestureDetector(
@@ -224,17 +226,24 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) {
-      // Watching the Vault balance directly
       final vaultBalance = ref.watch(vaultBalanceProvider).value ?? 0.0;
+      final unallocated = ref.watch(unallocatedBalanceProvider);
+      bool fromVault = false;
+      final remaining = goal.targetAmount - goal.currentAmount;
 
       return StatefulBuilder(
-        builder: (context, setModalState) {
-          String? errorMessage;
+        builder: (context, setInnerState) {
+          final balance = fromVault ? vaultBalance : unallocated;
           final inputAmount = CurrencyInputFormatter.parse(controller.text);
-
-          if (controller.text.isNotEmpty && inputAmount > vaultBalance) {
-            errorMessage =
-                "Not enough in Vault (Available: ${formatPeso(vaultBalance)})";
+          String? err;
+          if (controller.text.isNotEmpty && inputAmount > balance) {
+            err = fromVault
+                ? "Not enough in Vault (Available: ${formatPeso(vaultBalance)})"
+                : "Not enough unallocated (Available: ${formatPeso(unallocated)})";
+          }
+          if (controller.text.isNotEmpty && inputAmount > remaining) {
+            err =
+                "Exceeds remaining goal amount (${formatPeso(remaining)} left)";
           }
 
           return Padding(
@@ -254,34 +263,91 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
+
+                Container(
+                  padding: EdgeInsets.all(4.w),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(16.r),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: WidgetButton(
+                          text: "Unallocated",
+                          color: !fromVault
+                              ? AppColors.primary
+                              : Colors.transparent,
+                          textColor: !fromVault
+                              ? Colors.white
+                              : AppColors.primary,
+                          onPressed: () => setInnerState(() {
+                            fromVault = false;
+                            controller.clear();
+                          }),
+                        ),
+                      ),
+                      Expanded(
+                        child: WidgetButton(
+                          text: "Savings Vault",
+                          color: fromVault
+                              ? AppColors.primary
+                              : Colors.transparent,
+                          textColor: fromVault
+                              ? Colors.white
+                              : AppColors.primary,
+                          onPressed: () => setInnerState(() {
+                            fromVault = true;
+                            controller.clear();
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
                 WidgetText(
-                  text: "Vault Balance: ${formatPeso(vaultBalance)}",
+                  text: fromVault
+                      ? "Vault Balance: ${formatPeso(vaultBalance)}"
+                      : "Unallocated: ${formatPeso(unallocated)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
+                WidgetText(
+                  text: "Still needed: ${formatPeso(remaining)}",
+                  fontSize: 11.sp,
+                  textColor: Colors.grey,
+                ),
+
                 WidgetTextField(
                   controller: controller,
                   keyboardType: TextInputType.number,
-                  hintText: "Amount to move from Vault",
+                  hintText: "Amount to allocate",
                   prefixText: "₱ ",
                   inputFormatters: [CurrencyInputFormatter()],
                   iconData: Ionicons.wallet_outline,
-                  onChanged: (_) => setModalState(() {}),
+                  onChanged: (_) => setInnerState(() {}),
                 ),
-                if (errorMessage != null)
-                  WidgetText(
-                    text: errorMessage,
-                    textColor: Colors.red,
-                    fontSize: 12.sp,
-                  ),
+
+                if (err != null)
+                  WidgetText(text: err, textColor: Colors.red, fontSize: 12.sp),
+
                 WidgetButton(
                   text: "Confirm Transfer",
-                  onPressed: (errorMessage != null || inputAmount <= 0)
+                  onPressed: (err != null || inputAmount <= 0)
                       ? null
                       : () async {
-                          await ref
-                              .read(goalServiceProvider)
-                              ?.allocateToGoal(goal, inputAmount);
+                          final service = ref.read(goalServiceProvider);
+                          if (service == null) return;
+                          if (fromVault) {
+                            await service.allocateToGoal(goal, inputAmount);
+                          } else {
+                            await service.allocateFromUnallocated(
+                              goal,
+                              inputAmount,
+                              unallocated,
+                            );
+                          }
                           if (context.mounted) Navigator.pop(context);
                         },
                 ),
@@ -348,6 +414,7 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
                   keyboardType: TextInputType.number,
                   iconData: Ionicons.wallet_outline,
                   onChanged: (_) => setModalState(() {}),
+                  maxValue: 999999999,
                 ),
                 if (errorMessage != null)
                   WidgetText(

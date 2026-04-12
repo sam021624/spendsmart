@@ -52,6 +52,7 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     try {
       final callable = FirebaseFunctions.instance.httpsCallable(
         'getSmartSuggestions',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 120)),
       );
       final result = await callable.call();
       final data = result.data as Map<String, dynamic>;
