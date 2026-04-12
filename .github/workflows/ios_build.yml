@@ -33,7 +33,7 @@ jobs:
         run: flutter pub get
 
       - name: Build iOS (no codesign)
-        run: flutter build ios --release --no-codesign --ios-deployment-target=13.0
+        run: flutter build ios --release --no-codesign
 
       - name: Package IPA
         run: |
