@@ -2,7 +2,7 @@ name: spendsmart
 description: "AI Powered Budgeting App"
 publish_to: "none"
 
-version: 1.0.0+2
+version: 1.0.0+4
 
 environment:
   sdk: ^3.9.2
