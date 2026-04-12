@@ -11,6 +11,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Select Xcode 16.2
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+
+      - name: Download iOS 18 platform
+        run: |
+          xcodebuild -runFirstLaunch
+          xcrun simctl list runtimes || true
+          sudo xcodebuild -downloadPlatform iOS
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
