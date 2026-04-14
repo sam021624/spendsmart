@@ -5,3 +5,4 @@ admin.initializeApp();
 export * from "./checkout";
 export * from "./ai";
 export * from "./notifications";
+export * from "./otp";
