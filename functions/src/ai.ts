@@ -2,6 +2,35 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import axios from "axios";
 
+async function trackTokenUsage(
+  uid: string,
+  functionName: string,
+  usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined
+) {
+  if (!usage) return;
+  const batch = admin.firestore().batch();
+
+  // Per-call log
+  const logRef = admin.firestore()
+    .collection("users").doc(uid)
+    .collection("aiUsage").doc();
+  batch.set(logRef, {
+    function: functionName,
+    promptTokens: usage.prompt_tokens ?? 0,
+    completionTokens: usage.completion_tokens ?? 0,
+    totalTokens: usage.total_tokens ?? 0,
+    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  // Running total on user doc
+  const userRef = admin.firestore().collection("users").doc(uid);
+  batch.update(userRef, {
+    aiTokensUsed: admin.firestore.FieldValue.increment(usage.total_tokens ?? 0),
+  });
+
+  await batch.commit();
+}
+
 export const parseExpenseChat = onCall(
   { secrets: ["PAYMONGO_SK_KEY", "OPENROUTER_API_KEY"] },
   async (request) => {
@@ -101,6 +130,9 @@ Rules:
       const cleaned = content.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "").trim();
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+
+      // Track token usage (non-blocking)
+      trackTokenUsage(uid, "parseExpenseChat", response.data.usage).catch(console.error);
 
       if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: parsed.reply, unallocated };
       if (parsed.type === "no_match") return { type: "no_match", amount: parsed.amount, productName: parsed.productName, suggestedEnvelopeName: parsed.suggestedEnvelopeName, reply: parsed.reply, unallocated };
@@ -218,6 +250,10 @@ Return ONLY a valid JSON array. No markdown, no explanation.`;
       const cleaned = content.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
       const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
       const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+
+      // Track token usage (non-blocking)
+      trackTokenUsage(uid, "getSmartSuggestions", response.data.usage).catch(console.error);
+
       return { suggestions };
     } catch {
       console.error("Failed to parse suggestions:", content);
