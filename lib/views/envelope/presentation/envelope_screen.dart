@@ -508,10 +508,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     await FirebaseFirestore.instance
                         .collection('users')
                         .doc(uid)
-                        .update({
-                          'totalSavings': currentSavings - amount,
-                          'monthlyIncome': currentIncome + amount,
-                        });
+                        .update({'totalSavings': currentSavings - amount});
                     await ActivityLogService.log(
                       type: ActivityType.savingsDeposited,
                       description:
