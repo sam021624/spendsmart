@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -87,6 +88,12 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       } else {
         setState(() => _error = "Account creation failed. Please try again.");
       }
+    } on FirebaseAuthException catch (e) {
+      setState(() {
+        _error = e.code == 'email-already-in-use'
+            ? "This email is already registered. Please sign in instead."
+            : "Account creation failed: ${e.message}";
+      });
     } on FirebaseFunctionsException catch (e) {
       setState(() {
         _error = switch (e.code) {

@@ -59,6 +59,9 @@ class AuthService {
         await _firestore.collection('users').doc(user.uid).set(newUser.toMap());
       }
       return user;
+    } on FirebaseAuthException catch (e) {
+      debugPrint("Error in SignUp: ${e.code}");
+      rethrow; // let the caller handle specific codes
     } catch (e) {
       debugPrint("Error in SignUp: $e");
       return null;
