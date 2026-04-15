@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 
-class WidgetButton extends StatelessWidget {
+class WidgetButton extends StatefulWidget {
   const WidgetButton({
     super.key,
     required this.text,
@@ -25,20 +25,39 @@ class WidgetButton extends StatelessWidget {
   final Widget? icon;
 
   @override
+  State<WidgetButton> createState() => _WidgetButtonState();
+}
+
+class _WidgetButtonState extends State<WidgetButton> {
+  bool _isProcessing = false;
+
+  Future<void> _handlePress() async {
+    if (_isProcessing || widget.onPressed == null) return;
+    setState(() => _isProcessing = true);
+    try {
+      await Future.microtask(widget.onPressed!);
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultBg = color ?? AppColors.primary;
+    final defaultBg = widget.color ?? AppColors.primary;
     final defaultTextColor =
-        textColor ??
-        (color == Colors.white
+        widget.textColor ??
+        (widget.color == Colors.white
             ? (isDark ? Colors.white : AppColors.black)
             : Colors.white);
 
+    final bool isDisabled = widget.onPressed == null || _isProcessing;
+
     return SizedBox(
-      width: width ?? double.infinity,
-      height: height ?? 60,
+      width: widget.width ?? double.infinity,
+      height: widget.height ?? 60,
       child: ElevatedButton(
-        onPressed: onPressed,
+        onPressed: isDisabled ? null : _handlePress,
         style: ElevatedButton.styleFrom(
           backgroundColor: defaultBg,
           disabledBackgroundColor: isDark
@@ -46,7 +65,7 @@ class WidgetButton extends StatelessWidget {
               : Colors.grey.shade200,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: color == Colors.white
+            side: widget.color == Colors.white
                 ? BorderSide(
                     color: isDark ? Colors.grey.shade600 : Colors.grey.shade300,
                     width: 1,
@@ -56,18 +75,34 @@ class WidgetButton extends StatelessWidget {
           elevation: 0,
         ),
         child:
-            child ??
+            widget.child ??
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) ...[icon!, const SizedBox(width: 12)],
-                WidgetText(
-                  text: text,
-                  fontWeight: FontWeight.bold,
-                  textColor: onPressed == null
-                      ? (isDark ? Colors.grey.shade600 : Colors.grey)
-                      : defaultTextColor,
-                ),
+                if (_isProcessing)
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: isDisabled
+                          ? (isDark ? Colors.grey.shade600 : Colors.grey)
+                          : defaultTextColor,
+                    ),
+                  )
+                else ...[
+                  if (widget.icon != null) ...[
+                    widget.icon!,
+                    const SizedBox(width: 12),
+                  ],
+                  WidgetText(
+                    text: widget.text,
+                    fontWeight: FontWeight.bold,
+                    textColor: isDisabled
+                        ? (isDark ? Colors.grey.shade600 : Colors.grey)
+                        : defaultTextColor,
+                  ),
+                ],
               ],
             ),
       ),
