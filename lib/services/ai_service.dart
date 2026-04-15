@@ -139,12 +139,12 @@ class AIService {
 
       final today = DateTime.now();
       final unpaidBills = bills.where((b) => !b.isPaid).toList();
-      final totalUnpaid = unpaidBills.fold<double>(
-        0,
-        (sum, b) => sum + b.amount,
-      );
-      final billLines = unpaidBills.isEmpty
-          ? "  • All bills paid for this month."
+      final paidBills = bills.where((b) => b.isPaid).toList();
+      final totalUnpaid = unpaidBills.fold<double>(0, (s, b) => s + b.amount);
+      final billLines = bills.isEmpty
+          ? "  • No bills set up yet."
+          : unpaidBills.isEmpty
+          ? "  • All ${paidBills.length} bill(s) paid for this month."
           : unpaidBills
                 .map((b) {
                   final daysUntil = b.dueDate.day - today.day;
@@ -279,7 +279,9 @@ Your job:
 4. If all goals are completed, shift focus entirely to building savings or suggest the user set a new goal.
 5. Be specific — reference actual envelope names, bill names, or goal names from the data.
 6. Keep the tone encouraging but honest. Don't sugarcoat overspending.
-7. IMPORTANT: Only consider envelopes that appear in the data. If an envelope has no budget set (budgetAmount = 0), it is unallocated and must be completely ignored — do not comment on it, do not flag it as overspent, and do not suggest anything about it.
+7. CRITICAL: The envelope data shown ONLY includes envelopes that already have a budget set. Any envelope with no budget is excluded from the data entirely — so NEVER suggest that the user is overspending on, or should stop spending on, any envelope unless it explicitly shows a spent amount and a budget in the data. If an envelope shows 0% used or has remaining balance, it is healthy — do not flag it.
+8. NEVER comment on envelopes that are not present in the data.
+9. If the bills section says "No bills set up yet", do NOT mention bills at all — not as a positive, not as a suggestion. Treat it as a non-topic.
 
 Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".
 """;
