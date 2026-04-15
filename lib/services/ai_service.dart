@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:http/http.dart' as http;
@@ -67,6 +68,7 @@ class AIService {
             bills,
             goals,
             maxTokens: 500,
+            uid: uid,
           ) ??
           _generateLocalTip(envelopes, goals: goals);
     } else {
@@ -81,8 +83,50 @@ class AIService {
             bills,
             goals,
             maxTokens: 200,
+            uid: uid,
           ) ??
           _generateLocalTip(envelopes, goals: goals);
+    }
+  }
+
+  Future<void> _trackTokenUsage(String uid, Map<String, dynamic> usage) async {
+    debugPrint('TOKEN_TRACK: uid=$uid usage=$usage');
+    if (uid.isEmpty) {
+      debugPrint('TOKEN_TRACK: skipped — uid is empty');
+      return;
+    }
+
+    final totalTokens = (usage['total_tokens'] ?? 0) as int;
+    final promptTokens = (usage['prompt_tokens'] ?? 0) as int;
+    final completionTokens = (usage['completion_tokens'] ?? 0) as int;
+
+    debugPrint('TOKEN_TRACK: writing $totalTokens tokens for uid=$uid');
+
+    try {
+      final batch = FirebaseFirestore.instance.batch();
+
+      final logRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('aiUsage')
+          .doc();
+      batch.set(logRef, {
+        'function': 'getBudgetTip',
+        'promptTokens': promptTokens,
+        'completionTokens': completionTokens,
+        'totalTokens': totalTokens,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      final userRef = FirebaseFirestore.instance.collection('users').doc(uid);
+      batch.update(userRef, {
+        'aiTokensUsed': FieldValue.increment(totalTokens),
+      });
+
+      await batch.commit();
+      debugPrint('TOKEN_TRACK: successfully written $totalTokens tokens');
+    } catch (e) {
+      debugPrint('TOKEN_TRACK: error — $e');
     }
   }
 
@@ -112,6 +156,7 @@ class AIService {
     List<BillModel> bills,
     List<GoalModel> goals, {
     int maxTokens = 200,
+    String uid = '',
   }) async {
     try {
       final templates = await _fetchPromptTemplates();
@@ -251,6 +296,17 @@ class AIService {
       final choice = data['choices']?[0];
       final content = choice?['message']?['content'];
       final finishReason = choice?['finish_reason'];
+
+      // Track token usage
+      final usage = data['usage'];
+      debugPrint('TOKEN_RAW: model=$model uid=$uid usage=$usage');
+      if (usage != null && uid.isNotEmpty) {
+        await _trackTokenUsage(uid, Map<String, dynamic>.from(usage as Map));
+      } else {
+        debugPrint(
+          'TOKEN_SKIP: usage=${usage == null ? "null" : "present"}, uid=${uid.isEmpty ? "empty" : "ok"}',
+        );
+      }
 
       if (content == null || content.toString().trim().isEmpty) {
         print("AI_NULL_CONTENT [$model]: finish_reason=$finishReason");
