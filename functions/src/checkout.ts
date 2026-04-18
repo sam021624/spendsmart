@@ -5,7 +5,7 @@ import axios from "axios";
 function generateTxId(): string {
   const timestamp = Date.now().toString(36).toUpperCase();
   const random = Math.random().toString(36).substring(2, 7).toUpperCase();
-  return `SS-${timestamp}-${random}`;
+  return `TXN-${timestamp}-${random}`;
 }
 
 export const createCheckout = onCall(
