@@ -2,6 +2,12 @@ import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import axios from "axios";
 
+function generateTxId(): string {
+  const timestamp = Date.now().toString(36).toUpperCase();
+  const random = Math.random().toString(36).substring(2, 7).toUpperCase();
+  return `SS-${timestamp}-${random}`;
+}
+
 export const createCheckout = onCall(
   { secrets: ["PAYMONGO_SK_KEY"] },
   async (request) => {
@@ -18,6 +24,7 @@ export const createCheckout = onCall(
     const secretKey = process.env.PAYMONGO_SK_KEY;
     const authHeader = `Basic ${Buffer.from(secretKey + ":").toString("base64")}`;
     const userId = request.auth.uid;
+    const txId = generateTxId();
 
     try {
       const response = await axios.post(
@@ -29,13 +36,15 @@ export const createCheckout = onCall(
               show_description: true,
               line_items: [{ currency: "PHP", amount, name: planName, quantity: 1 }],
               payment_method_types: ["card", "gcash", "paymaya"],
-              metadata: { userId, plan },
+              metadata: { userId, plan, txId },
             },
           },
         },
         { headers: { "Content-Type": "application/json", Authorization: authHeader } }
       );
-      return { checkoutUrl: response.data.data.attributes.checkout_url };
+
+      console.log(`[createCheckout] Generated txId=${txId} for userId=${userId}`);
+      return { checkoutUrl: response.data.data.attributes.checkout_url, txId };
     } catch (error: any) {
       const detail = error?.response?.data ?? error?.message ?? String(error);
       console.error("PayMongo error:", JSON.stringify(detail));
@@ -48,26 +57,76 @@ export const paymongoWebhook = onRequest(async (req, res) => {
   if (req.method !== "POST") { res.status(405).send("Method Not Allowed"); return; }
 
   const event = req.body;
-  console.log("Webhook received:", JSON.stringify(event));
+  console.log("[webhook] Received event type:", event?.data?.attributes?.type);
+  console.log("[webhook] Full body:", JSON.stringify(event));
   const eventType = event?.data?.attributes?.type;
 
   if (eventType === "checkout_session.payment.paid") {
     const session = event.data.attributes.data;
     const userId = session?.attributes?.metadata?.userId;
     const plan = session?.attributes?.metadata?.plan;
-    console.log("userId:", userId, "plan:", plan);
+    const txId = session?.attributes?.metadata?.txId;
+    const paymongoPaymentId = session?.id ?? "";
+    console.log("[webhook] Payment paid — userId:", userId, "plan:", plan, "txId:", txId, "paymongoPaymentId:", paymongoPaymentId);
 
-    if (!userId) { res.status(400).send("Missing userId in metadata"); return; }
+    if (!userId) {
+      console.error("[webhook] Missing userId in metadata");
+      res.status(400).send("Missing userId in metadata");
+      return;
+    }
 
     const expiry = new Date();
     if (plan === "annual") expiry.setFullYear(expiry.getFullYear() + 1);
     else expiry.setDate(expiry.getDate() + 30);
 
-    await admin.firestore().collection("users").doc(userId).update({
+    const batch = admin.firestore().batch();
+
+    // Upgrade user
+    batch.update(admin.firestore().collection("users").doc(userId), {
       accountType: "premium",
       subscriptionExpiry: expiry,
     });
-    console.log(`User ${userId} upgraded to premium until ${expiry}`);
+    console.log(`[webhook] Queued user upgrade for ${userId} until ${expiry}`);
+
+    // Update transaction record
+    if (txId) {
+      const txRef = admin.firestore()
+        .collection("users").doc(userId)
+        .collection("paymentTransactions").doc(txId);
+
+      // Check if the pending doc exists first
+      const txSnap = await txRef.get();
+      console.log(`[webhook] Transaction doc exists: ${txSnap.exists} for txId=${txId}`);
+
+      if (txSnap.exists) {
+        batch.update(txRef, {
+          status: "paid",
+          paymongoPaymentId,
+          paidAt: admin.firestore.FieldValue.serverTimestamp(),
+          subscriptionExpiry: expiry,
+        });
+      } else {
+        // Doc doesn't exist — create it (handles edge case where createCheckout write failed)
+        console.warn(`[webhook] Pending transaction not found for txId=${txId}, creating new record`);
+        batch.set(txRef, {
+          txId,
+          plan,
+          planName: plan === "annual" ? "SpendSmart Premium (Annual)" : "SpendSmart Premium (Monthly)",
+          amount: plan === "annual" ? 799 : 79,
+          currency: "PHP",
+          status: "paid",
+          paymongoPaymentId,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          paidAt: admin.firestore.FieldValue.serverTimestamp(),
+          subscriptionExpiry: expiry,
+        });
+      }
+    } else {
+      console.warn("[webhook] No txId in metadata — transaction record will not be created");
+    }
+
+    await batch.commit();
+    console.log(`[webhook] Batch committed — user ${userId} upgraded to premium`);
   }
 
   res.status(200).send("OK");

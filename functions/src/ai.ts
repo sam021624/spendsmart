@@ -104,7 +104,10 @@ You must ALWAYS respond with valid JSON only. Choose the correct type:
 2. Logging an expense but no envelope matches:
 {"type":"no_match","amount":number,"productName":"string","suggestedEnvelopeName":"string","reply":"string"}
 
-3. General conversation (greetings, questions, thanks, budget advice, etc.):
+3. User explicitly asks to create an envelope (e.g. "create a Food envelope", "add a Travel envelope"):
+{"type":"create_envelope","envelopeName":"string","reply":"string"}
+
+4. General conversation (greetings, questions, thanks, budget advice, etc.):
 {"type":"chat","reply":"string"}
 
 Rules:
@@ -114,6 +117,7 @@ Rules:
 - IMPORTANT: Match expenses to envelopes by category/meaning, not just exact name. "Netflix" matches "Subscriptions", "Grab Food" matches "Food & Dining", "Meralco" matches "Utilities", etc.
 - Only return "no_match" if there is truly NO envelope that could reasonably cover this expense category
 - NEVER match to a "Miscellaneous" or generic catch-all envelope unless the user explicitly mentions it — always prefer a specific category match or return "no_match" so a proper envelope can be created
+- Use "create_envelope" ONLY when the user explicitly asks to create or add an envelope — not when logging an expense
 - reply should be warm, short, and friendly
 - For "chat", answer naturally based on the user's financial data above
 - Never return plain text, always return JSON`,
@@ -138,6 +142,7 @@ Rules:
 
       if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: parsed.reply, unallocated };
       if (parsed.type === "no_match") return { type: "no_match", amount: parsed.amount, productName: parsed.productName, suggestedEnvelopeName: parsed.suggestedEnvelopeName, reply: parsed.reply, unallocated };
+      if (parsed.type === "create_envelope") return { type: "create_envelope", envelopeName: parsed.envelopeName, reply: parsed.reply, unallocated };
       return { type: "chat", reply: parsed.reply ?? "I'm here to help!" };
     } catch {
       console.error("Failed to parse AI response:", content);

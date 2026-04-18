@@ -17,6 +17,7 @@ import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
@@ -199,6 +200,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           title: "Activity Log",
           subtitle: "View your recent actions",
           onTap: () => context.navigateTo(const ActivityLogScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.receipt_outline,
+          title: "Payment History",
+          subtitle: "View your subscription transactions",
+          onTap: () => context.navigateTo(const PaymentHistoryScreen()),
         ),
         _buildSettingsTile(
           icon: isPremium ? Ionicons.star : Ionicons.star_outline,

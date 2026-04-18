@@ -316,6 +316,35 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           setState(() => _messages.add(cancelMsg));
           await _saveMessage(cancelMsg);
         }
+      } else if (type == 'create_envelope') {
+        final envelopeName = data['envelopeName'] as String;
+        final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
+        final reply = data['reply'] as String? ?? "Sure! Let me set that up.";
+
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+
+        if (!mounted) return;
+        final budget = await _showBudgetDialog(envelopeName, unallocated);
+        final service = ref.read(envelopeServiceProvider);
+        if (service != null) {
+          await service.addEnvelope(
+            name: envelopeName,
+            amount: budget ?? 0,
+            type: 'spending',
+            category: 'AI',
+          );
+          final budgetNote = (budget != null && budget > 0)
+              ? " with a ${formatPesoInt(budget)} budget"
+              : " (unallocated — you can set a budget anytime)";
+          final confirmMsg = _ChatMessage(
+            text: "Done! Created the \"$envelopeName\" envelope$budgetNote.",
+            isUser: false,
+          );
+          setState(() => _messages.add(confirmMsg));
+          await _saveMessage(confirmMsg);
+        }
       } else {
         // type == 'chat'
         final reply = data['reply'] as String? ?? "I'm here to help!";
