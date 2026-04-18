@@ -28,14 +28,14 @@ Future<void> handleGoPremium(BuildContext context) async {
             _buildPlanTile(
               context,
               title: "Monthly",
-              price: "PHP 79 / month",
+              price: "PHP 99 / month",
               plan: "monthly",
             ),
             SizedBox(height: 8.h),
             _buildPlanTile(
               context,
               title: "Annual",
-              price: "PHP 799 / year  •  Save 16%",
+              price: "PHP 999 / year  •  Save 16%",
               plan: "annual",
               highlight: true,
             ),
