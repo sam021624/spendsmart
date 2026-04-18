@@ -80,8 +80,9 @@ export const parseExpenseChat = onCall(
       {
         // model: "openai/gpt-4o-mini",
         model: "openai/gpt-5-mini",
-        max_tokens: 300,
-        temperature: 0.3,
+        max_tokens: 600,
+        reasoning: { max_tokens: 200 },
+        temperature: 0.5,
         messages: [
           {
             role: "system",
@@ -123,7 +124,11 @@ Rules:
       { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
     );
 
-    const content = response.data.choices?.[0]?.message?.content ?? "";
+    const rawContent = response.data.choices?.[0]?.message?.content;
+    const reasoningDetails = response.data.choices?.[0]?.message?.reasoning_details;
+    const reasoningSummary = reasoningDetails?.find((r: any) => r.type === "reasoning.summary")?.summary ?? "";
+    const content = rawContent ?? reasoningSummary ?? "";
+
     try {
       const cleaned = content.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "").trim();
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
@@ -227,9 +232,9 @@ Return ONLY a valid JSON array. No markdown, no explanation.`;
       response = await axios.post(
         "https://openrouter.ai/api/v1/chat/completions",
         {
-          // model: "openai/gpt-4o-mini",
-          model: "openai/gpt-5-mini",
-          max_tokens: 500,
+          model: "openai/gpt-4o-mini",
+          // model: "openai/gpt-5-mini",
+          max_tokens: 800,
           temperature: 0.3,
           messages: [
             { role: "system", content: suggestionSystemPrompt },
@@ -243,7 +248,9 @@ Return ONLY a valid JSON array. No markdown, no explanation.`;
       return { suggestions: [] };
     }
 
-    const content = response.data.choices?.[0]?.message?.content ?? "[]";
+    const rawSuggestionsContent = response.data.choices?.[0]?.message?.content;
+    const content = rawSuggestionsContent ?? "[]";
+
     try {
       const cleaned = content.trim().replace(/^```json?\n?/, "").replace(/\n?```$/, "");
       const jsonMatch = cleaned.match(/\[[\s\S]*\]/);

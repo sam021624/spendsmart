@@ -183,7 +183,7 @@ export const getBudgetTip = onCall(
 
     // const model = isPremium ? "openai/gpt-4o-mini" : "openrouter/free";
     const model = isPremium ? "openai/gpt-5-mini" : "openrouter/free";
-    const maxTokens = isPremium ? 2000 : 200; // reasoning models need more tokens
+    const maxTokens = isPremium ? 500 : 200;
     const apiKey = process.env.OPENROUTER_API_KEY;
 
     try {
@@ -192,7 +192,8 @@ export const getBudgetTip = onCall(
         {
           model,
           max_tokens: maxTokens,
-          temperature: 0.7,
+          temperature: 0.5,
+          ...(isPremium && model === "openai/gpt-5-mini" ? { reasoning: { max_tokens: 300 } } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },

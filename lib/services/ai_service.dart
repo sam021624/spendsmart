@@ -17,7 +17,7 @@ class AIService {
     try {
       final callable = FirebaseFunctions.instance.httpsCallable(
         'getBudgetTip',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 60)),
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 120)),
       );
       final result = await callable.call();
       final data = result.data as Map<String, dynamic>;
@@ -49,7 +49,6 @@ class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
         final transactions = next.value ?? [];
         if (transactions.isEmpty) return;
 
-        // Don't fetch if user isn't loaded yet
         final user = _ref.read(userDataProvider).value;
         if (user == null) return;
 
@@ -75,7 +74,6 @@ class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
     final user = _ref.read(userDataProvider).value;
     final uid = user?.uid ?? '';
 
-    // Don't call if not authenticated
     if (uid.isEmpty) {
       state = const AsyncValue.data("Sign in to get personalized tips.");
       _isFetching = false;
