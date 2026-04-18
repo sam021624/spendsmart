@@ -42,7 +42,7 @@ const DEFAULT_USER_PROMPT_TEMPLATE = `Here is my current financial snapshot:
 Based on my spending habits and the data above, what is the ONE most important thing I should do right now to stay on track and move closer to my goals?`;
 
 export const getBudgetTip = onCall(
-  { secrets: ["OPENROUTER_API_KEY"], timeoutSeconds: 60 },
+  { secrets: ["OPENROUTER_API_KEY"], timeoutSeconds: 120 },
   async (request) => {
     if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
 
@@ -181,8 +181,9 @@ export const getBudgetTip = onCall(
       .replace("{{topSpendingLines}}", topSpendingLines)
       .replace("{{txLines}}", txLines);
 
-    const model = isPremium ? "openai/gpt-4o-mini" : "openrouter/free";
-    const maxTokens = isPremium ? 500 : 200;
+    // const model = isPremium ? "openai/gpt-4o-mini" : "openrouter/free";
+    const model = isPremium ? "openai/gpt-5-mini" : "openrouter/free";
+    const maxTokens = isPremium ? 2000 : 200; // reasoning models need more tokens
     const apiKey = process.env.OPENROUTER_API_KEY;
 
     try {
@@ -200,10 +201,23 @@ export const getBudgetTip = onCall(
         { headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" } }
       );
 
-      const content = response.data.choices?.[0]?.message?.content ?? "";
+      console.log(`getBudgetTip [${model}] status: ${response.status}`);
+      console.log(`getBudgetTip [${model}] response:`, JSON.stringify(response.data));
+
+      const rawContent = response.data.choices?.[0]?.message?.content;
+      const reasoningDetails = response.data.choices?.[0]?.message?.reasoning_details;
+      const reasoningSummary = reasoningDetails?.find((r: any) => r.type === "reasoning.summary")?.summary ?? "";
+
+      // gpt-5-mini is a reasoning model — content may be null if tokens ran out
+      // In that case extract the final recommendation from the reasoning summary
+      let content = rawContent ?? "";
+      if (!content.trim() && reasoningSummary) {
+        // Pull the last paragraph of the reasoning as the tip
+        const paragraphs = reasoningSummary.split("\n\n").filter((p: string) => p.trim());
+        content = paragraphs[paragraphs.length - 1] ?? "";
+      }
       const usage = response.data.usage;
 
-      // Track tokens
       if (usage) {
         const batch = admin.firestore().batch();
         const logRef = admin.firestore().collection("users").doc(uid).collection("aiUsage").doc();
@@ -225,8 +239,10 @@ export const getBudgetTip = onCall(
       }
 
       return { tip: content.trim() };
-    } catch (err) {
-      console.error("getBudgetTip model call failed:", err);
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const data = err?.response?.data;
+      console.error(`getBudgetTip [${model}] FAILED: status=${status}`, JSON.stringify(data ?? err?.message ?? err));
       return { tip: _localFallback(activeEnvelopes, completedGoals) };
     }
   }

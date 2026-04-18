@@ -10,7 +10,6 @@ async function trackTokenUsage(
   if (!usage) return;
   const batch = admin.firestore().batch();
 
-  // Per-call log
   const logRef = admin.firestore()
     .collection("users").doc(uid)
     .collection("aiUsage").doc();
@@ -22,7 +21,6 @@ async function trackTokenUsage(
     timestamp: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  // Running total on user doc
   const userRef = admin.firestore().collection("users").doc(uid);
   batch.update(userRef, {
     aiTokensUsed: admin.firestore.FieldValue.increment(usage.total_tokens ?? 0),
@@ -80,8 +78,8 @@ export const parseExpenseChat = onCall(
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
       {
-        model: "openai/gpt-4o-mini",
-        // model: "openrouter/free",
+        // model: "openai/gpt-4o-mini",
+        model: "openai/gpt-5-mini",
         max_tokens: 300,
         temperature: 0.3,
         messages: [
@@ -131,7 +129,6 @@ Rules:
       const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
       const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
 
-      // Track token usage (non-blocking)
       trackTokenUsage(uid, "parseExpenseChat", response.data.usage).catch(console.error);
 
       if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: parsed.reply, unallocated };
@@ -230,7 +227,8 @@ Return ONLY a valid JSON array. No markdown, no explanation.`;
       response = await axios.post(
         "https://openrouter.ai/api/v1/chat/completions",
         {
-          model: "openai/gpt-4o-mini",
+          // model: "openai/gpt-4o-mini",
+          model: "openai/gpt-5-mini",
           max_tokens: 500,
           temperature: 0.3,
           messages: [
@@ -251,7 +249,6 @@ Return ONLY a valid JSON array. No markdown, no explanation.`;
       const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
       const suggestions = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
 
-      // Track token usage (non-blocking)
       trackTokenUsage(uid, "getSmartSuggestions", response.data.usage).catch(console.error);
 
       return { suggestions };
