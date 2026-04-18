@@ -201,7 +201,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       } else if (actionType == 'remaining_to_vault' &&
                           envelopeId != null) {
                         final matches = envelopes.where(
-                          (e) => e.id == envelopeId,
+                          (e) => e.id == envelopeId && e.remainingAmount > 0,
                         );
                         if (matches.isNotEmpty)
                           onAction = () => controller.moveRemainingToVault(
@@ -694,7 +694,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       ).colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
                   ),
-                  if (actionLabel != null) ...[
+                  if (actionLabel != null && onAction != null) ...[
                     SizedBox(height: 8.h),
                     GestureDetector(
                       onTap: onAction,

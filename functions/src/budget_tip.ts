@@ -16,6 +16,8 @@ Your job:
 7. CRITICAL: The envelope data shown ONLY includes envelopes that already have a budget set. Any envelope with no budget is excluded from the data entirely — so NEVER suggest that the user is overspending on, or should stop spending on, any envelope unless it explicitly shows a spent amount and a budget in the data. If an envelope shows 0% used or has remaining balance, it is healthy — do not flag it.
 8. NEVER comment on envelopes that are not present in the data.
 9. If the bills section says "No bills set up yet", do NOT mention bills at all — not as a positive, not as a suggestion. Treat it as a non-topic.
+10. NEVER suggest moving money from a Needs envelope to a Wants envelope. If a Wants envelope is empty or overspent, the recommendation is to spend less — not to reallocate from other envelopes.
+11. An envelope marked [FULLY USED] means the user spent exactly their budget — this is normal and healthy. Only [OVERSPENT] (negative remaining) is a problem worth flagging.
 
 Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".`;
 
@@ -123,7 +125,8 @@ export const getBudgetTip = onCall(
           const pct = e.budgetAmount > 0
             ? Math.min(100, ((1 - e.remainingAmount / e.budgetAmount) * 100)).toFixed(0)
             : "0";
-          const status = e.remainingAmount <= 0 ? "OVERSPENT"
+          const status = e.remainingAmount < 0 ? "OVERSPENT"
+            : e.remainingAmount === 0 ? "FULLY USED"
             : e.remainingAmount < e.budgetAmount * 0.2 ? "ALMOST EMPTY"
             : "OK";
           return `  • ${e.name}: spent ₱${(e.budgetAmount - e.remainingAmount).toFixed(2)} of ₱${e.budgetAmount.toFixed(2)} (${pct}% used) [${status}]`;
@@ -181,8 +184,7 @@ export const getBudgetTip = onCall(
       .replace("{{topSpendingLines}}", topSpendingLines)
       .replace("{{txLines}}", txLines);
 
-    // const model = isPremium ? "openai/gpt-4o-mini" : "openrouter/free";
-    const model = isPremium ? "openai/gpt-5-mini" : "openrouter/free";
+    const model = "openai/gpt-5-mini";
     const maxTokens = isPremium ? 500 : 200;
     const apiKey = process.env.OPENROUTER_API_KEY;
 
@@ -193,7 +195,7 @@ export const getBudgetTip = onCall(
           model,
           max_tokens: maxTokens,
           temperature: 0.5,
-          ...(isPremium && model === "openai/gpt-5-mini" ? { reasoning: { max_tokens: 300 } } : {}),
+          reasoning: { effort: "low", exclude: true },
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
@@ -206,17 +208,10 @@ export const getBudgetTip = onCall(
       console.log(`getBudgetTip [${model}] response:`, JSON.stringify(response.data));
 
       const rawContent = response.data.choices?.[0]?.message?.content;
-      const reasoningDetails = response.data.choices?.[0]?.message?.reasoning_details;
-      const reasoningSummary = reasoningDetails?.find((r: any) => r.type === "reasoning.summary")?.summary ?? "";
 
-      // gpt-5-mini is a reasoning model — content may be null if tokens ran out
-      // In that case extract the final recommendation from the reasoning summary
-      let content = rawContent ?? "";
-      if (!content.trim() && reasoningSummary) {
-        // Pull the last paragraph of the reasoning as the tip
-        const paragraphs = reasoningSummary.split("\n\n").filter((p: string) => p.trim());
-        content = paragraphs[paragraphs.length - 1] ?? "";
-      }
+      // If content is null (reasoning model ran out of tokens), use local fallback
+      // Never show reasoning summary to users — it's internal model thinking
+      const content = rawContent?.trim() ?? "";
       const usage = response.data.usage;
 
       if (usage) {

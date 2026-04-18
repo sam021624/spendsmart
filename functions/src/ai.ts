@@ -81,7 +81,7 @@ export const parseExpenseChat = onCall(
         // model: "openai/gpt-4o-mini",
         model: "openai/gpt-5-mini",
         max_tokens: 600,
-        reasoning: { max_tokens: 200 },
+        reasoning: { effort: "low", exclude: true },
         temperature: 0.5,
         messages: [
           {
@@ -221,7 +221,9 @@ Each suggestion must follow this exact schema:
 Rules:
 - NEVER suggest increasing, boosting, or adding budget to any envelope categorized as "Wants" or "Want" — high spending on wants is a signal to cut back, not increase
 - NEVER use actionType "reallocate" or "savings_to_envelope" for any wants envelope
-- If a wants envelope is nearly depleted, suggest moving its remaining balance to savings (remaining_to_vault) instead
+- If a wants envelope is nearly depleted or empty, suggest moving its remaining balance to savings (remaining_to_vault) instead — NEVER suggest topping it up from another envelope or from savings
+- NEVER suggest moving funds FROM a needs envelope TO a wants envelope under any circumstances
+- NEVER suggest "remaining_to_vault" for an envelope where remaining is 0 or less — there is nothing to move
 - Only suggest savings_to_envelope or reallocate for "Needs", "Need", or bill envelopes that are critically low
 - Prioritize: unpaid bills > low needs envelopes > savings opportunities > vault moves
 - Focus on helping the user save more and spend less on discretionary categories
