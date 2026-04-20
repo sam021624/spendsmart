@@ -160,7 +160,7 @@ export const getSmartSuggestions = onCall(
     const uid = request.auth.uid;
     const userDoc = await admin.firestore().collection("users").doc(uid).get();
     const userData = userDoc.data() ?? {};
-    if (userData.accountType !== "premium") throw new HttpsError("permission-denied", "Premium required.");
+    // All users have access during trial — enforcement is handled client-side
 
     const monthlyIncome = userData.monthlyIncome ?? 0;
     const totalSavings = userData.totalSavings ?? 0;

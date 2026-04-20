@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import '../models/envelope_model.dart';
 
@@ -91,6 +92,45 @@ class EnvelopeService {
       type: ActivityType.envelopeCreated,
       description: 'Created envelope "$name" ($finalCategory)',
       metadata: {'envelopeId': docRef.id, 'amount': amount},
+    );
+  }
+
+  Future<void> transferBetweenEnvelopes({
+    required EnvelopeModel from,
+    required EnvelopeModel to,
+    required double amount,
+  }) async {
+    final fromRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(from.id);
+    final toRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(to.id);
+
+    await _firestore.runTransaction((tx) async {
+      tx.update(fromRef, {
+        'budgetAmount': from.budgetAmount - amount,
+        'remainingAmount': from.remainingAmount - amount,
+      });
+      tx.update(toRef, {
+        'budgetAmount': to.budgetAmount + amount,
+        'remainingAmount': to.remainingAmount + amount,
+      });
+    });
+
+    await ActivityLogService.log(
+      type: ActivityType.budgetAdjusted,
+      description:
+          'Transferred ${formatPeso(amount)} from "${from.name}" to "${to.name}"',
+      metadata: {
+        'fromEnvelopeId': from.id,
+        'toEnvelopeId': to.id,
+        'amount': amount,
+      },
     );
   }
 

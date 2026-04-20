@@ -184,8 +184,9 @@ export const getBudgetTip = onCall(
       .replace("{{topSpendingLines}}", topSpendingLines)
       .replace("{{txLines}}", txLines);
 
-    const model = "openai/gpt-5-mini";
-    const maxTokens = isPremium ? 500 : 200;
+    const model = isPremium ? "openai/gpt-5-mini" : "openai/gpt-4o-mini";
+    const maxTokens = isPremium ? 500 : 300;
+    const useReasoning = isPremium;
     const apiKey = process.env.OPENROUTER_API_KEY;
 
     try {
@@ -195,7 +196,7 @@ export const getBudgetTip = onCall(
           model,
           max_tokens: maxTokens,
           temperature: 0.5,
-          reasoning: { effort: "low", exclude: true },
+          ...(useReasoning ? { reasoning: { effort: "low", exclude: true } } : {}),
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: userPrompt },
@@ -209,8 +210,6 @@ export const getBudgetTip = onCall(
 
       const rawContent = response.data.choices?.[0]?.message?.content;
 
-      // If content is null (reasoning model ran out of tokens), use local fallback
-      // Never show reasoning summary to users — it's internal model thinking
       const content = rawContent?.trim() ?? "";
       const usage = response.data.usage;
 

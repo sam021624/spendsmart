@@ -39,202 +39,218 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           fontWeight: FontWeight.bold,
         ),
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(16.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            aiTipAsync.when(
-              data: (tip) => _buildAICoachCard(tip),
-              loading: () => _buildAICoachCard("Analyzing your budget..."),
-              error: (e, _) => _buildAICoachCard("Stay focused on your goals!"),
-            ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          final transactions =
+              ref.read(allTransactionsStreamProvider).value ?? [];
+          await Future.wait([
+            ref.read(aiTipProvider.notifier).fetchNewTip(transactions),
+            ref.read(insightsControllerProvider.notifier).loadSuggestions(),
+          ]);
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.all(16.w),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              aiTipAsync.when(
+                data: (tip) => _buildAICoachCard(tip),
+                loading: () => _buildAICoachCard("Analyzing your budget..."),
+                error: (e, _) =>
+                    _buildAICoachCard("Stay focused on your goals!"),
+              ),
 
-            SizedBox(height: 16.h),
+              SizedBox(height: 16.h),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const WidgetText(
-                  text: "Spending Breakdown",
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-                TextButton.icon(
-                  onPressed: () => setState(() => isPieChart = !isPieChart),
-                  icon: Icon(
-                    isPieChart ? Ionicons.bar_chart : Ionicons.pie_chart,
-                    size: 16.sp,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const WidgetText(
+                    text: "Spending Breakdown",
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
-                  label: WidgetText(
-                    text: isPieChart ? "Show Bar" : "Show Pie",
-                    fontSize: 12.sp,
-                    textColor: Colors.blue,
+                  TextButton.icon(
+                    onPressed: () => setState(() => isPieChart = !isPieChart),
+                    icon: Icon(
+                      isPieChart ? Ionicons.bar_chart : Ionicons.pie_chart,
+                      size: 16.sp,
+                    ),
+                    label: WidgetText(
+                      text: isPieChart ? "Show Bar" : "Show Pie",
+                      fontSize: 12.sp,
+                      textColor: Colors.blue,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
 
-            SizedBox(height: 8.h),
+              SizedBox(height: 8.h),
 
-            envelopesAsync.when(
-              data: (envelopes) {
-                if (envelopes.isEmpty) return _buildEmptyState();
-                return isPieChart
-                    ? _buildSpendingPieChart(envelopes)
-                    : _buildSpendingBarChart(envelopes);
-              },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => const SizedBox(),
-            ),
-
-            SizedBox(height: 24.h),
-
-            const WidgetText(
-              text: "Budget Allocation",
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(height: 8.h),
-
-            envelopesAsync.when(
-              data: (envelopes) {
-                final user = ref.watch(userDataProvider).value;
-                final income = user?.monthlyIncome ?? 0.0;
-                final savings = user?.totalSavings ?? 0.0;
-                if (income <= 0 && envelopes.isEmpty)
-                  return _buildEmptyState(
-                    "No budget data yet. Set your monthly income and add envelopes to see allocation.",
-                  );
-                if (income <= 0)
-                  return _buildEmptyState(
-                    "Set your monthly income in the Profile screen to see budget allocation.",
-                  );
-                return _buildBudgetAllocationChart(envelopes, income, savings);
-              },
-              loading: () => const SizedBox(),
-              error: (_, __) => const SizedBox(),
-            ),
-
-            SizedBox(height: 24.h),
-
-            const WidgetText(
-              text: "Smart Suggestions",
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(height: 8.h),
-
-            envelopesAsync.when(
-              data: (envelopes) => billsAsync.when(
-                data: (bills) {
-                  if (!suggestionsState.isLoaded &&
-                      !suggestionsState.isLoading) {
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => controller.loadSuggestions(),
-                    );
-                  }
-
-                  if (suggestionsState.isLoading) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-
-                  if (suggestionsState.suggestions.isEmpty) {
-                    return _buildActionCard(
-                      title: suggestionsState.rateLimited
-                          ? "AI suggestions unavailable"
-                          : "Budget is Healthy",
-                      subtitle: suggestionsState.rateLimited
-                          ? "Free AI limit reached. Try again later."
-                          : "You're on track this month!",
-                      icon: suggestionsState.rateLimited
-                          ? Ionicons.time_outline
-                          : Ionicons.checkmark_done_circle,
-                      color: suggestionsState.rateLimited
-                          ? Colors.grey
-                          : Colors.green,
-                      actionLabel: null,
-                      onAction: null,
-                    );
-                  }
-
-                  return Column(
-                    children: suggestionsState.suggestions.map((s) {
-                      final actionType = s['actionType'] as String? ?? 'none';
-                      final color = _colorFromString(
-                        s['color'] as String? ?? 'blue',
-                      );
-                      final billId = s['b llId'] as String?;
-                      final envelopeId = s['envelopeId'] as String?;
-                      final amount = (s['amount'] as num?)?.toDouble();
-
-                      VoidCallback? onAction;
-                      if (actionType == 'pay_bill' && billId != null) {
-                        final matches = bills.where((b) => b.id == billId);
-                        if (matches.isNotEmpty)
-                          onAction = () =>
-                              controller.markBillPaid(matches.first, context);
-                      } else if (actionType == 'reallocate' &&
-                          envelopeId != null &&
-                          amount != null) {
-                        final matches = envelopes.where(
-                          (e) => e.id == envelopeId,
-                        );
-                        if (matches.isNotEmpty)
-                          onAction = () => controller.reallocateToEnvelope(
-                            matches.first,
-                            amount,
-                            context,
-                          );
-                      } else if (actionType == 'move_to_vault' &&
-                          amount != null) {
-                        onAction = () =>
-                            controller.moveToVault(amount, context);
-                      } else if (actionType == 'remaining_to_vault' &&
-                          envelopeId != null) {
-                        final matches = envelopes.where(
-                          (e) => e.id == envelopeId && e.remainingAmount > 0,
-                        );
-                        if (matches.isNotEmpty)
-                          onAction = () => controller.moveRemainingToVault(
-                            matches.first,
-                            context,
-                          );
-                      } else if (actionType == 'savings_to_envelope' &&
-                          envelopeId != null &&
-                          amount != null) {
-                        final matches = envelopes.where(
-                          (e) => e.id == envelopeId,
-                        );
-                        if (matches.isNotEmpty)
-                          onAction = () => controller.savingsToEnvelope(
-                            matches.first,
-                            amount,
-                            context,
-                          );
-                      }
-
-                      return _buildActionCard(
-                        title: s['title'] as String? ?? '',
-                        subtitle: s['subtitle'] as String? ?? '',
-                        icon: _iconFromAction(actionType),
-                        color: color,
-                        actionLabel: s['actionLabel'] as String?,
-                        onAction: onAction,
-                      );
-                    }).toList(),
-                  );
+              envelopesAsync.when(
+                data: (envelopes) {
+                  if (envelopes.isEmpty) return _buildEmptyState();
+                  return isPieChart
+                      ? _buildSpendingPieChart(envelopes)
+                      : _buildSpendingBarChart(envelopes);
                 },
-                loading: () => const LinearProgressIndicator(),
+                loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => const SizedBox(),
               ),
-              loading: () => const SizedBox(),
-              error: (e, _) => const SizedBox(),
-            ),
-          ],
+
+              SizedBox(height: 24.h),
+
+              const WidgetText(
+                text: "Budget Allocation",
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 8.h),
+
+              envelopesAsync.when(
+                data: (envelopes) {
+                  final user = ref.watch(userDataProvider).value;
+                  final income = user?.monthlyIncome ?? 0.0;
+                  final savings = user?.totalSavings ?? 0.0;
+                  if (income <= 0 && envelopes.isEmpty)
+                    return _buildEmptyState(
+                      "No budget data yet. Set your monthly income and add envelopes to see allocation.",
+                    );
+                  if (income <= 0)
+                    return _buildEmptyState(
+                      "Set your monthly income in the Profile screen to see budget allocation.",
+                    );
+                  return _buildBudgetAllocationChart(
+                    envelopes,
+                    income,
+                    savings,
+                  );
+                },
+                loading: () => const SizedBox(),
+                error: (_, __) => const SizedBox(),
+              ),
+
+              SizedBox(height: 24.h),
+
+              const WidgetText(
+                text: "Smart Suggestions",
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 8.h),
+
+              envelopesAsync.when(
+                data: (envelopes) => billsAsync.when(
+                  data: (bills) {
+                    if (!suggestionsState.isLoaded &&
+                        !suggestionsState.isLoading) {
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => controller.loadSuggestions(),
+                      );
+                    }
+
+                    if (suggestionsState.isLoading) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+
+                    if (suggestionsState.suggestions.isEmpty) {
+                      return _buildActionCard(
+                        title: suggestionsState.rateLimited
+                            ? "AI suggestions unavailable"
+                            : "Budget is Healthy",
+                        subtitle: suggestionsState.rateLimited
+                            ? "Free AI limit reached. Try again later."
+                            : "You're on track this month!",
+                        icon: suggestionsState.rateLimited
+                            ? Ionicons.time_outline
+                            : Ionicons.checkmark_done_circle,
+                        color: suggestionsState.rateLimited
+                            ? Colors.grey
+                            : Colors.green,
+                        actionLabel: null,
+                        onAction: null,
+                      );
+                    }
+
+                    return Column(
+                      children: suggestionsState.suggestions.map((s) {
+                        final actionType = s['actionType'] as String? ?? 'none';
+                        final color = _colorFromString(
+                          s['color'] as String? ?? 'blue',
+                        );
+                        final billId = s['b llId'] as String?;
+                        final envelopeId = s['envelopeId'] as String?;
+                        final amount = (s['amount'] as num?)?.toDouble();
+
+                        VoidCallback? onAction;
+                        if (actionType == 'pay_bill' && billId != null) {
+                          final matches = bills.where((b) => b.id == billId);
+                          if (matches.isNotEmpty)
+                            onAction = () =>
+                                controller.markBillPaid(matches.first, context);
+                        } else if (actionType == 'reallocate' &&
+                            envelopeId != null &&
+                            amount != null) {
+                          final matches = envelopes.where(
+                            (e) => e.id == envelopeId,
+                          );
+                          if (matches.isNotEmpty)
+                            onAction = () => controller.reallocateToEnvelope(
+                              matches.first,
+                              amount,
+                              context,
+                            );
+                        } else if (actionType == 'move_to_vault' &&
+                            amount != null) {
+                          onAction = () =>
+                              controller.moveToVault(amount, context);
+                        } else if (actionType == 'remaining_to_vault' &&
+                            envelopeId != null) {
+                          final matches = envelopes.where(
+                            (e) => e.id == envelopeId && e.remainingAmount > 0,
+                          );
+                          if (matches.isNotEmpty)
+                            onAction = () => controller.moveRemainingToVault(
+                              matches.first,
+                              context,
+                            );
+                        } else if (actionType == 'savings_to_envelope' &&
+                            envelopeId != null &&
+                            amount != null) {
+                          final matches = envelopes.where(
+                            (e) => e.id == envelopeId,
+                          );
+                          if (matches.isNotEmpty)
+                            onAction = () => controller.savingsToEnvelope(
+                              matches.first,
+                              amount,
+                              context,
+                            );
+                        }
+
+                        return _buildActionCard(
+                          title: s['title'] as String? ?? '',
+                          subtitle: s['subtitle'] as String? ?? '',
+                          icon: _iconFromAction(actionType),
+                          color: color,
+                          actionLabel: s['actionLabel'] as String?,
+                          onAction: onAction,
+                        );
+                      }).toList(),
+                    );
+                  },
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => const SizedBox(),
+                ),
+                loading: () => const SizedBox(),
+                error: (e, _) => const SizedBox(),
+              ),
+            ],
+          ),
         ),
       ),
     );
