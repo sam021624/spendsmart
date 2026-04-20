@@ -37,7 +37,8 @@ export const parseExpenseChat = onCall(
     const uid = request.auth.uid;
     const userDoc = await admin.firestore().collection("users").doc(uid).get();
     const accountType = userDoc.data()?.accountType;
-    if (accountType !== "premium") throw new HttpsError("permission-denied", "Premium account required.");
+    // All users have access — trial enforcement is handled client-side
+    // Only block if explicitly needed server-side in future
 
     const message = request.data?.message as string;
     if (!message) throw new HttpsError("invalid-argument", "Message required.");

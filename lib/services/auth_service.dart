@@ -48,12 +48,14 @@ class AuthService {
       User? user = result.user;
 
       if (user != null) {
+        final trialExpiry = DateTime.now().add(const Duration(days: 30));
         final newUser = UserModel(
           uid: user.uid,
           username: username,
           email: email,
           phoneNumber: phoneNumber,
           monthlyIncome: 0.0,
+          trialExpiry: trialExpiry,
         );
 
         await _firestore.collection('users').doc(user.uid).set(newUser.toMap());
@@ -105,6 +107,7 @@ class AuthService {
 
         if (!userDoc.exists) {
           isNewUser = true;
+          final trialExpiry = DateTime.now().add(const Duration(days: 30));
           // Save minimal data — username/phone collected on next screen
           await _firestore.collection('users').doc(user.uid).set({
             'uid': user.uid,
@@ -115,6 +118,7 @@ class AuthService {
             'totalSavings': 0.0,
             'profilePicture': user.photoURL ?? '',
             'createdAt': FieldValue.serverTimestamp(),
+            'trialExpiry': trialExpiry,
           });
         }
       }

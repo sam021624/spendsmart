@@ -11,7 +11,6 @@ import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
-import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
 
 class InsightsScreen extends ConsumerStatefulWidget {
@@ -129,10 +128,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             envelopesAsync.when(
               data: (envelopes) => billsAsync.when(
                 data: (bills) {
-                  final isPremium =
-                      ref.watch(userDataProvider).value?.isPremium ?? false;
-                  if (!isPremium) return _buildUpgradePrompt();
-
                   if (!suggestionsState.isLoaded &&
                       !suggestionsState.isLoading) {
                     WidgetsBinding.instance.addPostFrameCallback(
@@ -172,7 +167,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       final color = _colorFromString(
                         s['color'] as String? ?? 'blue',
                       );
-                      final billId = s['billId'] as String?;
+                      final billId = s['b llId'] as String?;
                       final envelopeId = s['envelopeId'] as String?;
                       final amount = (s['amount'] as num?)?.toDouble();
 
@@ -723,47 +718,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUpgradePrompt() {
-    return GestureDetector(
-      onTap: () => handleGoPremium(context),
-      child: Card(
-        elevation: 0,
-        margin: EdgeInsets.only(bottom: 12.h),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16.r),
-          side: BorderSide(color: Colors.amber.withValues(alpha: 0.3)),
-        ),
-        child: Padding(
-          padding: EdgeInsets.all(16.w),
-          child: Row(
-            spacing: 12.w,
-            children: [
-              Icon(Ionicons.star, color: Colors.amber, size: 24.sp),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WidgetText(
-                      text: "Premium Feature",
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13.sp,
-                    ),
-                    WidgetText(
-                      text:
-                          "Upgrade to Premium to unlock actionable smart suggestions.",
-                      fontSize: 11.sp,
-                      textColor: Colors.grey,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

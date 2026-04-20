@@ -1,10 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class TermsAndAgreement extends StatefulWidget {
-  const TermsAndAgreement({super.key});
+  const TermsAndAgreement({super.key, this.onChanged});
+
+  final ValueChanged<bool>? onChanged;
 
   @override
   State<TermsAndAgreement> createState() => _TermsAndAgreementState();
@@ -13,11 +18,17 @@ class TermsAndAgreement extends StatefulWidget {
 class _TermsAndAgreementState extends State<TermsAndAgreement> {
   bool isChecked = false;
 
-  void _openUrl(String url, String title) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _WebViewScreen(url: url, title: title),
+  void _showTermsModal() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.88,
+        child: const _TermsModalContent(),
       ),
     );
   }
@@ -34,6 +45,8 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
           value: isChecked,
           onChanged: (bool? value) {
             setState(() => isChecked = value ?? false);
+            widget.onChanged?.call(value ?? false);
+            if (value == true) _showTermsModal();
           },
         ),
         SizedBox(
@@ -57,11 +70,7 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Poppins',
                   ),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () => _openUrl(
-                      'https://spendsmart-5b05d.web.app/terms-of-service',
-                      'Terms of Service',
-                    ),
+                  recognizer: TapGestureRecognizer()..onTap = _showTermsModal,
                 ),
                 const TextSpan(text: ' and '),
                 TextSpan(
@@ -71,11 +80,7 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Poppins',
                   ),
-                  recognizer: TapGestureRecognizer()
-                    ..onTap = () => _openUrl(
-                      'https://spendsmart-5b05d.web.app/privacy-policy',
-                      'Privacy Policy',
-                    ),
+                  recognizer: TapGestureRecognizer()..onTap = _showTermsModal,
                 ),
               ],
             ),
@@ -86,46 +91,139 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
   }
 }
 
-class _WebViewScreen extends StatefulWidget {
-  final String url;
-  final String title;
-
-  const _WebViewScreen({required this.url, required this.title});
+class _TermsModalContent extends StatefulWidget {
+  const _TermsModalContent();
 
   @override
-  State<_WebViewScreen> createState() => _WebViewScreenState();
+  State<_TermsModalContent> createState() => _TermsModalContentState();
 }
 
-class _WebViewScreenState extends State<_WebViewScreen> {
-  late final WebViewController _controller;
-  bool _isLoading = true;
+class _TermsModalContentState extends State<_TermsModalContent>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  late final WebViewController _tosController;
+  late final WebViewController _ppController;
+  bool _tosLoaded = false;
+  bool _ppLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
+    _tabController = TabController(length: 2, vsync: this);
+
+    _tosController = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (_) => setState(() => _isLoading = false),
+          onPageFinished: (_) => setState(() => _tosLoaded = true),
         ),
       )
-      ..loadRequest(Uri.parse(widget.url));
+      ..loadRequest(
+        Uri.parse('https://spendsmart-5b05d.web.app/terms-of-service'),
+      );
+
+    _ppController = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) => setState(() => _ppLoaded = true),
+        ),
+      )
+      ..loadRequest(
+        Uri.parse('https://spendsmart-5b05d.web.app/privacy-policy'),
+      );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildWebView(WebViewController controller, bool loaded) {
+    return Stack(
+      children: [
+        WebViewWidget(
+          controller: controller,
+          gestureRecognizers: {
+            Factory<VerticalDragGestureRecognizer>(
+              () => VerticalDragGestureRecognizer(),
+            ),
+            Factory<HorizontalDragGestureRecognizer>(
+              () => HorizontalDragGestureRecognizer(),
+            ),
+          },
+        ),
+        if (!loaded) const Center(child: CircularProgressIndicator()),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        forceMaterialTransparency: true,
-        title: Text(widget.title),
-      ),
-      body: Stack(
-        children: [
-          WebViewWidget(controller: _controller),
-          if (_isLoading) const Center(child: CircularProgressIndicator()),
-        ],
-      ),
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              WidgetText(
+                text: "Legal",
+                fontSize: 16.sp,
+                fontWeight: FontWeight.bold,
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ),
+        TabBar(
+          controller: _tabController,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: Colors.grey,
+          indicatorColor: AppColors.primary,
+          tabs: const [
+            Tab(text: "Terms of Service"),
+            Tab(text: "Privacy Policy"),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildWebView(_tosController, _tosLoaded),
+              _buildWebView(_ppController, _ppLoaded),
+            ],
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(16.w),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  padding: EdgeInsets.symmetric(vertical: 14.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+                child: WidgetText(
+                  text: "I Understand",
+                  textColor: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14.sp,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

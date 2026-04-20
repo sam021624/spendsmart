@@ -12,7 +12,9 @@ import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
+import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/goal/presentation/goal_screen.dart';
+import 'package:spendsmart/views/home/trial_expired_gate.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
 
@@ -39,28 +41,72 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isPremium = ref.watch(userDataProvider).value?.isPremium ?? false;
+    final user = ref.watch(userDataProvider).value;
+
+    // Block access if trial expired and not premium
+    if (user != null && user.isTrialExpired) {
+      return const TrialExpiredGate();
+    }
+
+    final trialDaysLeft = user?.trialDaysLeft ?? 0;
+    final showTrialBanner =
+        user != null && user.isTrialActive && trialDaysLeft <= 7;
 
     return Scaffold(
       body: Stack(
         children: [
-          IndexedStack(index: _selectedIndex, children: _pages),
-          if (isPremium)
-            Positioned(
-              bottom: 10.h,
-              right: 16.w,
-              child: FloatingActionButton.small(
-                heroTag: 'ai_chat',
-                onPressed: () => context.navigateTo(const ChatbotScreen()),
-                backgroundColor: Colors.deepPurple,
-                shape: const CircleBorder(),
-                child: Icon(
-                  Ionicons.chatbubble_ellipses,
-                  size: 18.sp,
-                  color: Colors.white,
+          Column(
+            children: [
+              if (showTrialBanner)
+                GestureDetector(
+                  onTap: () => handleGoPremium(context),
+                  child: Container(
+                    width: double.infinity,
+                    color: Colors.amber.shade700,
+                    padding: EdgeInsets.symmetric(
+                      vertical: 6.h,
+                      horizontal: 16.w,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Ionicons.time_outline,
+                          size: 12.sp,
+                          color: Colors.white,
+                        ),
+                        SizedBox(width: 6.w),
+                        WidgetText(
+                          text:
+                              "$trialDaysLeft day${trialDaysLeft == 1 ? '' : 's'} left in trial — Upgrade now",
+                          fontSize: 11.sp,
+                          textColor: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+              Expanded(
+                child: IndexedStack(index: _selectedIndex, children: _pages),
+              ),
+            ],
+          ),
+          Positioned(
+            bottom: 10.h,
+            right: 16.w,
+            child: FloatingActionButton.small(
+              heroTag: 'ai_chat',
+              onPressed: () => context.navigateTo(const ChatbotScreen()),
+              backgroundColor: Colors.deepPurple,
+              shape: const CircleBorder(),
+              child: Icon(
+                Ionicons.chatbubble_ellipses,
+                size: 18.sp,
+                color: Colors.white,
               ),
             ),
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(

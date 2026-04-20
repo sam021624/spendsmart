@@ -37,6 +37,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   bool _passwordFocused = false;
   bool _confirmFocused = false;
   bool _isSending = false;
+  bool _termsAccepted = false;
   late final FocusNode _passwordFocus;
   late final FocusNode _confirmFocus;
 
@@ -172,7 +173,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   }
 
   Widget _buildTermsAndAgreement() {
-    return TermsAndAgreement();
+    return TermsAndAgreement(
+      onChanged: (val) => setState(() => _termsAccepted = val),
+    );
   }
 
   Widget _buildButton(BuildContext context) {
@@ -181,7 +184,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         WidgetButton(
           text: _isSending ? 'Sending code...' : 'Continue',
           onPressed:
-              (!PasswordStrengthIndicator.isStrong(_password) || _isSending)
+              (!PasswordStrengthIndicator.isStrong(_password) ||
+                  _isSending ||
+                  !_termsAccepted)
               ? null
               : () async {
                   if (_formKey.currentState!.validate()) {

@@ -41,6 +41,7 @@ class UserModel {
   final DateTime? createdAt;
   final AccountType accountType;
   final DateTime? subscriptionExpiry;
+  final DateTime? trialExpiry;
   final PayFrequency payFrequency;
 
   UserModel({
@@ -55,6 +56,7 @@ class UserModel {
     this.createdAt,
     this.accountType = AccountType.standard,
     this.subscriptionExpiry,
+    this.trialExpiry,
     this.payFrequency = PayFrequency.monthly,
   });
 
@@ -62,6 +64,24 @@ class UserModel {
       accountType == AccountType.premium &&
       (subscriptionExpiry == null ||
           subscriptionExpiry!.isAfter(DateTime.now()));
+
+  bool get isTrialActive =>
+      accountType != AccountType.premium &&
+      trialExpiry != null &&
+      trialExpiry!.isAfter(DateTime.now());
+
+  bool get isTrialExpired =>
+      accountType != AccountType.premium &&
+      (trialExpiry == null || trialExpiry!.isBefore(DateTime.now()));
+
+  /// User can access all features if premium OR trial is still active
+  bool get hasAccess => isPremium || isTrialActive;
+
+  int get trialDaysLeft {
+    if (trialExpiry == null) return 0;
+    final diff = trialExpiry!.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff;
+  }
 
   Map<String, dynamic> toMap() {
     return {
@@ -75,6 +95,7 @@ class UserModel {
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
       'accountType': accountType.name,
       'subscriptionExpiry': subscriptionExpiry,
+      'trialExpiry': trialExpiry,
       'payFrequency': payFrequency.name,
     };
   }
@@ -99,6 +120,9 @@ class UserModel {
       subscriptionExpiry: map['subscriptionExpiry'] != null
           ? (map['subscriptionExpiry'] as Timestamp).toDate()
           : null,
+      trialExpiry: map['trialExpiry'] != null
+          ? (map['trialExpiry'] as Timestamp).toDate()
+          : null,
       payFrequency: PayFrequency.values.firstWhere(
         (e) => e.name == map['payFrequency'],
         orElse: () => PayFrequency.monthly,
@@ -117,6 +141,7 @@ class UserModel {
     DateTime? createdAt,
     AccountType? accountType,
     DateTime? subscriptionExpiry,
+    DateTime? trialExpiry,
     PayFrequency? payFrequency,
   }) {
     return UserModel(
@@ -131,6 +156,7 @@ class UserModel {
       createdAt: createdAt ?? this.createdAt,
       accountType: accountType ?? this.accountType,
       subscriptionExpiry: subscriptionExpiry ?? this.subscriptionExpiry,
+      trialExpiry: trialExpiry ?? this.trialExpiry,
       payFrequency: payFrequency ?? this.payFrequency,
     );
   }
