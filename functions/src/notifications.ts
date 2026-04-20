@@ -103,7 +103,7 @@ export const dailyBillReminder = onSchedule("every day 09:00", async () => {
         token,
         notification: {
           title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} (₱${bill.amount}) is due tomorrow. Don't forget to pay!`,
+          body: `${bill.name} (PHP ${bill.amount}) is due tomorrow. Don't forget to pay!`,
         },
       });
 
@@ -111,7 +111,7 @@ export const dailyBillReminder = onSchedule("every day 09:00", async () => {
         .collection("users").doc(userDoc.id)
         .collection("notifications").add({
           title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} (₱${bill.amount}) is due tomorrow. Don't forget to pay!`,
+          body: `${bill.name} (PHP ${bill.amount}) is due tomorrow. Don't forget to pay!`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           isRead: false,
         });
@@ -152,7 +152,7 @@ export const onEnvelopeUpdated = onDocumentUpdated(
       token,
       notification: {
         title: "Envelope Almost Empty ⚠️",
-        body: `Your "${after.name}" envelope is almost empty — only ₱${remaining.toFixed(0)} left.`,
+        body: `Your "${after.name}" envelope is almost empty — only PHP ${remaining.toFixed(0)} left.`,
       },
     });
 
@@ -160,7 +160,7 @@ export const onEnvelopeUpdated = onDocumentUpdated(
       .collection("users").doc(userId)
       .collection("notifications").add({
         title: "Envelope Almost Empty ⚠️",
-        body: `Your "${after.name}" envelope is almost empty — only ₱${remaining.toFixed(0)} left.`,
+        body: `Your "${after.name}" envelope is almost empty — only PHP ${remaining.toFixed(0)} left.`,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         isRead: false,
       });
