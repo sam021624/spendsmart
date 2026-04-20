@@ -146,7 +146,7 @@ class _MonthlyIncomeScreenState extends State<MonthlyIncomeScreen> {
                       Expanded(
                         child: WidgetText(
                           text:
-                              "On payday, tap + Deposit and add ₱${perPeriod.toStringAsFixed(2)} to your balance.",
+                              "On payday, tap + Deposit and add \u20b1${perPeriod.toStringAsFixed(2)} to your balance.",
                           fontSize: 12.sp,
                           textColor: AppColors.primary,
                           fontWeight: FontWeight.w600,

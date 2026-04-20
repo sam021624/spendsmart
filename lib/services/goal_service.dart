@@ -134,7 +134,7 @@ class GoalService {
     await ActivityLogService.log(
       type: ActivityType.goalAllocated,
       description:
-          'Allocated ₱${amount.toStringAsFixed(2)} from unallocated to "${goal.title}"',
+          'Allocated \u20b1${amount.toStringAsFixed(2)} from unallocated to "${goal.title}"',
       metadata: {'goalId': goal.id, 'amount': amount, 'source': 'unallocated'},
     );
   }

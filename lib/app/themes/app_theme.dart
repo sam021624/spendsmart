@@ -2,11 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 
 class AppTheme {
+  static TextTheme _baseTextTheme(Color color) {
+    const style = TextStyle(fontFamilyFallback: ['Roboto', 'sans-serif']);
+    return TextTheme(
+      bodyLarge: style.copyWith(color: color),
+      bodyMedium: style.copyWith(color: color),
+      bodySmall: style.copyWith(color: color.withValues(alpha: 0.7)),
+      titleLarge: style.copyWith(color: color),
+      titleMedium: style.copyWith(color: color),
+      titleSmall: style.copyWith(color: color),
+      labelLarge: style.copyWith(color: color),
+      labelMedium: style.copyWith(color: color),
+      labelSmall: style.copyWith(color: color),
+    );
+  }
+
   static ThemeData lightTheme() {
     return ThemeData(
       fontFamily: 'Poppins',
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
+      textTheme: _baseTextTheme(Colors.black),
 
       scaffoldBackgroundColor: AppColors.scaffoldColor,
       appBarTheme: const AppBarTheme(backgroundColor: AppColors.white),
@@ -140,6 +156,7 @@ class AppTheme {
         seedColor: AppColors.primary,
         brightness: Brightness.dark,
       ),
+      textTheme: _baseTextTheme(Colors.white),
 
       scaffoldBackgroundColor: const Color(0xFF121212),
       appBarTheme: const AppBarTheme(
