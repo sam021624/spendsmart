@@ -41,9 +41,14 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(userDataProvider).value;
+    final userAsync = ref.watch(userDataProvider);
 
-    // Block access if trial expired and not premium
+    if (userAsync.isLoading) {
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
+    final user = userAsync.value;
+
     if (user != null && user.isTrialExpired) {
       return const TrialExpiredGate();
     }

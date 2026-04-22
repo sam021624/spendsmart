@@ -20,6 +20,7 @@ import 'package:spendsmart/views/profile/presentation/notifications_settings_scr
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
+import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -222,6 +223,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           titleColor: Colors.orange,
           subtitle: "Clear all data and start over",
           onTap: () => showResetConfirmation(context, ref),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.trash_outline,
+          iconColor: AppColors.red,
+          title: "Delete Account",
+          titleColor: AppColors.red,
+          subtitle: "Permanently remove your account and data",
+          onTap: () => showDeleteAccountModal(context, ref),
         ),
         _buildSettingsTile(
           icon: Ionicons.exit_outline,

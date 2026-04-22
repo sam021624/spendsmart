@@ -11,7 +11,7 @@ import 'package:spendsmart/providers/theme_provider.dart';
 import 'package:spendsmart/services/notification_service.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
-import 'package:spendsmart/services/auth_service.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

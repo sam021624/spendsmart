@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/transaction_model.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import '../services/envelope_service.dart';
 
 final envelopeServiceProvider = Provider<EnvelopeService?>((ref) {

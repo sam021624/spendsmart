@@ -6,25 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:spendsmart/models/user_model.dart';
 
-final authStateProvider = StreamProvider<User?>((ref) {
-  return FirebaseAuth.instance.authStateChanges();
-});
-
-final userDataProvider = StreamProvider<UserModel?>((ref) {
-  final user = ref.watch(authStateProvider).value;
-
-  if (user == null) return Stream.value(null);
-
-  return FirebaseFirestore.instance
-      .collection('users')
-      .doc(user.uid)
-      .snapshots()
-      .map((snapshot) {
-        if (!snapshot.exists || snapshot.data() == null) return null;
-        return UserModel.fromMap(snapshot.data()!, snapshot.id);
-      });
-});
-
 final authServiceProvider = Provider((ref) => AuthService());
 
 class AuthService {
