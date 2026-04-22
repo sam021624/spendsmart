@@ -8,9 +8,11 @@ import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 
 class ProfileService {
-  /// Permanently deletes the user's account and all associated data.
-  /// Requires re-authentication for security before deletion.
-  Future<void> deleteAccount(
+  /// Schedules account deletion 30 days from now.
+  /// Requires re-authentication before scheduling.
+  /// The actual deletion is handled by a Cloud Function that checks
+  /// scheduledDeletionDate daily.
+  Future<void> scheduleAccountDeletion(
     BuildContext context,
     WidgetRef ref, {
     String? password,
@@ -22,13 +24,12 @@ class ProfileService {
     final db = FirebaseFirestore.instance;
 
     try {
-      // Re-authenticate before deletion (required by Firebase)
+      // Re-authenticate before scheduling (required by Firebase for sensitive ops)
       final providers = firebaseUser.providerData
           .map((p) => p.providerId)
           .toList();
 
       if (providers.contains('google.com')) {
-        // Re-auth via Google
         final googleUser = await GoogleSignIn.instance.authenticate();
         final googleAuth = googleUser.authentication;
         final credential = GoogleAuthProvider.credential(
@@ -43,7 +44,83 @@ class ProfileService {
         await firebaseUser.reauthenticateWithCredential(credential);
       }
 
-      // Delete all subcollections
+      final deletionDate = DateTime.now().add(const Duration(days: 30));
+
+      await db.collection('users').doc(uid).update({
+        'scheduledDeletionDate': Timestamp.fromDate(deletionDate),
+      });
+
+      if (context.mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          title: "Deletion Scheduled",
+          message:
+              "Your account will be deleted on ${_formatDate(deletionDate)}. You can cancel this anytime before then.",
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (context.mounted) {
+        final msg = e.code == 'wrong-password'
+            ? "Incorrect password. Please try again."
+            : e.code == 'requires-recent-login'
+            ? "Please log out and log back in, then try again."
+            : "Failed: ${e.message}";
+        WidgetSnackbar.showError(context: context, message: msg);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: "Something went wrong. Please try again.",
+        );
+      }
+    }
+  }
+
+  /// Cancels a previously scheduled account deletion.
+  Future<void> cancelAccountDeletion(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).update({
+        'scheduledDeletionDate': FieldValue.delete(),
+      });
+
+      if (context.mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          title: "Deletion Cancelled",
+          message: "Your account deletion has been cancelled. Welcome back!",
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: "Could not cancel deletion. Please try again.",
+        );
+      }
+    }
+  }
+
+  /// Immediately deletes the account — called by the Cloud Function after
+  /// the 30-day window, or if the user wants to delete right away after
+  /// the scheduled date has passed.
+  Future<void> executeAccountDeletion(BuildContext context) async {
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+    if (firebaseUser == null) return;
+
+    final uid = firebaseUser.uid;
+    final db = FirebaseFirestore.instance;
+    final providers = firebaseUser.providerData
+        .map((p) => p.providerId)
+        .toList();
+
+    try {
       final batch = db.batch();
       final collections = [
         'envelopes',
@@ -66,14 +143,11 @@ class ProfileService {
         }
       }
 
-      // Delete user document
       batch.delete(db.collection('users').doc(uid));
       await batch.commit();
 
-      // Delete Firebase Auth account
       await firebaseUser.delete();
 
-      // Sign out Google if applicable
       if (providers.contains('google.com')) {
         await GoogleSignIn.instance.signOut();
       }
@@ -88,12 +162,12 @@ class ProfileService {
       }
     } on FirebaseAuthException catch (e) {
       if (context.mounted) {
-        final msg = e.code == 'wrong-password'
-            ? "Incorrect password. Please try again."
-            : e.code == 'requires-recent-login'
-            ? "Please log out and log back in before deleting your account."
-            : "Deletion failed: ${e.message}";
-        WidgetSnackbar.showError(context: context, message: msg);
+        WidgetSnackbar.showError(
+          context: context,
+          message: e.code == 'requires-recent-login'
+              ? "Please log out and log back in before deleting your account."
+              : "Deletion failed: ${e.message}",
+        );
       }
     } catch (e) {
       if (context.mounted) {
@@ -103,6 +177,24 @@ class ProfileService {
         );
       }
     }
+  }
+
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
   Future<void> resetUserProgress(BuildContext context, WidgetRef ref) async {

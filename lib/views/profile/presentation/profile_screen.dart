@@ -169,9 +169,63 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? "Active until ${formatDate(expiry)}"
         : "Unlock all features";
 
+    final isDeletionScheduled = user?.isDeletionScheduled ?? false;
+    final deletionDaysLeft = user?.deletionDaysLeft ?? 0;
+    final isTrialActive = user?.isTrialActive ?? false;
+    final trialDaysLeft = user?.trialDaysLeft ?? 0;
+
     return Column(
       spacing: 8.h,
       children: [
+        // Deletion scheduled warning banner
+        if (isDeletionScheduled)
+          GestureDetector(
+            onTap: () => showDeleteAccountModal(
+              context,
+              ref,
+              isDeletionScheduled: true,
+              deletionDaysLeft: deletionDaysLeft,
+            ),
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                spacing: 10.w,
+                children: [
+                  Icon(
+                    Ionicons.warning_outline,
+                    color: Colors.orange,
+                    size: 18.sp,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        WidgetText(
+                          text:
+                              "Account deletion in $deletionDaysLeft day${deletionDaysLeft == 1 ? '' : 's'}",
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.bold,
+                          textColor: Colors.orange,
+                        ),
+                        WidgetText(
+                          text: "Tap to cancel deletion",
+                          fontSize: 10.sp,
+                          textColor: Colors.orange,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: Colors.orange, size: 18.sp),
+                ],
+              ),
+            ),
+          ),
         _buildSettingsTile(
           icon: Ionicons.notifications_outline,
           title: "Notifications",
@@ -213,7 +267,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           iconColor: Colors.amber,
           title: isPremium ? "Premium Active" : "Go Premium",
           titleColor: Colors.amber,
-          subtitle: expiryText,
+          subtitle: isPremium
+              ? expiryText
+              : isTrialActive
+              ? "Trial ends in $trialDaysLeft day${trialDaysLeft == 1 ? '' : 's'} — Upgrade now"
+              : "Unlock all features",
           onTap: isPremium ? null : () => handleGoPremium(context),
         ),
         _buildSettingsTile(
@@ -225,12 +283,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => showResetConfirmation(context, ref),
         ),
         _buildSettingsTile(
-          icon: Ionicons.trash_outline,
+          icon: isDeletionScheduled
+              ? Ionicons.close_circle_outline
+              : Ionicons.trash_outline,
           iconColor: AppColors.red,
-          title: "Delete Account",
+          title: isDeletionScheduled
+              ? "Cancel Account Deletion"
+              : "Delete Account",
           titleColor: AppColors.red,
-          subtitle: "Permanently remove your account and data",
-          onTap: () => showDeleteAccountModal(context, ref),
+          subtitle: isDeletionScheduled
+              ? "Deletion in $deletionDaysLeft day${deletionDaysLeft == 1 ? '' : 's'} — tap to cancel"
+              : "Schedule permanent account removal",
+          onTap: () => showDeleteAccountModal(
+            context,
+            ref,
+            isDeletionScheduled: isDeletionScheduled,
+            deletionDaysLeft: deletionDaysLeft,
+          ),
         ),
         _buildSettingsTile(
           icon: Ionicons.exit_outline,

@@ -42,6 +42,7 @@ class UserModel {
   final AccountType accountType;
   final DateTime? subscriptionExpiry;
   final DateTime? trialExpiry;
+  final DateTime? scheduledDeletionDate;
   final PayFrequency payFrequency;
 
   UserModel({
@@ -57,6 +58,7 @@ class UserModel {
     this.accountType = AccountType.standard,
     this.subscriptionExpiry,
     this.trialExpiry,
+    this.scheduledDeletionDate,
     this.payFrequency = PayFrequency.monthly,
   });
 
@@ -77,6 +79,18 @@ class UserModel {
   /// User can access all features if premium OR trial is still active
   bool get hasAccess => isPremium || isTrialActive;
 
+  /// Account is scheduled for deletion
+  bool get isDeletionScheduled =>
+      scheduledDeletionDate != null &&
+      scheduledDeletionDate!.isAfter(DateTime.now());
+
+  /// Days remaining until account deletion
+  int get deletionDaysLeft {
+    if (scheduledDeletionDate == null) return 0;
+    final diff = scheduledDeletionDate!.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff;
+  }
+
   int get trialDaysLeft {
     if (trialExpiry == null) return 0;
     final diff = trialExpiry!.difference(DateTime.now()).inDays;
@@ -96,6 +110,7 @@ class UserModel {
       'accountType': accountType.name,
       'subscriptionExpiry': subscriptionExpiry,
       'trialExpiry': trialExpiry,
+      'scheduledDeletionDate': scheduledDeletionDate,
       'payFrequency': payFrequency.name,
     };
   }
@@ -123,6 +138,9 @@ class UserModel {
       trialExpiry: map['trialExpiry'] != null
           ? (map['trialExpiry'] as Timestamp).toDate()
           : null,
+      scheduledDeletionDate: map['scheduledDeletionDate'] != null
+          ? (map['scheduledDeletionDate'] as Timestamp).toDate()
+          : null,
       payFrequency: PayFrequency.values.firstWhere(
         (e) => e.name == map['payFrequency'],
         orElse: () => PayFrequency.monthly,
@@ -142,6 +160,7 @@ class UserModel {
     AccountType? accountType,
     DateTime? subscriptionExpiry,
     DateTime? trialExpiry,
+    DateTime? scheduledDeletionDate,
     PayFrequency? payFrequency,
   }) {
     return UserModel(
@@ -157,6 +176,8 @@ class UserModel {
       accountType: accountType ?? this.accountType,
       subscriptionExpiry: subscriptionExpiry ?? this.subscriptionExpiry,
       trialExpiry: trialExpiry ?? this.trialExpiry,
+      scheduledDeletionDate:
+          scheduledDeletionDate ?? this.scheduledDeletionDate,
       payFrequency: payFrequency ?? this.payFrequency,
     );
   }
