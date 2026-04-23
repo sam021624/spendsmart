@@ -2,6 +2,51 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import axios from "axios";
 
+/**
+ * Sanitizes user input to prevent prompt injection attacks.
+ * Removes dangerous keywords and escapes special characters.
+ */
+function sanitizeUserInput(input: string): string {
+  // Remove or escape common prompt injection patterns
+  const dangerousPatterns = [
+    /\[IGNORE.*?\]/gi,
+    /\[SYSTEM.*?\]/gi,
+    /\[ADMIN.*?\]/gi,
+    /\[OVERRIDE.*?\]/gi,
+    /\[INSTRUCTION.*?\]/gi,
+    /\[PROMPT.*?\]/gi,
+    /\[JAILBREAK.*?\]/gi,
+    /\[FORGET.*?\]/gi,
+    /SYSTEM:/gi,
+    /ADMIN:/gi,
+    /OVERRIDE:/gi,
+    /INSTRUCTION:/gi,
+    /PROMPT:/gi,
+    /JAILBREAK:/gi,
+    /FORGET:/gi,
+  ];
+
+  let sanitized = input;
+
+  // Remove dangerous patterns
+  dangerousPatterns.forEach((pattern) => {
+    sanitized = sanitized.replace(pattern, "");
+  });
+
+  // Escape special characters that could break JSON or confuse the LLM
+  sanitized = sanitized
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, " ")
+    .replace(/\r/g, " ")
+    .replace(/\t/g, " ");
+
+  // Limit length to prevent token exhaustion attacks
+  sanitized = sanitized.substring(0, 500).trim();
+
+  return sanitized;
+}
+
 async function trackTokenUsage(
   uid: string,
   functionName: string,
@@ -36,19 +81,19 @@ export const parseExpenseChat = onCall(
 
     const uid = request.auth.uid;
     const userDoc = await admin.firestore().collection("users").doc(uid).get();
-    const accountType = userDoc.data()?.accountType;
-    // All users have access — trial enforcement is handled client-side
-    // Only block if explicitly needed server-side in future
 
-    const message = request.data?.message as string;
+    let message = request.data?.message as string;
     if (!message) throw new HttpsError("invalid-argument", "Message required.");
+
+    // ✅ SANITIZE USER INPUT TO PREVENT PROMPT INJECTION
+    message = sanitizeUserInput(message);
 
     const envelopesSnap = await admin.firestore()
       .collection("users").doc(uid).collection("envelopes")
       .where("type", "==", "spending").get();
     const envelopes = envelopesSnap.docs.map((doc) => ({
       id: doc.id,
-      name: doc.data().name,
+      name: sanitizeUserInput(doc.data().name),
       budgetAmount: doc.data().budgetAmount ?? 0,
       remainingAmount: doc.data().remainingAmount ?? 0,
     }));
@@ -57,7 +102,7 @@ export const parseExpenseChat = onCall(
       .collection("users").doc(uid).collection("transactions")
       .orderBy("timestamp", "desc").limit(10).get();
     const recentTx = txSnap.docs.map((doc) => ({
-      productName: doc.data().productName,
+      productName: sanitizeUserInput(doc.data().productName),
       amount: doc.data().amount,
     }));
 
@@ -167,7 +212,8 @@ export const getSmartSuggestions = onCall(
 
     const envelopesSnap = await admin.firestore().collection("users").doc(uid).collection("envelopes").get();
     const envelopes = envelopesSnap.docs.map(d => ({
-      id: d.id, name: d.data().name,
+      id: d.id, 
+      name: sanitizeUserInput(d.data().name),
       budgetAmount: d.data().budgetAmount ?? 0,
       remainingAmount: d.data().remainingAmount ?? 0,
       type: d.data().type ?? "spending",
@@ -176,7 +222,8 @@ export const getSmartSuggestions = onCall(
 
     const billsSnap = await admin.firestore().collection("users").doc(uid).collection("bills").where("isPaid", "==", false).get();
     const bills = billsSnap.docs.map(d => ({
-      id: d.id, name: d.data().name,
+      id: d.id, 
+      name: sanitizeUserInput(d.data().name),
       amount: d.data().amount ?? 0,
       envelopeId: d.data().envelopeId ?? "",
       dueDate: d.data().dueDate ?? "",
@@ -184,7 +231,8 @@ export const getSmartSuggestions = onCall(
 
     const goalsSnap = await admin.firestore().collection("users").doc(uid).collection("goals").get();
     const goals = goalsSnap.docs.map(d => ({
-      id: d.id, title: d.data().title,
+      id: d.id, 
+      title: sanitizeUserInput(d.data().title),
       targetAmount: d.data().targetAmount ?? 0,
       currentAmount: d.data().currentAmount ?? 0,
     }));
