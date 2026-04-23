@@ -53,22 +53,7 @@ export const getBudgetTip = onCall(
     const userData = userDoc.data() ?? {};
     const isPremium = userData.accountType === "premium";
 
-    // Daily limit for free users
-    if (!isPremium) {
-      const today = new Date();
-      const dateKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-      const usageRef = admin.firestore().collection("users").doc(uid).collection("aiUsage").doc(dateKey);
-      const allowed = await admin.firestore().runTransaction(async (tx) => {
-        const snap = await tx.get(usageRef);
-        const count = snap.exists ? (snap.data()?.count ?? 0) : 0;
-        if (count >= 3) return false;
-        tx.set(usageRef, { count: count + 1 }, { merge: true });
-        return true;
-      });
-      if (!allowed) {
-        return { tip: "You've reached your 3 AI tips for today. Upgrade to Premium for unlimited insights!" };
-      }
-    }
+    // No daily limit — users have 30-day trial access to all features
 
     // Fetch prompt templates from Firestore CMS
     let systemPrompt = DEFAULT_SYSTEM_PROMPT;
