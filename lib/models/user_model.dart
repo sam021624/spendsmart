@@ -44,6 +44,11 @@ class UserModel {
   final DateTime? trialExpiry;
   final DateTime? scheduledDeletionDate;
   final PayFrequency payFrequency;
+  final String? brankasAccessToken;
+  final String? brankasAccountNumber;
+  final String? brankasBankCode;
+  final DateTime? brankasLinkedAt;
+  final DateTime? brankasLastSyncedAt;
 
   UserModel({
     required this.uid,
@@ -60,6 +65,11 @@ class UserModel {
     this.trialExpiry,
     this.scheduledDeletionDate,
     this.payFrequency = PayFrequency.monthly,
+    this.brankasAccessToken,
+    this.brankasAccountNumber,
+    this.brankasBankCode,
+    this.brankasLinkedAt,
+    this.brankasLastSyncedAt,
   });
 
   bool get isPremium =>
@@ -97,6 +107,10 @@ class UserModel {
     return diff < 0 ? 0 : diff;
   }
 
+  /// Bank account is linked
+  bool get isBankLinked =>
+      brankasAccessToken != null && brankasAccessToken!.isNotEmpty;
+
   Map<String, dynamic> toMap() {
     return {
       'username': username,
@@ -112,6 +126,11 @@ class UserModel {
       'trialExpiry': trialExpiry,
       'scheduledDeletionDate': scheduledDeletionDate,
       'payFrequency': payFrequency.name,
+      'brankasAccessToken': brankasAccessToken,
+      'brankasAccountNumber': brankasAccountNumber,
+      'brankasBankCode': brankasBankCode,
+      'brankasLinkedAt': brankasLinkedAt,
+      'brankasLastSyncedAt': brankasLastSyncedAt,
     };
   }
 
@@ -145,6 +164,15 @@ class UserModel {
         (e) => e.name == map['payFrequency'],
         orElse: () => PayFrequency.monthly,
       ),
+      brankasAccessToken: map['brankasAccessToken'],
+      brankasAccountNumber: map['brankasAccountNumber'],
+      brankasBankCode: map['brankasBankCode'],
+      brankasLinkedAt: map['brankasLinkedAt'] != null
+          ? (map['brankasLinkedAt'] as Timestamp).toDate()
+          : null,
+      brankasLastSyncedAt: map['brankasLastSyncedAt'] != null
+          ? (map['brankasLastSyncedAt'] as Timestamp).toDate()
+          : null,
     );
   }
 
@@ -162,6 +190,11 @@ class UserModel {
     DateTime? trialExpiry,
     DateTime? scheduledDeletionDate,
     PayFrequency? payFrequency,
+    String? brankasAccessToken,
+    String? brankasAccountNumber,
+    String? brankasBankCode,
+    DateTime? brankasLinkedAt,
+    DateTime? brankasLastSyncedAt,
   }) {
     return UserModel(
       uid: uid,
@@ -179,6 +212,11 @@ class UserModel {
       scheduledDeletionDate:
           scheduledDeletionDate ?? this.scheduledDeletionDate,
       payFrequency: payFrequency ?? this.payFrequency,
+      brankasAccessToken: brankasAccessToken ?? this.brankasAccessToken,
+      brankasAccountNumber: brankasAccountNumber ?? this.brankasAccountNumber,
+      brankasBankCode: brankasBankCode ?? this.brankasBankCode,
+      brankasLinkedAt: brankasLinkedAt ?? this.brankasLinkedAt,
+      brankasLastSyncedAt: brankasLastSyncedAt ?? this.brankasLastSyncedAt,
     );
   }
 }

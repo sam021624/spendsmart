@@ -12,6 +12,7 @@ import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
+import 'package:spendsmart/views/bank_linking/bank_linking_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
@@ -261,6 +262,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           title: "Payment History",
           subtitle: "View your subscription transactions",
           onTap: () => context.navigateTo(const PaymentHistoryScreen()),
+        ),
+        _buildSettingsTile(
+          icon: user?.isBankLinked ?? false
+              ? Ionicons.checkmark_circle
+              : Ionicons.link_outline,
+          iconColor: user?.isBankLinked ?? false ? Colors.green : null,
+          title: user?.isBankLinked ?? false
+              ? "Bank Account Linked"
+              : "Link Bank Account",
+          titleColor: user?.isBankLinked ?? false ? Colors.green : null,
+          subtitle: user?.isBankLinked ?? false
+              ? "Account: ${user?.brankasAccountNumber ?? 'Unknown'}"
+              : "Connect your bank for auto-sync",
+          onTap: () => context.navigateTo(const BankLinkingScreen()),
         ),
         _buildSettingsTile(
           icon: isPremium ? Ionicons.star : Ionicons.star_outline,

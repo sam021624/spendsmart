@@ -38,6 +38,7 @@ class OnboardingView extends ConsumerWidget {
                 child: Column(
                   children: [
                     _buildCarouselImage(context, ref, slides),
+                    SizedBox(height: 8.h),
                     _buildIndicator(context, ref, slides.length),
                   ],
                 ),
