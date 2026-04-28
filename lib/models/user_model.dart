@@ -44,11 +44,12 @@ class UserModel {
   final DateTime? trialExpiry;
   final DateTime? scheduledDeletionDate;
   final PayFrequency payFrequency;
-  final String? brankasAccessToken;
-  final String? brankasAccountNumber;
-  final String? brankasBankCode;
-  final DateTime? brankasLinkedAt;
-  final DateTime? brankasLastSyncedAt;
+  final String? finverseLoginIdentityToken;
+  final String? finverseLoginIdentityId;
+  final String? finverseAccountNumber;
+  final String? finverseBankName;
+  final DateTime? finverseLinkedAt;
+  final DateTime? finverseLastSyncedAt;
 
   UserModel({
     required this.uid,
@@ -65,11 +66,12 @@ class UserModel {
     this.trialExpiry,
     this.scheduledDeletionDate,
     this.payFrequency = PayFrequency.monthly,
-    this.brankasAccessToken,
-    this.brankasAccountNumber,
-    this.brankasBankCode,
-    this.brankasLinkedAt,
-    this.brankasLastSyncedAt,
+    this.finverseLoginIdentityToken,
+    this.finverseLoginIdentityId,
+    this.finverseAccountNumber,
+    this.finverseBankName,
+    this.finverseLinkedAt,
+    this.finverseLastSyncedAt,
   });
 
   bool get isPremium =>
@@ -109,7 +111,8 @@ class UserModel {
 
   /// Bank account is linked
   bool get isBankLinked =>
-      brankasAccessToken != null && brankasAccessToken!.isNotEmpty;
+      finverseLoginIdentityToken != null &&
+      finverseLoginIdentityToken!.isNotEmpty;
 
   Map<String, dynamic> toMap() {
     return {
@@ -126,11 +129,12 @@ class UserModel {
       'trialExpiry': trialExpiry,
       'scheduledDeletionDate': scheduledDeletionDate,
       'payFrequency': payFrequency.name,
-      'brankasAccessToken': brankasAccessToken,
-      'brankasAccountNumber': brankasAccountNumber,
-      'brankasBankCode': brankasBankCode,
-      'brankasLinkedAt': brankasLinkedAt,
-      'brankasLastSyncedAt': brankasLastSyncedAt,
+      'finverseLoginIdentityToken': finverseLoginIdentityToken,
+      'finverseLoginIdentityId': finverseLoginIdentityId,
+      'finverseAccountNumber': finverseAccountNumber,
+      'finverseBankName': finverseBankName,
+      'finverseLinkedAt': finverseLinkedAt,
+      'finverseLastSyncedAt': finverseLastSyncedAt,
     };
   }
 
@@ -164,14 +168,15 @@ class UserModel {
         (e) => e.name == map['payFrequency'],
         orElse: () => PayFrequency.monthly,
       ),
-      brankasAccessToken: map['brankasAccessToken'],
-      brankasAccountNumber: map['brankasAccountNumber'],
-      brankasBankCode: map['brankasBankCode'],
-      brankasLinkedAt: map['brankasLinkedAt'] != null
-          ? (map['brankasLinkedAt'] as Timestamp).toDate()
+      finverseLoginIdentityToken: map['finverseLoginIdentityToken'],
+      finverseLoginIdentityId: map['finverseLoginIdentityId'],
+      finverseAccountNumber: map['finverseAccountNumber'],
+      finverseBankName: map['finverseBankName'],
+      finverseLinkedAt: map['finverseLinkedAt'] != null
+          ? (map['finverseLinkedAt'] as Timestamp).toDate()
           : null,
-      brankasLastSyncedAt: map['brankasLastSyncedAt'] != null
-          ? (map['brankasLastSyncedAt'] as Timestamp).toDate()
+      finverseLastSyncedAt: map['finverseLastSyncedAt'] != null
+          ? (map['finverseLastSyncedAt'] as Timestamp).toDate()
           : null,
     );
   }
@@ -190,11 +195,12 @@ class UserModel {
     DateTime? trialExpiry,
     DateTime? scheduledDeletionDate,
     PayFrequency? payFrequency,
-    String? brankasAccessToken,
-    String? brankasAccountNumber,
-    String? brankasBankCode,
-    DateTime? brankasLinkedAt,
-    DateTime? brankasLastSyncedAt,
+    String? finverseLoginIdentityToken,
+    String? finverseLoginIdentityId,
+    String? finverseAccountNumber,
+    String? finverseBankName,
+    DateTime? finverseLinkedAt,
+    DateTime? finverseLastSyncedAt,
   }) {
     return UserModel(
       uid: uid,
@@ -212,11 +218,15 @@ class UserModel {
       scheduledDeletionDate:
           scheduledDeletionDate ?? this.scheduledDeletionDate,
       payFrequency: payFrequency ?? this.payFrequency,
-      brankasAccessToken: brankasAccessToken ?? this.brankasAccessToken,
-      brankasAccountNumber: brankasAccountNumber ?? this.brankasAccountNumber,
-      brankasBankCode: brankasBankCode ?? this.brankasBankCode,
-      brankasLinkedAt: brankasLinkedAt ?? this.brankasLinkedAt,
-      brankasLastSyncedAt: brankasLastSyncedAt ?? this.brankasLastSyncedAt,
+      finverseLoginIdentityToken:
+          finverseLoginIdentityToken ?? this.finverseLoginIdentityToken,
+      finverseLoginIdentityId:
+          finverseLoginIdentityId ?? this.finverseLoginIdentityId,
+      finverseAccountNumber:
+          finverseAccountNumber ?? this.finverseAccountNumber,
+      finverseBankName: finverseBankName ?? this.finverseBankName,
+      finverseLinkedAt: finverseLinkedAt ?? this.finverseLinkedAt,
+      finverseLastSyncedAt: finverseLastSyncedAt ?? this.finverseLastSyncedAt,
     );
   }
 }

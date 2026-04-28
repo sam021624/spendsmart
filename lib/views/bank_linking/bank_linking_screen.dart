@@ -19,49 +19,66 @@ class BankLinkingScreen extends ConsumerStatefulWidget {
 class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
   bool _isLoading = false;
 
-  // Brankas supported banks in Philippines
-  final List<Map<String, String>> _banks = [
-    {
-      'code': 'DUMMY_BANK_PERSONAL',
-      'name': 'Brankas Test Bank (Sandbox)',
-      'icon': '🧪',
-    },
-    {'code': 'BDO_PERSONAL', 'name': 'BDO Unibank', 'icon': '🏦'},
-    {'code': 'BPI_PERSONAL', 'name': 'BPI', 'icon': '🏦'},
-    {'code': 'METROBANK_PERSONAL', 'name': 'Metrobank', 'icon': '🏦'},
-    {'code': 'UNIONBANK_PERSONAL', 'name': 'UnionBank', 'icon': '🏦'},
-    {'code': 'RCBC_PERSONAL', 'name': 'RCBC', 'icon': '🏦'},
+  // Finverse institution IDs for Philippines banks.
+  // Leave institutionId null to let Finverse show the full bank picker.
+  final List<Map<String, String?>> _banks = [
+    {'id': null, 'name': 'Browse All Banks', 'icon': '🏦'},
+    {'id': 'testbank', 'name': 'Testbank (Sandbox)', 'icon': '🧪'},
+    {'id': 'bdoph', 'name': 'BDO Unibank', 'icon': '🏦'},
+    {'id': 'bpi', 'name': 'BPI', 'icon': '🏦'},
+    {'id': 'metrobank-web', 'name': 'Metrobank', 'icon': '🏦'},
+    {'id': 'unionbank-ph', 'name': 'UnionBank', 'icon': '🏦'},
+    {'id': 'rcbc', 'name': 'RCBC', 'icon': '🏦'},
+    {'id': 'security-bank', 'name': 'Security Bank', 'icon': '🏦'},
+    {'id': 'gcash', 'name': 'GCash', 'icon': '💙'},
+    {'id': 'maya', 'name': 'Maya', 'icon': '💚'},
+    {'id': 'landbank', 'name': 'Landbank', 'icon': '🏦'},
   ];
 
-  Future<void> _handleBankSelection(String bankCode) async {
+  Future<void> _handleBankSelection(String? institutionId) async {
     setState(() => _isLoading = true);
 
     try {
       final bankLinkingService = ref.read(bankLinkingServiceProvider);
-      final result = await bankLinkingService.initiateBankLinking(bankCode);
+      final result = await bankLinkingService.initiateBankLinking(
+        institutionId: institutionId,
+      );
 
-      if (mounted) {
-        final loginUrl = result['loginUrl'] as String;
-        final referenceId = result['referenceId'] as String;
+      if (!mounted) return;
 
-        // Navigate to WebView for OAuth flow
+      final loginUrl = result['loginUrl'] as String;
+
+      // Navigate to WebView for Finverse Link UI
+      final callbackCode = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => BankLoginWebView(
+            loginUrl: loginUrl,
+            referenceId: result['referenceId'] as String,
+          ),
+        ),
+      );
+
+      if (callbackCode != null && callbackCode.isNotEmpty && mounted) {
+        setState(() => _isLoading = true);
+
+        // Exchange the code for a login identity token
+        final linkResult = await bankLinkingService.completeBankLinking(
+          callbackCode,
+        );
+
         if (mounted) {
-          final success = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => BankLoginWebView(
-                loginUrl: loginUrl,
-                referenceId: referenceId,
-              ),
-            ),
-          );
-
-          if (success == true && mounted) {
+          if (linkResult['success'] == true) {
             WidgetSnackbar.showSuccess(
               context: context,
               message: "Bank account linked successfully!",
             );
             Navigator.pop(context, true);
+          } else {
+            WidgetSnackbar.showError(
+              context: context,
+              message: "Failed to complete bank linking.",
+            );
           }
         }
       }
@@ -73,9 +90,7 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -127,7 +142,7 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
                     SizedBox(height: 8.h),
                     WidgetText(
                       text:
-                          "Connect your bank account to automatically sync transactions and balance.",
+                          "Connect your bank account to automatically sync transactions and balance. Powered by Finverse.",
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
@@ -150,12 +165,12 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
                 itemBuilder: (context, index) {
                   final bank = _banks[index];
                   return _buildBankTile(
-                    bankCode: bank['code']!,
+                    institutionId: bank['id'],
                     bankName: bank['name']!,
                     icon: bank['icon']!,
                     onTap: _isLoading
                         ? null
-                        : () => _handleBankSelection(bank['code']!),
+                        : () => _handleBankSelection(bank['id']),
                   );
                 },
               ),
@@ -180,22 +195,22 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
                     SizedBox(height: 8.h),
                     _buildInfoItem(
                       "1. Select your bank",
-                      "Choose from supported banks",
+                      "Choose from supported PH banks",
                     ),
                     SizedBox(height: 6.h),
                     _buildInfoItem(
                       "2. Authenticate",
-                      "Log in securely with your bank credentials",
+                      "Log in securely via your bank's portal",
                     ),
                     SizedBox(height: 6.h),
                     _buildInfoItem(
                       "3. Authorize",
-                      "Grant SpendSmart permission to access your data",
+                      "Grant SpendSmart read-only access to your data",
                     ),
                     SizedBox(height: 6.h),
                     _buildInfoItem(
                       "4. Sync",
-                      "Your transactions sync automatically",
+                      "Transactions and balance sync automatically",
                     ),
                   ],
                 ),
@@ -208,7 +223,7 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
   }
 
   Widget _buildBankTile({
-    required String bankCode,
+    required String? institutionId,
     required String bankName,
     required String icon,
     VoidCallback? onTap,
@@ -229,20 +244,10 @@ class _BankLinkingScreenState extends ConsumerState<BankLinkingScreen> {
             children: [
               Text(icon, style: TextStyle(fontSize: 24.sp)),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WidgetText(
-                      text: bankName,
-                      fontSize: 13.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    WidgetText(
-                      text: "Code: $bankCode",
-                      fontSize: 10.sp,
-                      textColor: Colors.grey,
-                    ),
-                  ],
+                child: WidgetText(
+                  text: bankName,
+                  fontSize: 13.sp,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
               if (_isLoading)

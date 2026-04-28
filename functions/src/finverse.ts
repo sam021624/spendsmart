@@ -1,0 +1,279 @@
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import * as admin from "firebase-admin";
+import axios from "axios";
+
+const FINVERSE_SANDBOX_HOST = "https://api.prod.finverse.net";
+
+/**
+ * Gets a Finverse customer access token using client credentials.
+ * This is a server-side token used to call Finverse APIs on behalf of the app.
+ */
+async function getCustomerAccessToken(): Promise<string> {
+  const clientId = (process.env.FINVERSE_CLIENT_ID || "").trim();
+  const clientSecret = (process.env.FINVERSE_CLIENT_SECRET || "").trim();
+
+  if (!clientId || !clientSecret) {
+    throw new HttpsError("internal", "Finverse credentials not configured.");
+  }
+
+  const response = await axios.post(
+    `${FINVERSE_SANDBOX_HOST}/auth/customer/token`,
+    {
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "client_credentials",
+    },
+    { headers: { "Content-Type": "application/json" } }
+  );
+
+  return response.data.access_token as string;
+}
+
+/**
+ * Initiates bank account linking via Finverse.
+ * Returns a link_url where the user authenticates with their bank.
+ */
+export const initiateBankLinking = onCall(
+  { secrets: ["FINVERSE_CLIENT_ID", "FINVERSE_CLIENT_SECRET"], timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
+
+    const uid = request.auth.uid;
+    const institutionId = request.data?.institutionId as string | undefined;
+
+    try {
+      console.log(`[initiateBankLinking] Starting for uid=${uid}, institutionId=${institutionId ?? "none"}`);
+
+      const customerToken = await getCustomerAccessToken();
+      const clientId = (process.env.FINVERSE_CLIENT_ID || "").trim();
+      const redirectUri = `https://spendsmart-5b05d.web.app/bank-callback`;
+
+      const response = await axios.post(
+        `${FINVERSE_SANDBOX_HOST}/link/token`,
+        {
+          client_id: clientId,
+          user_id: uid,
+          redirect_uri: redirectUri,
+          state: uid,
+          response_mode: "query",
+          response_type: "code",
+          grant_type: "client_credentials",
+          ui_mode: "redirect",
+          ...(institutionId ? { institution_id: institutionId } : {}),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${customerToken}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      const linkUrl = response.data.link_url as string;
+
+      console.log(`[initiateBankLinking] Got link URL for uid=${uid}`);
+
+      // Store the linking initiation timestamp
+      await admin.firestore().collection("users").doc(uid).update({
+        finverseLinkingInitiatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return { loginUrl: linkUrl, referenceId: uid };
+    } catch (error: any) {
+      const errorMsg = error.response?.data ?? error.message ?? String(error);
+      console.error("[initiateBankLinking] Error:", JSON.stringify(errorMsg));
+      throw new HttpsError("internal", `Failed to initiate bank linking: ${JSON.stringify(errorMsg)}`);
+    }
+  }
+);
+
+/**
+ * Completes bank account linking after user authenticates via Finverse Link UI.
+ * Exchanges the authorization code for a login identity access token,
+ * then fetches account info.
+ */
+export const completeBankLinking = onCall(
+  { secrets: ["FINVERSE_CLIENT_ID", "FINVERSE_CLIENT_SECRET"], timeoutSeconds: 60 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
+
+    const uid = request.auth.uid;
+    const code = request.data?.code as string;
+
+    if (!code) {
+      throw new HttpsError("invalid-argument", "Authorization code required.");
+    }
+
+    try {
+      console.log(`[completeBankLinking] Exchanging code for uid=${uid}`);
+
+      const clientId = (process.env.FINVERSE_CLIENT_ID || "").trim();
+      const redirectUri = `https://spendsmart-5b05d.web.app/bank-callback`;
+
+      // First get a customer access token
+      const customerToken = await getCustomerAccessToken();
+
+      // Exchange authorization code for login identity access token
+      const tokenResponse = await axios.post(
+        `${FINVERSE_SANDBOX_HOST}/auth/token`,
+        new URLSearchParams({
+          client_id: clientId,
+          code: code,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+        }),
+        {
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            Authorization: `Bearer ${customerToken}`,
+          },
+        }
+      );
+
+      const loginIdentityToken = tokenResponse.data.access_token as string;
+      const loginIdentityId = tokenResponse.data.login_identity_id as string;
+
+      console.log(`[completeBankLinking] Got login identity token, id=${loginIdentityId}`);
+
+      // Poll login identity status until data is ready (max 30s)
+      let status = "";
+      for (let i = 0; i < 10; i++) {
+        const identityResp = await axios.get(
+          `${FINVERSE_SANDBOX_HOST}/login_identity`,
+          { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+        );
+        status = identityResp.data.login_identity?.status ?? "";
+        if (
+          status === "DATA_RETRIEVAL_COMPLETE" ||
+          status === "DATA_RETRIEVAL_PARTIALLY_SUCCESSFUL" ||
+          status === "ERROR"
+        ) break;
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+
+      console.log(`[completeBankLinking] Login identity status=${status}`);
+
+      // Fetch accounts
+      const accountsResp = await axios.get(
+        `${FINVERSE_SANDBOX_HOST}/accounts`,
+        { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+      );
+
+      const accounts = accountsResp.data.accounts ?? [];
+      const primaryAccount = accounts[0];
+      const accountNumber = primaryAccount?.account_number?.number ?? "unknown";
+      const bankName = primaryAccount?.institution_name ?? "unknown";
+
+      // Store login identity token and account info in Firestore
+      await admin.firestore().collection("users").doc(uid).update({
+        finverseLoginIdentityToken: loginIdentityToken,
+        finverseLoginIdentityId: loginIdentityId,
+        finverseAccountNumber: accountNumber,
+        finverseBankName: bankName,
+        finverseLinkedAt: admin.firestore.FieldValue.serverTimestamp(),
+        finverseLinkToken: admin.firestore.FieldValue.delete(),
+      });
+
+      return { success: true, message: "Bank account linked successfully.", bankName, accountNumber };
+    } catch (error: any) {
+      const errorMsg = error.response?.data ?? error.message ?? String(error);
+      console.error("[completeBankLinking] Error:", JSON.stringify(errorMsg));
+      throw new HttpsError("internal", `Failed to complete bank linking: ${JSON.stringify(errorMsg)}`);
+    }
+  }
+);
+
+/**
+ * Fetches bank account balance and recent transactions from Finverse.
+ */
+export const getBankData = onCall(
+  { secrets: ["FINVERSE_CLIENT_ID", "FINVERSE_CLIENT_SECRET"], timeoutSeconds: 60 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
+
+    const uid = request.auth.uid;
+    const userDoc = await admin.firestore().collection("users").doc(uid).get();
+    const userData = userDoc.data();
+
+    if (!userData?.finverseLoginIdentityToken) {
+      throw new HttpsError("failed-precondition", "Bank account not linked.");
+    }
+
+    const loginIdentityToken = userData.finverseLoginIdentityToken as string;
+
+    try {
+      console.log(`[getBankData] Fetching for uid=${uid}`);
+
+      // Get accounts with balances
+      const accountsResp = await axios.get(
+        `${FINVERSE_SANDBOX_HOST}/accounts`,
+        { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+      );
+
+      const accounts = accountsResp.data.accounts ?? [];
+      const primaryAccount = accounts[0];
+      const balance = primaryAccount?.balance?.available ?? primaryAccount?.balance?.current ?? 0;
+      const currency = primaryAccount?.balance?.currency ?? "PHP";
+
+      // Get transactions (last 90 days, up to 500)
+      const txResp = await axios.get(
+        `${FINVERSE_SANDBOX_HOST}/transactions?limit=500&offset=0`,
+        { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+      );
+
+      const transactions = (txResp.data.transactions ?? []).map((tx: any) => ({
+        id: tx.transaction_id,
+        date: tx.date,
+        description: tx.description,
+        amount: Math.abs(tx.amount),
+        type: tx.amount < 0 ? "debit" : "credit",
+        currency: tx.currency,
+        category: tx.category,
+      }));
+
+      console.log(`[getBankData] Fetched ${transactions.length} transactions, balance=${balance}`);
+
+      // Update last sync time
+      await admin.firestore().collection("users").doc(uid).update({
+        finverseLastSyncedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return { balance, currency, transactions };
+    } catch (error: any) {
+      const errorMsg = error.response?.data ?? error.message ?? String(error);
+      console.error("[getBankData] Error:", JSON.stringify(errorMsg));
+      throw new HttpsError("internal", "Failed to fetch bank data.");
+    }
+  }
+);
+
+/**
+ * Unlinks bank account (removes Finverse tokens from Firestore).
+ */
+export const unlinkBankAccount = onCall(
+  { timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Login required.");
+
+    const uid = request.auth.uid;
+
+    try {
+      console.log(`[unlinkBankAccount] Unlinking for uid=${uid}`);
+
+      await admin.firestore().collection("users").doc(uid).update({
+        finverseLoginIdentityToken: admin.firestore.FieldValue.delete(),
+        finverseLoginIdentityId: admin.firestore.FieldValue.delete(),
+        finverseAccountNumber: admin.firestore.FieldValue.delete(),
+        finverseBankName: admin.firestore.FieldValue.delete(),
+        finverseLinkedAt: admin.firestore.FieldValue.delete(),
+        finverseLastSyncedAt: admin.firestore.FieldValue.delete(),
+        finverseLinkToken: admin.firestore.FieldValue.delete(),
+      });
+
+      return { success: true, message: "Bank account unlinked." };
+    } catch (error: any) {
+      console.error("[unlinkBankAccount] Error:", error.message);
+      throw new HttpsError("internal", "Failed to unlink bank account.");
+    }
+  }
+);

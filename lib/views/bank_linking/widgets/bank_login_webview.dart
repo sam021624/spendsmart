@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:spendsmart/common/widgets/widget_snackbar.dart';
-import 'package:spendsmart/services/bank_linking_service.dart';
 
-class BankLoginWebView extends ConsumerStatefulWidget {
+/// WebView that hosts the Finverse Link UI.
+/// When Finverse redirects back to the callback URL, it extracts the
+/// authorization `code` query param and pops with it.
+/// The parent screen is responsible for calling completeBankLinking(code).
+class BankLoginWebView extends StatefulWidget {
   final String loginUrl;
   final String referenceId;
 
@@ -16,12 +17,13 @@ class BankLoginWebView extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<BankLoginWebView> createState() => _BankLoginWebViewState();
+  State<BankLoginWebView> createState() => _BankLoginWebViewState();
 }
 
-class _BankLoginWebViewState extends ConsumerState<BankLoginWebView> {
+class _BankLoginWebViewState extends State<BankLoginWebView> {
   late WebViewController _webViewController;
-  bool _isLoading = false;
+  bool _isLoading = true;
+  bool _initialLoadDone = false;
 
   @override
   void initState() {
@@ -35,19 +37,25 @@ class _BankLoginWebViewState extends ConsumerState<BankLoginWebView> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
-            setState(() => _isLoading = true);
+            debugPrint('[BankLoginWebView] Page started: $url');
+            if (!_initialLoadDone) {
+              setState(() => _isLoading = true);
+            }
             _checkForCallback(url);
           },
           onPageFinished: (String url) {
-            setState(() => _isLoading = false);
+            debugPrint('[BankLoginWebView] Page finished: $url');
+            if (mounted) {
+              setState(() {
+                _isLoading = false;
+                _initialLoadDone = true;
+              });
+            }
           },
           onWebResourceError: (WebResourceError error) {
-            debugPrint('WebView error: ${error.description}');
-            if (mounted) {
-              WidgetSnackbar.showError(
-                context: context,
-                message: "Failed to load bank login page",
-              );
+            // Ignore sub-resource errors (ads, fonts, etc.) — only care about main frame
+            if (error.isForMainFrame == true) {
+              debugPrint('WebView main frame error: ${error.description}');
             }
           },
         ),
@@ -56,33 +64,24 @@ class _BankLoginWebViewState extends ConsumerState<BankLoginWebView> {
   }
 
   void _checkForCallback(String url) {
-    // Check if user has completed bank authentication
-    if (url.contains('bank-callback')) {
-      _completeAuthentication();
+    // Finverse redirects to our callback URL with ?code=xxx after auth
+    if (!url.contains('bank-callback')) return;
+
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+
+    final code = uri.queryParameters['code'];
+    final error = uri.queryParameters['error'];
+
+    if (error != null) {
+      debugPrint('[BankLoginWebView] Finverse error: $error');
+      if (mounted) Navigator.pop(context, null);
+      return;
     }
-  }
 
-  Future<void> _completeAuthentication() async {
-    try {
-      final bankLinkingService = ref.read(bankLinkingServiceProvider);
-      final success = await bankLinkingService.completeBankLinking(
-        widget.referenceId,
-      );
-
-      if (mounted) {
-        if (success) {
-          Navigator.pop(context, true);
-        } else {
-          WidgetSnackbar.showError(
-            context: context,
-            message: "Failed to complete bank linking",
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        WidgetSnackbar.showError(context: context, message: "Error: $e");
-      }
+    if (code != null && code.isNotEmpty) {
+      debugPrint('[BankLoginWebView] Got auth code, popping');
+      if (mounted) Navigator.pop(context, code);
     }
   }
 

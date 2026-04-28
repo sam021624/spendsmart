@@ -8,4 +8,4 @@ export * from "./notifications";
 export * from "./otp";
 export * from "./budget_tip";
 export * from "./account_deletion";
-export * from "./brankas";
+export * from "./finverse";

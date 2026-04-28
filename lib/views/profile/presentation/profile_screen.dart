@@ -273,7 +273,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               : "Link Bank Account",
           titleColor: user?.isBankLinked ?? false ? Colors.green : null,
           subtitle: user?.isBankLinked ?? false
-              ? "Account: ${user?.brankasAccountNumber ?? 'Unknown'}"
+              ? "Account: ${user?.finverseAccountNumber ?? 'Unknown'}"
               : "Connect your bank for auto-sync",
           onTap: () => context.navigateTo(const BankLinkingScreen()),
         ),

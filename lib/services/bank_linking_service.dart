@@ -5,12 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class BankLinkingService {
   final FirebaseFunctions _functions = FirebaseFunctions.instance;
 
-  /// Initiates bank account linking flow
-  /// Returns login URL and reference ID
-  Future<Map<String, dynamic>> initiateBankLinking(String bankCode) async {
+  /// Initiates bank account linking via Finverse.
+  /// Returns loginUrl (Finverse Link UI) and referenceId (link token).
+  /// Pass optional institutionId to pre-select a bank.
+  Future<Map<String, dynamic>> initiateBankLinking({
+    String? institutionId,
+  }) async {
     try {
       final callable = _functions.httpsCallable('initiateBankLinking');
-      final result = await callable.call({'bankCode': bankCode});
+      final result = await callable.call({
+        if (institutionId != null) 'institutionId': institutionId,
+      });
       return {
         'loginUrl': result.data['loginUrl'] as String,
         'referenceId': result.data['referenceId'] as String,
@@ -21,25 +26,30 @@ class BankLinkingService {
     }
   }
 
-  /// Completes bank account linking after user authenticates
-  Future<bool> completeBankLinking(String referenceId) async {
+  /// Completes bank account linking after user authenticates via Finverse Link UI.
+  /// Pass the authorization code returned in the callback URL.
+  Future<Map<String, dynamic>> completeBankLinking(String code) async {
     try {
       final callable = _functions.httpsCallable('completeBankLinking');
-      final result = await callable.call({'referenceId': referenceId});
-      return result.data['success'] as bool;
+      final result = await callable.call({'code': code});
+      return {
+        'success': result.data['success'] as bool,
+        'bankName': result.data['bankName'] as String? ?? '',
+        'accountNumber': result.data['accountNumber'] as String? ?? '',
+      };
     } on FirebaseFunctionsException catch (e) {
       debugPrint('[BankLinkingService] Error: ${e.message}');
       rethrow;
     }
   }
 
-  /// Fetches bank account balance and transactions
+  /// Fetches bank account balance and recent transactions from Finverse.
   Future<Map<String, dynamic>> getBankData() async {
     try {
       final callable = _functions.httpsCallable('getBankData');
       final result = await callable.call();
       return {
-        'balance': result.data['balance'] as double,
+        'balance': (result.data['balance'] as num).toDouble(),
         'currency': result.data['currency'] as String,
         'transactions': List<Map<String, dynamic>>.from(
           (result.data['transactions'] as List).map(
@@ -53,7 +63,7 @@ class BankLinkingService {
     }
   }
 
-  /// Unlinks bank account
+  /// Unlinks bank account (removes Finverse tokens).
   Future<bool> unlinkBankAccount() async {
     try {
       final callable = _functions.httpsCallable('unlinkBankAccount');
