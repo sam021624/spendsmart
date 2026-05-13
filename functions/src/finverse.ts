@@ -161,8 +161,9 @@ export const completeBankLinking = onCall(
 
       const accounts = accountsResp.data.accounts ?? [];
       const primaryAccount = accounts[0];
-      const accountNumber = primaryAccount?.account_number?.number ?? "unknown";
-      const bankName = primaryAccount?.institution_name ?? "unknown";
+      console.log(`[completeBankLinking] Raw account:`, JSON.stringify(primaryAccount ?? {}));
+      const accountNumber = primaryAccount?.account_number_masked ?? primaryAccount?.account_number?.number ?? primaryAccount?.account_number ?? "unknown";
+      const bankName = primaryAccount?.account_name ?? primaryAccount?.institution?.name ?? primaryAccount?.institution_name ?? "unknown";
 
       // Store login identity token and account info in Firestore
       await admin.firestore().collection("users").doc(uid).update({
@@ -212,8 +213,13 @@ export const getBankData = onCall(
 
       const accounts = accountsResp.data.accounts ?? [];
       const primaryAccount = accounts[0];
-      const balance = primaryAccount?.balance?.available ?? primaryAccount?.balance?.current ?? 0;
-      const currency = primaryAccount?.balance?.currency ?? "PHP";
+      console.log(`[getBankData] Raw account:`, JSON.stringify(primaryAccount ?? {}));
+      const balanceObj = primaryAccount?.balance ?? {};
+      const balance = parseFloat(balanceObj?.value ?? balanceObj?.available ?? balanceObj?.current ?? 0) || 0;
+      const currency = "PHP";
+      const bankName = primaryAccount?.account_name ?? primaryAccount?.institution?.name ?? primaryAccount?.institution_name ?? "Unknown";
+      const accountNumber = primaryAccount?.account_number_masked ?? primaryAccount?.account_number?.number ?? primaryAccount?.account_number ?? "Unknown";
+      console.log(`[getBankData] balance=${balance}, currency=${currency}, bankName=${bankName}, accountNumber=${accountNumber}`);
 
       // Get transactions (last 90 days, up to 500)
       const txResp = await axios.get(
@@ -221,15 +227,18 @@ export const getBankData = onCall(
         { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
       );
 
-      const transactions = (txResp.data.transactions ?? []).map((tx: any) => ({
-        id: tx.transaction_id,
-        date: tx.date,
-        description: tx.description,
-        amount: Math.abs(tx.amount),
-        type: tx.amount < 0 ? "debit" : "credit",
-        currency: tx.currency,
-        category: tx.category,
-      }));
+      const transactions = (txResp.data.transactions ?? []).map((tx: any) => {
+        const rawAmount = parseFloat(tx.amount?.value ?? tx.amount ?? tx.value ?? 0) || 0;
+        return {
+          id: tx.transaction_id ?? "",
+          date: tx.date ?? tx.transaction_date ?? "",
+          description: tx.description ?? tx.transaction_description ?? "",
+          amount: Math.abs(rawAmount),
+          type: rawAmount < 0 ? "debit" : "credit",
+          currency: "PHP",
+          category: tx.category ?? null,
+        };
+      });
 
       console.log(`[getBankData] Fetched ${transactions.length} transactions, balance=${balance}`);
 
@@ -238,7 +247,7 @@ export const getBankData = onCall(
         finverseLastSyncedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      return { balance, currency, transactions };
+      return { balance, currency, bankName, accountNumber, transactions };
     } catch (error: any) {
       const errorMsg = error.response?.data ?? error.message ?? String(error);
       console.error("[getBankData] Error:", JSON.stringify(errorMsg));
