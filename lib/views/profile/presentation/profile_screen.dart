@@ -13,6 +13,7 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
 import 'package:spendsmart/views/bank_linking/bank_linking_screen.dart';
+import 'package:spendsmart/views/bank_linking/bank_dashboard_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
@@ -275,7 +276,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: user?.isBankLinked ?? false
               ? "Account: ${user?.finverseAccountNumber ?? 'Unknown'}"
               : "Connect your bank for auto-sync",
-          onTap: () => context.navigateTo(const BankLinkingScreen()),
+          onTap: () {
+            if (user?.isBankLinked ?? false) {
+              // Navigate to Bank Dashboard if already linked
+              context.navigateTo(const BankDashboardScreen());
+            } else {
+              // Navigate to Bank Linking if not linked
+              context.navigateTo(const BankLinkingScreen());
+            }
+          },
         ),
         _buildSettingsTile(
           icon: isPremium ? Ionicons.star : Ionicons.star_outline,
