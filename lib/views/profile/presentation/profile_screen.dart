@@ -22,6 +22,7 @@ import 'package:spendsmart/views/profile/presentation/notifications_settings_scr
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
@@ -263,6 +264,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           title: "Payment History",
           subtitle: "View your subscription transactions",
           onTap: () => context.navigateTo(const PaymentHistoryScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.wallet_outline,
+          title: "Wallets",
+          subtitle: "View your wallets",
+          onTap: () => context.navigateTo(const WalletScreen()),
         ),
         _buildSettingsTile(
           icon: user?.isBankLinked ?? false

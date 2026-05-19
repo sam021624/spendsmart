@@ -12,6 +12,9 @@ enum ActivityType {
   goalAllocated,
   savingsDeposited,
   categoryChanged,
+  walletCreated,
+  walletDeleted,
+  walletTransfer,
 }
 
 class ActivityLogService {

@@ -3,18 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
-import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
-import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/goal/presentation/goal_screen.dart';
 import 'package:spendsmart/views/home/trial_expired_gate.dart';
+import 'package:spendsmart/views/home/widgets/transaction_selector_sheet.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
 
@@ -116,7 +113,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: 'add_expense',
-        onPressed: () => _showTransactionModal(context),
+        onPressed: () => showTransactionSelectorSheet(context),
         backgroundColor: AppColors.primary,
         shape: const CircleBorder(),
         child: const Icon(Ionicons.add, size: 30, color: Colors.white),
@@ -184,153 +181,6 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
           ),
           WidgetText(text: label, fontSize: 10.sp),
         ],
-      ),
-    );
-  }
-
-  void _showTransactionModal(BuildContext context) {
-    final TextEditingController amountController = TextEditingController();
-    final TextEditingController productNameController = TextEditingController();
-
-    final ValueNotifier<String?> selectedId = ValueNotifier<String?>(null);
-    final ValueNotifier<double> selectedBudget = ValueNotifier<double>(0.0);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => Consumer(
-        builder: (context, ref, child) {
-          final envelopesAsync = ref.watch(envelopesStreamProvider);
-
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20.w,
-              right: 20.w,
-              top: 20.h,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetText(
-                  text: "Log Expense",
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                SizedBox(height: 16.h),
-                WidgetTextField(
-                  controller: productNameController,
-                  hintText: "What did you buy? (e.g. Starbucks)",
-                  iconData: Ionicons.create_outline,
-                ),
-                SizedBox(height: 12.h),
-                WidgetTextField(
-                  controller: amountController,
-                  hintText: "0.00",
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  iconData: Ionicons.cash_outline,
-                ),
-                SizedBox(height: 12.h),
-
-                envelopesAsync.when(
-                  data: (envelopes) {
-                    final spendingEnvelopes = envelopes
-                        .where((env) => env.type == 'spending')
-                        .toList();
-
-                    return DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Ionicons.wallet_outline,
-                          color: AppColors.primary,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15.r),
-                        ),
-                        hintText: "Select Spending Category",
-                      ),
-                      items: spendingEnvelopes.map((env) {
-                        final bool isZero = env.budgetAmount <= 0;
-                        return DropdownMenuItem(
-                          value: env.id,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              WidgetText(text: env.name, fontSize: 14.sp),
-                              if (isZero)
-                                WidgetText(
-                                  text: "(Unallocated)",
-                                  fontSize: 10.sp,
-                                  textColor: Colors.redAccent,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        selectedId.value = val;
-                        final match = spendingEnvelopes.firstWhere(
-                          (e) => e.id == val,
-                        );
-                        selectedBudget.value = match.budgetAmount;
-                      },
-                    );
-                  },
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => const WidgetText(
-                    text: "Error loading categories",
-                    textColor: Colors.red,
-                  ),
-                ),
-
-                SizedBox(height: 20.h),
-
-                ValueListenableBuilder<double>(
-                  valueListenable: selectedBudget,
-                  builder: (context, budget, child) {
-                    final bool isBlocked =
-                        budget <= 0 && selectedId.value != null;
-
-                    return WidgetButton(
-                      text: isBlocked
-                          ? "Allocate Budget First"
-                          : "Deduct from Envelope",
-                      onPressed: isBlocked
-                          ? null
-                          : () async {
-                              final amount = CurrencyInputFormatter.parse(
-                                amountController.text,
-                              );
-
-                              if (selectedId.value != null && amount > 0) {
-                                await ref
-                                    .read(envelopeServiceProvider)!
-                                    .addTransaction(
-                                      envelopeId: selectedId.value!,
-                                      amount: amount,
-                                      productName: productNameController.text,
-                                    );
-                                if (context.mounted) Navigator.pop(context);
-                              }
-                            },
-                    );
-                  },
-                ),
-              ],
-            ),
-          );
-        },
       ),
     );
   }

@@ -40,4 +40,14 @@ class EnvelopeModel {
     isPaid: map['isPaid'] ?? false,
     dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate']) : null,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EnvelopeModel &&
+          runtimeType == other.runtimeType &&
+          id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
 }

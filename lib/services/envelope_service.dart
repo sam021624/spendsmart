@@ -213,16 +213,22 @@ class EnvelopeService {
       });
     });
 
-    await ActivityLogService.log(
-      type: ActivityType.expenseLogged,
-      description:
-          'Logged expense "$productName" for \u20B1${amount.toStringAsFixed(2)}',
-      metadata: {
-        'envelopeId': envelopeId,
-        'amount': amount,
-        'productName': productName,
-      },
-    );
+    // Activity log is best-effort — don't let a logging failure
+    // propagate to callers when the actual transaction succeeded.
+    try {
+      await ActivityLogService.log(
+        type: ActivityType.expenseLogged,
+        description:
+            'Logged expense "$productName" for \u20B1${amount.toStringAsFixed(2)}',
+        metadata: {
+          'envelopeId': envelopeId,
+          'amount': amount,
+          'productName': productName,
+        },
+      );
+    } catch (_) {
+      // Non-critical: swallow activity log failures.
+    }
   }
 
   Stream<List<Map<String, dynamic>>> getTransactions() {
@@ -258,6 +264,116 @@ class EnvelopeService {
         'timestamp': FieldValue.serverTimestamp(),
       });
     });
+  }
+
+  /// Increments the user's [monthlyIncome] field by [amount].
+  Future<void> depositIncome({required double amount}) async {
+    await _firestore.collection('users').doc(uid).update({
+      'monthlyIncome': FieldValue.increment(amount),
+    });
+  }
+
+  /// Pure function — computes per-envelope deltas for the 50/30/20 rule.
+  ///
+  /// Returns a record with:
+  /// - [needsDeltas]: map of envelopeId → amount to add (50% of income,
+  ///   distributed proportionally by [budgetAmount])
+  /// - [wantsDeltas]: map of envelopeId → amount to add (30% of income,
+  ///   distributed proportionally by [budgetAmount])
+  /// - [savingsPortion]: 20% of income, rounded to 2 decimal places
+  ///
+  /// If [needsEnvelopes] or [wantsEnvelopes] is empty, the corresponding
+  /// delta map is empty (the caller handles the unallocated portion).
+  static ({
+    Map<String, double> needsDeltas,
+    Map<String, double> wantsDeltas,
+    double savingsPortion,
+  })
+  compute5030Allocation({
+    required double incomeAmount,
+    required List<EnvelopeModel> needsEnvelopes,
+    required List<EnvelopeModel> wantsEnvelopes,
+  }) {
+    double round2(double v) => (v * 100).roundToDouble() / 100;
+
+    final needsPortion = round2(incomeAmount * 0.50);
+    final wantsPortion = round2(incomeAmount * 0.30);
+    final savingsPortion = round2(incomeAmount * 0.20);
+
+    Map<String, double> distribute(
+      double portion,
+      List<EnvelopeModel> envelopes,
+    ) {
+      if (envelopes.isEmpty) return {};
+      final totalBudget = envelopes.fold(
+        0.0,
+        (acc, e) => acc + e.budgetAmount,
+      );
+      if (totalBudget <= 0) {
+        // Equal distribution when all budgets are zero
+        final share = round2(portion / envelopes.length);
+        return {for (final e in envelopes) e.id: share};
+      }
+      return {
+        for (final e in envelopes)
+          e.id: round2(portion * (e.budgetAmount / totalBudget)),
+      };
+    }
+
+    return (
+      needsDeltas: distribute(needsPortion, needsEnvelopes),
+      wantsDeltas: distribute(wantsPortion, wantsEnvelopes),
+      savingsPortion: savingsPortion,
+    );
+  }
+
+  /// Applies the computed 50/30/20 deltas to Firestore in a batch write.
+  ///
+  /// - Increments each envelope's [remainingAmount] by its delta value.
+  /// - Increments the user's [monthlyIncome] by the total needs + wants
+  ///   allocated amount.
+  /// - Increments the user's [totalSavings] by the savings portion derived
+  ///   from the deltas (sum of all deltas × 20/80 ratio is NOT used here;
+  ///   the caller must pass the savings amount separately via
+  ///   [savingsPortion]).
+  ///
+  /// [needsDeltas] and [wantsDeltas] are maps of envelopeId → amountToAdd.
+  /// [savingsPortion] is the 20% savings amount to add to [totalSavings].
+  Future<void> apply5030Allocation({
+    required Map<String, double> needsDeltas,
+    required Map<String, double> wantsDeltas,
+    required double savingsPortion,
+  }) async {
+    final batch = _firestore.batch();
+    final envelopesRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes');
+
+    // Apply needs deltas
+    for (final entry in needsDeltas.entries) {
+      batch.update(envelopesRef.doc(entry.key), {
+        'remainingAmount': FieldValue.increment(entry.value),
+      });
+    }
+
+    // Apply wants deltas
+    for (final entry in wantsDeltas.entries) {
+      batch.update(envelopesRef.doc(entry.key), {
+        'remainingAmount': FieldValue.increment(entry.value),
+      });
+    }
+
+    // Update user document: increment monthlyIncome and totalSavings
+    final userRef = _firestore.collection('users').doc(uid);
+    final totalAllocated = needsDeltas.values.fold(0.0, (s, v) => s + v) +
+        wantsDeltas.values.fold(0.0, (s, v) => s + v);
+    batch.update(userRef, {
+      'monthlyIncome': FieldValue.increment(totalAllocated + savingsPortion),
+      'totalSavings': FieldValue.increment(savingsPortion),
+    });
+
+    await batch.commit();
   }
 }
 

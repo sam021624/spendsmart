@@ -1,0 +1,131 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+enum WalletType { cash, gcash, maya, bpi, unionbank, security_bank, other }
+
+enum AccountClassification { debit, credit }
+
+extension WalletTypeLabel on WalletType {
+  String get label {
+    switch (this) {
+      case WalletType.cash:
+        return 'Cash';
+      case WalletType.gcash:
+        return 'GCash';
+      case WalletType.maya:
+        return 'Maya';
+      case WalletType.bpi:
+        return 'BPI';
+      case WalletType.unionbank:
+        return 'UnionBank';
+      case WalletType.security_bank:
+        return 'Security Bank';
+      case WalletType.other:
+        return 'Other';
+    }
+  }
+
+  String? get iconAsset {
+    switch (this) {
+      case WalletType.gcash:
+        return 'assets/icons/gcash.png';
+      case WalletType.maya:
+        return 'assets/icons/maya.jpg';
+      case WalletType.bpi:
+        return 'assets/icons/bpi.jpg';
+      case WalletType.cash:
+      case WalletType.unionbank:
+      case WalletType.security_bank:
+      case WalletType.other:
+        return null; // uses icon widget instead
+    }
+  }
+}
+
+extension AccountClassificationLabel on AccountClassification {
+  String get label {
+    switch (this) {
+      case AccountClassification.debit:
+        return 'Debit';
+      case AccountClassification.credit:
+        return 'Credit';
+    }
+  }
+}
+
+class WalletModel {
+  final String id;
+  final WalletType type;
+  final AccountClassification accountClassification;
+  final String name; // display name, max 50 chars
+  final double balance; // in PHP, non-negative, max 9,999,999.99
+  final DateTime createdAt;
+
+  WalletModel({
+    required this.id,
+    required this.type,
+    required this.accountClassification,
+    required this.name,
+    required this.balance,
+    required this.createdAt,
+  });
+
+  // Convenience getters
+  bool get isDebit => accountClassification == AccountClassification.debit;
+  bool get isCredit => accountClassification == AccountClassification.credit;
+
+  /// Display value for net worth calculation:
+  /// Debit → positive balance; Credit → negative (used credit is a liability)
+  double get netWorthContribution => isDebit ? balance : -balance;
+
+  factory WalletModel.fromMap(Map<String, dynamic> map, String id) {
+    return WalletModel(
+      id: id,
+      type: WalletType.values.firstWhere(
+        (e) => e.name == map['type'],
+        orElse: () => WalletType.gcash,
+      ),
+      accountClassification: AccountClassification.values.firstWhere(
+        (e) => e.name == map['accountClassification'],
+        orElse: () => AccountClassification.debit, // backward compatibility
+      ),
+      name: map['name'] ?? '',
+      balance: (map['balance'] ?? 0.0).toDouble(),
+      createdAt: map['createdAt'] != null
+          ? (map['createdAt'] as Timestamp).toDate()
+          : DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'type': type.name,
+        'accountClassification': accountClassification.name,
+        'name': name,
+        'balance': balance,
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+  WalletModel copyWith({
+    String? name,
+    double? balance,
+    AccountClassification? accountClassification,
+  }) =>
+      WalletModel(
+        id: id,
+        type: type,
+        accountClassification:
+            accountClassification ?? this.accountClassification,
+        name: name ?? this.name,
+        balance: balance ?? this.balance,
+        createdAt: createdAt,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WalletModel &&
+          runtimeType == other.runtimeType &&
+          id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
