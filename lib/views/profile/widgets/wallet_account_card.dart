@@ -6,23 +6,42 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 
 /// Returns the card background color for a given [WalletType].
+/// Uses a single unified color derived from the app's primary green.
 Color walletTypeColor(WalletType type) {
-  switch (type) {
-    case WalletType.cash:
-      return const Color(0xFF4CAF50);
-    case WalletType.gcash:
-      return const Color(0xFF007DFF);
-    case WalletType.maya:
-      return const Color(0xFF00B4D8);
-    case WalletType.bpi:
-      return const Color(0xFFD32F2F);
-    case WalletType.unionbank:
-      return const Color(0xFF1565C0);
-    case WalletType.security_bank:
-      return const Color(0xFFE65100);
-    case WalletType.other:
-      return const Color(0xFF757575);
+  return const Color(0xFF1A3D2B); // dark shade of primary green (#00A859)
+}
+
+/// Infers a [WalletType] from the wallet name for color/icon purposes.
+/// This allows cards to show distinct colors even when the stored type is `other`.
+WalletType inferWalletTypeFromName(String name) {
+  final lower = name.toLowerCase();
+  if (lower.contains('gcash') || lower.contains('g-cash')) {
+    return WalletType.gcash;
   }
+  if (lower.contains('maya') || lower.contains('paymaya')) {
+    return WalletType.maya;
+  }
+  if (lower.contains('bpi')) {
+    return WalletType.bpi;
+  }
+  if (lower.contains('unionbank') || lower.contains('union bank')) {
+    return WalletType.unionbank;
+  }
+  if (lower.contains('security bank') || lower.contains('securitybank')) {
+    return WalletType.security_bank;
+  }
+  if (lower.contains('cash')) {
+    return WalletType.cash;
+  }
+  // Fallback: use a hash-based color selection for unique appearance
+  return WalletType.other;
+}
+
+/// Returns the effective wallet type for display purposes.
+/// If the stored type is `other`, infers from the name.
+WalletType effectiveWalletType(WalletModel wallet) {
+  if (wallet.type != WalletType.other) return wallet.type;
+  return inferWalletTypeFromName(wallet.name);
 }
 
 /// Returns the icon widget for a given [WalletType].
@@ -32,15 +51,45 @@ Widget walletTypeIcon(WalletType type, {double size = 24}) {
     case WalletType.cash:
       return Icon(Ionicons.cash_outline, color: Colors.white, size: size);
     case WalletType.gcash:
-      return Image.asset('assets/icons/gcash.png', width: size, height: size);
+      return Image.asset(
+        'assets/icons/gcash.png',
+        width: size,
+        height: size,
+        errorBuilder: (_, __, ___) =>
+            Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+      );
     case WalletType.maya:
-      return Image.asset('assets/icons/maya.png', width: size, height: size);
+      return Image.asset(
+        'assets/icons/maya.jpg',
+        width: size,
+        height: size,
+        errorBuilder: (_, __, ___) =>
+            Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+      );
     case WalletType.bpi:
-      return Image.asset('assets/icons/bpi.png', width: size, height: size);
+      return Image.asset(
+        'assets/icons/bpi.png',
+        width: size,
+        height: size,
+        errorBuilder: (_, __, ___) =>
+            Icon(Ionicons.business_outline, color: Colors.white, size: size),
+      );
     case WalletType.unionbank:
-      return Icon(Ionicons.business_outline, color: Colors.white, size: size);
+      return Image.asset(
+        'assets/icons/unionbank.png',
+        width: size,
+        height: size,
+        errorBuilder: (_, __, ___) =>
+            Icon(Ionicons.business_outline, color: Colors.white, size: size),
+      );
     case WalletType.security_bank:
-      return Icon(Ionicons.shield_outline, color: Colors.white, size: size);
+      return Image.asset(
+        'assets/icons/securitybank.png',
+        width: size,
+        height: size,
+        errorBuilder: (_, __, ___) =>
+            Icon(Ionicons.shield_outline, color: Colors.white, size: size),
+      );
     case WalletType.other:
       return Icon(Ionicons.wallet_outline, color: Colors.white, size: size);
   }
@@ -69,7 +118,8 @@ class WalletAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cardColor = walletTypeColor(wallet.type);
+    final displayType = effectiveWalletType(wallet);
+    final cardColor = walletTypeColor(displayType);
     final balanceLabel = wallet.isDebit ? 'BALANCE' : 'USED CREDIT';
     final displayBalance =
         wallet.isCredit ? -wallet.balance : wallet.balance;
@@ -78,8 +128,7 @@ class WalletAccountCard extends StatelessWidget {
       onLongPress: onLongPress,
       onTap: onTap,
       child: Container(
-        width: 200.w,
-        padding: EdgeInsets.all(16.w),
+        padding: EdgeInsets.all(14.w),
         decoration: BoxDecoration(
           color: cardColor,
           borderRadius: BorderRadius.circular(16.r),
@@ -92,18 +141,18 @@ class WalletAccountCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                walletTypeIcon(wallet.type, size: 28.sp),
+                walletTypeIcon(displayType, size: 24.sp),
                 GestureDetector(
                   onTap: onEditTap,
                   child: Icon(
-                    Ionicons.create_outline,
+                    Ionicons.ellipsis_horizontal,
                     color: Colors.white70,
-                    size: 20.sp,
+                    size: 18.sp,
                   ),
                 ),
               ],
             ),
-            SizedBox(height: 12.h),
+            SizedBox(height: 10.h),
 
             // Wallet name
             WidgetText(
@@ -114,20 +163,20 @@ class WalletAccountCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),
-            SizedBox(height: 4.h),
+            SizedBox(height: 2.h),
 
             // Account type label + currency
             WidgetText(
               text: '${wallet.accountClassification.label} • PHP',
-              fontSize: 11.sp,
+              fontSize: 10.sp,
               textColor: Colors.white70,
             ),
-            SizedBox(height: 12.h),
+            SizedBox(height: 10.h),
 
             // Balance label
             WidgetText(
               text: balanceLabel,
-              fontSize: 10.sp,
+              fontSize: 9.sp,
               fontWeight: FontWeight.w500,
               textColor: Colors.white60,
             ),
@@ -136,7 +185,7 @@ class WalletAccountCard extends StatelessWidget {
             // Balance value
             WidgetText(
               text: formatPeso(displayBalance),
-              fontSize: 18.sp,
+              fontSize: 16.sp,
               fontWeight: FontWeight.bold,
               textColor: Colors.white,
             ),

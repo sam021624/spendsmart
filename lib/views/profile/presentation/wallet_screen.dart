@@ -280,35 +280,38 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
         SizedBox(height: 12.h),
 
-        // Horizontally scrollable wallet cards
-        SizedBox(
-          height: 190.h,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: filteredWallets.length + (isBankLinked ? 1 : 0),
-            separatorBuilder: (_, __) => SizedBox(width: 12.w),
-            itemBuilder: (context, index) {
-              // Finverse card appended at the end
-              if (index == filteredWallets.length && isBankLinked) {
-                return FinverseWalletCard(
-                  bankName: userData?.finverseBankName ?? 'Bank',
-                  accountNumber: userData?.finverseAccountNumber ?? '****',
-                  finverseBalance: walletState.finverseBalance,
-                  lastSyncedAt: userData?.finverseLastSyncedAt,
-                );
-              }
-
-              final wallet = filteredWallets[index];
-              return WalletAccountCard(
-                wallet: wallet,
-                onTap: () => context.navigateTo(
-                  WalletDetailScreen(wallet: wallet),
-                ),
-                onEditTap: () => _showEditNameSheet(wallet),
-                onLongPress: () => _showDeleteConfirmation(wallet),
-              );
-            },
+        // Grid layout of wallet cards
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 10.w,
+            mainAxisSpacing: 10.h,
+            childAspectRatio: 0.85,
           ),
+          itemCount: filteredWallets.length + (isBankLinked ? 1 : 0),
+          itemBuilder: (context, index) {
+            // Finverse card appended at the end
+            if (index == filteredWallets.length && isBankLinked) {
+              return FinverseWalletCard(
+                bankName: userData?.finverseBankName ?? 'Bank',
+                accountNumber: userData?.finverseAccountNumber ?? '****',
+                finverseBalance: walletState.finverseBalance,
+                lastSyncedAt: userData?.finverseLastSyncedAt,
+              );
+            }
+
+            final wallet = filteredWallets[index];
+            return WalletAccountCard(
+              wallet: wallet,
+              onTap: () => context.navigateTo(
+                WalletDetailScreen(wallet: wallet),
+              ),
+              onEditTap: () => _showEditNameSheet(wallet),
+              onLongPress: () => _showDeleteConfirmation(wallet),
+            );
+          },
         ),
       ],
     );
@@ -330,7 +333,6 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   AccountClassification _selectedClassification = AccountClassification.debit;
-  WalletType _selectedType = WalletType.cash;
   bool _isSubmitting = false;
 
   @override
@@ -345,7 +347,7 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
     setState(() => _isSubmitting = true);
     try {
       await ref.read(walletNotifierProvider.notifier).createWallet(
-            type: _selectedType,
+            type: WalletType.other,
             accountClassification: _selectedClassification,
             name: _nameController.text.trim(),
           );
@@ -398,7 +400,7 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
               controller: _nameController,
               decoration: InputDecoration(
                 labelText: 'Account Name',
-                hintText: 'e.g. My GCash',
+                hintText: 'e.g. GCash, BPI Savings, Cash',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12.r),
                 ),
@@ -439,34 +441,6 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
               selected: {_selectedClassification},
               onSelectionChanged: (selection) {
                 setState(() => _selectedClassification = selection.first);
-              },
-            ),
-            SizedBox(height: 16.h),
-
-            // Wallet Type
-            WidgetText(
-              text: 'Wallet Type',
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w500,
-            ),
-            SizedBox(height: 8.h),
-            DropdownButtonFormField<WalletType>(
-              initialValue: _selectedType,
-              decoration: InputDecoration(
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              items: WalletType.values.map((type) {
-                return DropdownMenuItem(
-                  value: type,
-                  child: Text(type.label),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedType = value);
-                }
               },
             ),
             SizedBox(height: 16.h),

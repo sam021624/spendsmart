@@ -126,19 +126,23 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
         wantsEnvelopes: wantsEnvelopes,
       );
 
-      // 1. Add income transaction to the selected wallet
+      // 1. Add income transaction to the selected wallet (80% — the 20% savings goes elsewhere)
+      // If the savings wallet is the same as the income wallet, add the full amount.
+      final savingsAmount = allocation.savingsPortion;
+      final isSameWallet = savingsWallet.id == wallet.id;
+      final walletIncomeAmount = isSameWallet ? amount : amount - savingsAmount;
+
       await walletService.addTransaction(
         walletId: wallet.id,
         type: WalletTransactionType.income,
-        amount: amount,
+        amount: walletIncomeAmount,
         description: note,
         date: transactionDate,
         currentBalance: wallet.balance,
       );
 
-      // 2. Add 20% savings to the savings wallet
-      final savingsAmount = allocation.savingsPortion;
-      if (savingsAmount > 0) {
+      // 2. Add 20% savings to the savings wallet (only if it's a different wallet)
+      if (!isSameWallet && savingsAmount > 0) {
         await walletService.addTransaction(
           walletId: savingsWallet.id,
           type: WalletTransactionType.income,
