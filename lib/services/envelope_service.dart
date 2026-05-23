@@ -267,6 +267,7 @@ class EnvelopeService {
   }
 
   /// Increments the user's [monthlyIncome] field by [amount].
+  @Deprecated('No longer needed - wallet transactions handle balance updates directly')
   Future<void> depositIncome({required double amount}) async {
     await _firestore.collection('users').doc(uid).update({
       'monthlyIncome': FieldValue.increment(amount),
@@ -330,12 +331,9 @@ class EnvelopeService {
   /// Applies the computed 50/30/20 deltas to Firestore in a batch write.
   ///
   /// - Increments each envelope's [remainingAmount] by its delta value.
-  /// - Increments the user's [monthlyIncome] by the total needs + wants
-  ///   allocated amount.
   /// - Increments the user's [totalSavings] by the savings portion derived
-  ///   from the deltas (sum of all deltas × 20/80 ratio is NOT used here;
-  ///   the caller must pass the savings amount separately via
-  ///   [savingsPortion]).
+  ///   from the deltas (the caller must pass the savings amount separately
+  ///   via [savingsPortion]).
   ///
   /// [needsDeltas] and [wantsDeltas] are maps of envelopeId → amountToAdd.
   /// [savingsPortion] is the 20% savings amount to add to [totalSavings].
@@ -364,12 +362,9 @@ class EnvelopeService {
       });
     }
 
-    // Update user document: increment monthlyIncome and totalSavings
+    // Update user document: increment totalSavings
     final userRef = _firestore.collection('users').doc(uid);
-    final totalAllocated = needsDeltas.values.fold(0.0, (s, v) => s + v) +
-        wantsDeltas.values.fold(0.0, (s, v) => s + v);
     batch.update(userRef, {
-      'monthlyIncome': FieldValue.increment(totalAllocated + savingsPortion),
       'totalSavings': FieldValue.increment(savingsPortion),
     });
 

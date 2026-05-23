@@ -10,6 +10,7 @@ import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_detail_screen.dart';
+import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
 import 'package:spendsmart/views/profile/widgets/finverse_wallet_card.dart';
 import 'package:spendsmart/views/profile/widgets/net_worth_card.dart';
 import 'package:spendsmart/views/profile/widgets/wallet_account_card.dart';
@@ -130,26 +131,22 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: WidgetText(
+        forceMaterialTransparency: true,
+        title: const WidgetText(
           text: 'Wallet',
-          fontSize: 20.sp,
           fontWeight: FontWeight.bold,
         ),
         actions: [
-          TextButton.icon(
-            onPressed: _showAddAccountSheet,
-            icon: Icon(Ionicons.add, size: 16.sp),
-            label: WidgetText(
-              text: 'Add account',
-              fontSize: 12.sp,
-              textColor: Theme.of(context).colorScheme.primary,
-            ),
+          IconButton(
+            onPressed: () => context.navigateTo(const ProfileScreen()),
+            icon: const Icon(Ionicons.person_circle_outline),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: _showAddAccountSheet,
-        child: const Icon(Ionicons.add),
+        icon: const Icon(Ionicons.add),
+        label: const Text('Add account'),
       ),
       body: RefreshIndicator(
         onRefresh: _handleRefresh,

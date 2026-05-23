@@ -160,10 +160,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
         savingsPortion: savingsAmount,
       );
 
-      // 4. Deposit income (increment monthlyIncome)
-      await envelopeService.depositIncome(amount: amount);
-
-      // 5. Log activity
+      // 4. Log activity
       await ActivityLogService.log(
         type: ActivityType.incomeDeposited,
         description:

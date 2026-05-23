@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
 import 'package:spendsmart/views/home/widgets/transfer_modal.dart';
 import 'package:spendsmart/views/home/widgets/income_modal.dart';
 import 'package:spendsmart/views/home/widgets/expense_modal.dart';
@@ -12,6 +14,7 @@ import 'package:spendsmart/views/home/widgets/expense_modal.dart';
 Future<void> showTransactionSelectorSheet(BuildContext context) async {
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
     ),
@@ -26,19 +29,33 @@ class TransactionSelectorSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 20.h),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.7,
+      ),
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 20.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             WidgetText(
               text: 'New Transaction',
               fontSize: 18.sp,
               fontWeight: FontWeight.bold,
             ),
             SizedBox(height: 16.h),
+            _TransactionOption(
+              icon: Ionicons.chatbubble_ellipses_outline,
+              title: 'Chat',
+              subtitle: 'Ask the AI chatbot for help',
+              onTap: () {
+                Navigator.pop(context);
+                context.navigateTo(const ChatbotScreen());
+              },
+            ),
+            SizedBox(height: 8.h),
             _TransactionOption(
               icon: Ionicons.swap_horizontal_outline,
               title: 'Transfer',
@@ -70,6 +87,7 @@ class TransactionSelectorSheet extends StatelessWidget {
             ),
             SizedBox(height: 8.h),
           ],
+        ),
         ),
       ),
     );
