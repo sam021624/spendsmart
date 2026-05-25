@@ -12,6 +12,7 @@ import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
+import 'package:spendsmart/views/insights/widgets/transaction_history_widget.dart';
 
 class InsightsScreen extends ConsumerStatefulWidget {
   const InsightsScreen({super.key});
@@ -249,6 +250,17 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 loading: () => const SizedBox(),
                 error: (e, _) => const SizedBox(),
               ),
+
+              SizedBox(height: 24.h),
+
+              // Transaction History
+              const WidgetText(
+                text: "Recent Transactions",
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 8.h),
+              const TransactionHistoryWidget(),
             ],
           ),
         ),
