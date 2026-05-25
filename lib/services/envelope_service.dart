@@ -32,41 +32,14 @@ class EnvelopeService {
         });
   }
 
-  String _decideCategoryWithAI(String name) {
-    final needsKeywords = [
-      'rent',
-      'food',
-      'electricity',
-      'water',
-      'bill',
-      'grocery',
-      'medicine',
-      'internet',
-      'tax',
-      'insurance',
-      'gas',
-      'transport',
-    ];
-
-    String input = name.toLowerCase();
-    for (var keyword in needsKeywords) {
-      if (input.contains(keyword)) return "Needs";
-    }
-    return "Wants";
-  }
-
   Future<void> addEnvelope({
     required String name,
     required double amount,
     required String type,
     required String category,
+    String resetPeriod = 'monthly',
     DateTime? dueDate,
   }) async {
-    String finalCategory = category;
-    if (category == "AI") {
-      finalCategory = _decideCategoryWithAI(name);
-    }
-
     final docRef = _firestore
         .collection('users')
         .doc(uid)
@@ -79,14 +52,15 @@ class EnvelopeService {
       'budgetAmount': amount,
       'remainingAmount': amount,
       'type': type,
-      'category': finalCategory,
+      'category': category,
+      'resetPeriod': resetPeriod,
       'dueDate': dueDate?.toIso8601String(),
       'createdAt': FieldValue.serverTimestamp(),
     });
 
     await ActivityLogService.log(
       type: ActivityType.envelopeCreated,
-      description: 'Created envelope "$name" ($finalCategory)',
+      description: 'Created envelope "$name" ($category, resets $resetPeriod)',
       metadata: {'envelopeId': docRef.id, 'amount': amount},
     );
   }

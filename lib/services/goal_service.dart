@@ -68,6 +68,57 @@ class GoalService {
     );
   }
 
+  Future<void> createGoalWithInitial({
+    required String title,
+    required double target,
+    required double initialAmount,
+    required String deadline,
+    required int iconCode,
+    required Color color,
+  }) async {
+    final docRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc();
+
+    final newGoal = GoalModel(
+      id: docRef.id,
+      title: title,
+      targetAmount: target,
+      currentAmount: initialAmount,
+      deadline: deadline,
+      iconCode: iconCode,
+      colorValue: color.value,
+    );
+
+    await docRef.set(newGoal.toMap());
+
+    await ActivityLogService.log(
+      type: ActivityType.goalCreated,
+      description:
+          'Created goal "$title" — target \u20B1${target.toStringAsFixed(2)}',
+      metadata: {'goalId': docRef.id, 'target': target, 'deadline': deadline},
+    );
+  }
+
+  /// Adds a contribution amount to a goal's currentAmount.
+  Future<void> contributeToGoal(GoalModel goal, double amount) async {
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goal.id)
+        .update({'currentAmount': goal.currentAmount + amount});
+
+    await ActivityLogService.log(
+      type: ActivityType.goalAllocated,
+      description:
+          'Saved \u20B1${amount.toStringAsFixed(2)} toward "${goal.title}"',
+      metadata: {'goalId': goal.id, 'amount': amount},
+    );
+  }
+
   Future<void> updateGoal({
     required String goalId,
     required String title,

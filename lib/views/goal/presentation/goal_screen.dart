@@ -4,10 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
-import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/goal_model.dart';
-import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
 
@@ -18,9 +16,6 @@ class GoalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final goalsAsync = ref.watch(goalsStreamProvider);
 
-    final vaultAsync = ref.watch(vaultBalanceProvider);
-    final unallocatedBalance = ref.watch(unallocatedBalanceProvider);
-
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
@@ -29,114 +24,76 @@ class GoalsScreen extends ConsumerWidget {
           fontWeight: FontWeight.bold,
         ),
       ),
-      body: vaultAsync.when(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showCreateGoalModal(context, ref),
+        icon: const Icon(Ionicons.add),
+        label: const Text('New goal'),
+      ),
+      body: goalsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Error: $err")),
-        data: (vaultBalance) => goalsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(child: Text("Error: $err")),
-          data: (goals) {
-            return ListView(
-              padding: const EdgeInsets.all(16.0),
-              children: [
-                _buildGoalSummaryCard(
-                  context,
-                  ref,
-                  vaultBalance,
-                  unallocatedBalance,
-                ),
-                const SizedBox(height: 16),
-                ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
-                const SizedBox(height: 8),
-                _buildCreateGoalButton(context, ref),
-              ],
-            );
-          },
+        data: (goals) {
+          if (goals.isEmpty) {
+            return _buildEmptyState();
+          }
+          return ListView(
+            padding: EdgeInsets.all(16.w),
+            children: [
+              ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Ionicons.trophy_outline,
+              size: 80.sp,
+              color: Colors.grey.shade400,
+            ),
+            SizedBox(height: 16.h),
+            WidgetText(
+              text: 'No goals yet',
+              fontSize: 18.sp,
+              fontWeight: FontWeight.w600,
+            ),
+            SizedBox(height: 8.h),
+            WidgetText(
+              text: 'Set a savings goal and track your progress toward it.',
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildGoalSummaryCard(
-    BuildContext context,
-    WidgetRef ref,
-    double globalSavings,
-    double unallocated,
-  ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.black,
-        borderRadius: BorderRadius.circular(24.r),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 4.h,
-        children: [
-          const WidgetText(text: "Savings Vault", textColor: Colors.white70),
-          WidgetText(
-            text: "${formatPeso(globalSavings)}",
-            textColor: Colors.white,
-            fontSize: 26.sp,
-            fontWeight: FontWeight.bold,
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const WidgetText(
-                    text: "Available to Save",
-                    textColor: Colors.white60,
-                    fontSize: 10,
-                  ),
-                  WidgetText(
-                    text: "${formatPeso(unallocated)}",
-                    textColor: unallocated > 0
-                        ? Colors.greenAccent
-                        : Colors.white70,
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ],
-              ),
-              ElevatedButton(
-                onPressed: () => showAddSavingsModal(context, ref),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text("+ Deposit"),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildGoalCard(BuildContext context, WidgetRef ref, GoalModel goal) {
-    double progress = goal.targetAmount > 0
+    final progress = goal.targetAmount > 0
         ? goal.currentAmount / goal.targetAmount
-        : 0;
-    int percentage = (progress * 100).toInt();
-    Color goalColor = Color(goal.colorValue);
-
-    final bool isComplete = percentage >= 100;
+        : 0.0;
+    final percentage = (progress * 100).toInt();
+    final goalColor = Color(goal.colorValue);
+    final isComplete = percentage >= 100;
 
     return GestureDetector(
       onTap: () => showEditGoalModal(context, ref, goal),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(16),
+        margin: EdgeInsets.only(bottom: 16.h),
+        padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(16.r),
           border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
         ),
         child: Column(
@@ -144,14 +101,14 @@ class GoalsScreen extends ConsumerWidget {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(10),
+                  padding: EdgeInsets.all(10.w),
                   decoration: BoxDecoration(
                     color: goalColor.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(Ionicons.star, color: goalColor),
                 ),
-                const SizedBox(width: 15),
+                SizedBox(width: 15.w),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,12 +116,12 @@ class GoalsScreen extends ConsumerWidget {
                       WidgetText(
                         text: goal.title,
                         fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontSize: 16.sp,
                       ),
                       WidgetText(
                         text: "Target: ${goal.deadline}",
                         textColor: Colors.grey,
-                        fontSize: 12,
+                        fontSize: 12.sp,
                       ),
                     ],
                   ),
@@ -176,36 +133,49 @@ class GoalsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            LinearProgressIndicator(
-              value: progress,
-              backgroundColor: Colors.grey.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(goalColor),
-              minHeight: 10,
-              borderRadius: BorderRadius.circular(5),
+            SizedBox(height: 16.h),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(5.r),
+              child: LinearProgressIndicator(
+                value: progress.clamp(0.0, 1.0),
+                backgroundColor: Colors.grey.withValues(alpha: 0.1),
+                valueColor: AlwaysStoppedAnimation<Color>(goalColor),
+                minHeight: 10.h,
+              ),
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12.h),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  "${formatPeso(goal.currentAmount)}",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
+                WidgetText(
+                  text: formatPeso(goal.currentAmount),
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14.sp,
                 ),
-                Text(
-                  "${formatPeso(goal.targetAmount)}",
-                  style: const TextStyle(color: Colors.grey),
+                WidgetText(
+                  text: formatPeso(goal.targetAmount),
+                  textColor: Colors.grey,
+                  fontSize: 14.sp,
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: 12.h),
             if (!isComplete)
-              WidgetButton(
-                onPressed: () => showAllocationModal(context, ref, goal),
-                text: "Allocate from Vault",
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => showContributeToGoalModal(context, ref, goal),
+                  icon: const Icon(Ionicons.add, size: 18),
+                  label: const Text('Add savings'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    padding: EdgeInsets.symmetric(vertical: 12.h),
+                  ),
+                ),
               )
             else
               Container(
@@ -235,21 +205,6 @@ class GoalsScreen extends ConsumerWidget {
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCreateGoalButton(BuildContext context, WidgetRef ref) {
-    return OutlinedButton.icon(
-      onPressed: () => showCreateGoalModal(context, ref),
-      icon: const Icon(Icons.add, color: AppColors.primary),
-      label: const WidgetText(
-        text: "Create a New Goal",
-        textColor: AppColors.primary,
-      ),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }

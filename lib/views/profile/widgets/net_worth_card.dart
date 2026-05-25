@@ -11,6 +11,8 @@ class NetWorthCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch the state so the widget rebuilds when wallets load
+    ref.watch(walletNotifierProvider);
     final notifier = ref.read(walletNotifierProvider.notifier);
     final totalBalance = notifier.netWorth;
 

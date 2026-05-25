@@ -4,7 +4,8 @@ class EnvelopeModel {
   final double budgetAmount;
   final double remainingAmount;
   final String type; // 'spending' or 'bill'
-  final String category; // 'Needs', 'Wants', 'AI'
+  final String category; // 'Food', 'Transport', 'Shopping', etc.
+  final String resetPeriod; // 'daily', 'weekly', 'bi-weekly', 'monthly'
   final DateTime? dueDate;
   final bool isPaid;
 
@@ -14,7 +15,8 @@ class EnvelopeModel {
     required this.budgetAmount,
     required this.remainingAmount,
     this.type = 'spending',
-    this.category = 'Needs',
+    this.category = 'Other',
+    this.resetPeriod = 'monthly',
     this.dueDate,
     this.isPaid = false,
   });
@@ -26,6 +28,7 @@ class EnvelopeModel {
     'remainingAmount': remainingAmount,
     'type': type,
     'category': category,
+    'resetPeriod': resetPeriod,
     'dueDate': dueDate?.toIso8601String(),
     'isPaid': isPaid,
   };
@@ -36,7 +39,8 @@ class EnvelopeModel {
     budgetAmount: (map['budgetAmount'] ?? 0).toDouble(),
     remainingAmount: (map['remainingAmount'] ?? 0).toDouble(),
     type: map['type'] ?? 'spending',
-    category: map['category'] ?? 'Needs',
+    category: map['category'] ?? 'Other',
+    resetPeriod: map['resetPeriod'] ?? 'monthly',
     isPaid: map['isPaid'] ?? false,
     dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate']) : null,
   );

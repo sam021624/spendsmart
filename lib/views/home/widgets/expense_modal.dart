@@ -313,7 +313,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 ),
                 SizedBox(height: 16.h),
 
-                // Account dropdown
+                // Account selection as chips
                 WidgetText(
                   text: 'Account',
                   fontSize: 14.sp,
@@ -321,7 +321,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 ),
                 SizedBox(height: 8.h),
                 walletsAsync.when(
-                  data: (wallets) => _buildWalletDropdown(wallets, borderColor),
+                  data: (wallets) => _buildWalletChips(wallets),
                   loading: () => _buildLoadingDropdown(borderColor),
                   error: (_, __) => _buildErrorDropdown(borderColor),
                 ),
@@ -335,7 +335,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 ],
                 SizedBox(height: 16.h),
 
-                // Category (envelope) dropdown
+                // Category (envelope) selection as chips
                 WidgetText(
                   text: 'Category',
                   fontSize: 14.sp,
@@ -343,8 +343,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 ),
                 SizedBox(height: 8.h),
                 envelopesAsync.when(
-                  data: (envelopes) =>
-                      _buildEnvelopeDropdown(envelopes, borderColor),
+                  data: (envelopes) => _buildEnvelopeChips(envelopes),
                   loading: () => _buildLoadingDropdown(borderColor),
                   error: (_, __) => _buildErrorDropdown(borderColor),
                 ),
@@ -495,113 +494,151 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
     );
   }
 
-  Widget _buildWalletDropdown(List<WalletModel> wallets, Color borderColor) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12.w),
-      decoration: BoxDecoration(
-        border: Border.all(
-            color: _walletError != null ? Colors.red : borderColor),
-        borderRadius: BorderRadius.circular(12.r),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<WalletModel>(
-          value: _selectedWallet,
-          isExpanded: true,
-          hint: WidgetText(
-            text: 'Select account',
-            fontSize: 14.sp,
-            textColor: borderColor,
-          ),
-          items: wallets.map((wallet) {
-            return DropdownMenuItem<WalletModel>(
-              value: wallet,
-              child: Row(
-                children: [
-                  Icon(
-                    _walletIcon(wallet.type),
-                    size: 18.sp,
-                    color: AppColors.primary,
-                  ),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: WidgetText(
-                      text: wallet.name,
-                      fontSize: 14.sp,
-                    ),
-                  ),
-                  WidgetText(
-                    text: '₱${wallet.balance.toStringAsFixed(2)}',
-                    fontSize: 12.sp,
-                    textColor: Colors.grey,
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-          onChanged: (wallet) {
+  Widget _buildWalletChips(List<WalletModel> wallets) {
+    return Wrap(
+      spacing: 8.w,
+      runSpacing: 8.h,
+      children: wallets.map((wallet) {
+        final isSelected = _selectedWallet?.id == wallet.id;
+        return GestureDetector(
+          onTap: () {
             setState(() {
               _selectedWallet = wallet;
               _walletError = null;
             });
           },
-        ),
-      ),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppColors.primary.withValues(alpha: 0.15)
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(
+                color: isSelected ? AppColors.primary : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _walletIcon(wallet.type),
+                  size: 18.sp,
+                  color: isSelected ? AppColors.primary : Colors.grey,
+                ),
+                SizedBox(width: 6.w),
+                WidgetText(
+                  text: wallet.name,
+                  fontSize: 12.sp,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  textColor: isSelected ? AppColors.primary : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 
-  Widget _buildEnvelopeDropdown(
-      List<EnvelopeModel> envelopes, Color borderColor) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 12.w),
-      decoration: BoxDecoration(
-        border: Border.all(
-            color: _envelopeError != null ? Colors.red : borderColor),
-        borderRadius: BorderRadius.circular(12.r),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<EnvelopeModel>(
-          value: _selectedEnvelope,
-          isExpanded: true,
-          hint: WidgetText(
-            text: 'Select category',
-            fontSize: 14.sp,
-            textColor: borderColor,
-          ),
-          items: envelopes.map((envelope) {
-            return DropdownMenuItem<EnvelopeModel>(
-              value: envelope,
-              child: Row(
-                children: [
-                  Icon(
-                    Ionicons.pricetag_outline,
-                    size: 18.sp,
-                    color: AppColors.primary,
-                  ),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: WidgetText(
-                      text: envelope.name,
-                      fontSize: 14.sp,
-                    ),
-                  ),
-                  WidgetText(
-                    text: '₱${envelope.remainingAmount.toStringAsFixed(2)}',
-                    fontSize: 12.sp,
-                    textColor: Colors.grey,
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-          onChanged: (envelope) {
+  Widget _buildEnvelopeChips(List<EnvelopeModel> envelopes) {
+    if (envelopes.isEmpty) {
+      return WidgetText(
+        text: 'No spending limits set. Create one in the Budget tab.',
+        fontSize: 12.sp,
+        textColor: Colors.grey,
+      );
+    }
+    return Wrap(
+      spacing: 8.w,
+      runSpacing: 8.h,
+      children: envelopes.map((envelope) {
+        final isSelected = _selectedEnvelope?.id == envelope.id;
+        final catIcon = _envelopeIcon(envelope.category);
+        final catColor = _envelopeColor(envelope.category);
+        return GestureDetector(
+          onTap: () {
             setState(() {
               _selectedEnvelope = envelope;
               _envelopeError = null;
             });
           },
-        ),
-      ),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? catColor.withValues(alpha: 0.15)
+                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12.r),
+              border: Border.all(
+                color: isSelected ? catColor : Colors.transparent,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(catIcon, size: 18.sp, color: catColor),
+                SizedBox(width: 6.w),
+                WidgetText(
+                  text: envelope.name,
+                  fontSize: 12.sp,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  textColor: isSelected ? catColor : null,
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
     );
+  }
+
+  IconData _envelopeIcon(String category) {
+    switch (category) {
+      case 'Food':
+        return Ionicons.restaurant_outline;
+      case 'Transport':
+        return Ionicons.bus_outline;
+      case 'Phone':
+        return Ionicons.phone_portrait_outline;
+      case 'Bills':
+        return Ionicons.receipt_outline;
+      case 'Shopping':
+        return Ionicons.bag_outline;
+      case 'Fun':
+        return Ionicons.game_controller_outline;
+      case 'Health':
+        return Ionicons.heart_outline;
+      case 'Fees':
+        return Ionicons.briefcase_outline;
+      default:
+        return Ionicons.grid_outline;
+    }
+  }
+
+  Color _envelopeColor(String category) {
+    switch (category) {
+      case 'Food':
+        return Colors.orange;
+      case 'Transport':
+        return Colors.blue;
+      case 'Phone':
+        return Colors.indigo;
+      case 'Bills':
+        return Colors.teal;
+      case 'Shopping':
+        return Colors.pink;
+      case 'Fun':
+        return Colors.purple;
+      case 'Health':
+        return Colors.red;
+      case 'Fees':
+        return Colors.brown;
+      default:
+        return Colors.grey;
+    }
   }
 
   Widget _buildLoadingDropdown(Color borderColor) {

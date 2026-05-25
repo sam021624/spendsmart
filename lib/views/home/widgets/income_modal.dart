@@ -43,6 +43,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
 
   bool _isSubmitting = false;
   double _previewAmount = 0.0;
+  bool _enableSavings = false;
 
   // Inline error messages
   String? _amountError;
@@ -85,9 +86,12 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
   Future<void> _submit() async {
     if (!_validate()) return;
 
-    // Show savings wallet selector dialog
-    final savingsWallet = await _showSavingsWalletSelector();
-    if (savingsWallet == null) return; // User cancelled
+    // Only show savings wallet selector if savings is enabled
+    WalletModel? savingsWallet;
+    if (_enableSavings) {
+      savingsWallet = await _showSavingsWalletSelector();
+      if (savingsWallet == null) return; // User cancelled
+    }
 
     setState(() => _isSubmitting = true);
 
@@ -113,54 +117,64 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
         _selectedTime.minute,
       );
 
-      // Compute 50/30/20 allocation
-      final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-      final needsEnvelopes =
-          envelopes.where((e) => e.category == 'Needs').toList();
-      final wantsEnvelopes =
-          envelopes.where((e) => e.category == 'Wants').toList();
+      if (_enableSavings && savingsWallet != null) {
+        // Compute 50/30/20 allocation
+        final envelopes = ref.read(envelopesStreamProvider).value ?? [];
+        final needsEnvelopes =
+            envelopes.where((e) => e.category == 'Needs').toList();
+        final wantsEnvelopes =
+            envelopes.where((e) => e.category == 'Wants').toList();
 
-      final allocation = EnvelopeService.compute5030Allocation(
-        incomeAmount: amount,
-        needsEnvelopes: needsEnvelopes,
-        wantsEnvelopes: wantsEnvelopes,
-      );
+        final allocation = EnvelopeService.compute5030Allocation(
+          incomeAmount: amount,
+          needsEnvelopes: needsEnvelopes,
+          wantsEnvelopes: wantsEnvelopes,
+        );
 
-      // 1. Add income transaction to the selected wallet (80% — the 20% savings goes elsewhere)
-      // If the savings wallet is the same as the income wallet, add the full amount.
-      final savingsAmount = allocation.savingsPortion;
-      final isSameWallet = savingsWallet.id == wallet.id;
-      final walletIncomeAmount = isSameWallet ? amount : amount - savingsAmount;
+        final savingsAmount = allocation.savingsPortion;
+        final isSameWallet = savingsWallet.id == wallet.id;
+        final walletIncomeAmount = isSameWallet ? amount : amount - savingsAmount;
 
-      await walletService.addTransaction(
-        walletId: wallet.id,
-        type: WalletTransactionType.income,
-        amount: walletIncomeAmount,
-        description: note,
-        date: transactionDate,
-        currentBalance: wallet.balance,
-      );
-
-      // 2. Add 20% savings to the savings wallet (only if it's a different wallet)
-      if (!isSameWallet && savingsAmount > 0) {
         await walletService.addTransaction(
-          walletId: savingsWallet.id,
+          walletId: wallet.id,
           type: WalletTransactionType.income,
-          amount: savingsAmount,
-          description: '20% Savings from income',
+          amount: walletIncomeAmount,
+          description: note,
           date: transactionDate,
-          currentBalance: savingsWallet.balance,
+          currentBalance: wallet.balance,
+        );
+
+        // Add 20% savings to the savings wallet (only if different)
+        if (!isSameWallet && savingsAmount > 0) {
+          await walletService.addTransaction(
+            walletId: savingsWallet.id,
+            type: WalletTransactionType.income,
+            amount: savingsAmount,
+            description: '20% Savings from income',
+            date: transactionDate,
+            currentBalance: savingsWallet.balance,
+          );
+        }
+
+        // Apply allocation to envelopes
+        await envelopeService.apply5030Allocation(
+          needsDeltas: allocation.needsDeltas,
+          wantsDeltas: allocation.wantsDeltas,
+          savingsPortion: savingsAmount,
+        );
+      } else {
+        // No savings split — full amount goes to selected wallet
+        await walletService.addTransaction(
+          walletId: wallet.id,
+          type: WalletTransactionType.income,
+          amount: amount,
+          description: note,
+          date: transactionDate,
+          currentBalance: wallet.balance,
         );
       }
 
-      // 3. Apply 50/30/20 allocation to envelopes
-      await envelopeService.apply5030Allocation(
-        needsDeltas: allocation.needsDeltas,
-        wantsDeltas: allocation.wantsDeltas,
-        savingsPortion: savingsAmount,
-      );
-
-      // 4. Log activity
+      // Log activity
       await ActivityLogService.log(
         type: ActivityType.incomeDeposited,
         description:
@@ -169,9 +183,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
           'amount': amount,
           'walletId': wallet.id,
           'walletName': wallet.name,
-          'savingsWalletId': savingsWallet.id,
-          'savingsWalletName': savingsWallet.name,
-          'savingsAmount': savingsAmount,
+          'savingsEnabled': _enableSavings,
         },
       );
 
@@ -180,7 +192,6 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
         Navigator.of(context).pop();
       }
     } catch (e) {
-      // Show snackbar error and keep modal open on failure
       if (mounted) {
         WidgetSnackbar.showError(
           context: context,
@@ -391,9 +402,28 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                 SizedBox(height: 12.h),
 
                 // Allocation Preview Widget (updates as user types)
-                if (_previewAmount > 0)
-                  AllocationPreviewWidget(incomeAmount: _previewAmount),
-                if (_previewAmount > 0) SizedBox(height: 16.h),
+                if (_previewAmount > 0) ...[
+                  SizedBox(height: 12.h),
+                  // Savings toggle
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      WidgetText(
+                        text: 'Auto-allocate 50/30/20',
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      Switch(
+                        value: _enableSavings,
+                        onChanged: (val) => setState(() => _enableSavings = val),
+                        activeColor: AppColors.primary,
+                      ),
+                    ],
+                  ),
+                  if (_enableSavings)
+                    AllocationPreviewWidget(incomeAmount: _previewAmount),
+                  SizedBox(height: 16.h),
+                ],
 
                 // Account dropdown
                 WidgetText(
