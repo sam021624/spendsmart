@@ -185,7 +185,32 @@ export const completeBankLinking = onCall(
 );
 
 /**
+ * Refreshes the login identity access token using the login identity ID.
+ * Returns a fresh access token or throws if refresh fails.
+ */
+async function refreshLoginIdentityToken(loginIdentityId: string): Promise<string> {
+  const customerToken = await getCustomerAccessToken();
+
+  const response = await axios.post(
+    `${FINVERSE_SANDBOX_HOST}/auth/token`,
+    {
+      grant_type: "login_identity",
+      login_identity_id: loginIdentityId,
+    },
+    {
+      headers: {
+        Authorization: `Bearer ${customerToken}`,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  return response.data.access_token as string;
+}
+
+/**
  * Fetches bank account balance and recent transactions from Finverse.
+ * Automatically refreshes the access token if expired.
  */
 export const getBankData = onCall(
   { secrets: ["FINVERSE_CLIENT_ID", "FINVERSE_CLIENT_SECRET"], timeoutSeconds: 60 },
@@ -196,19 +221,18 @@ export const getBankData = onCall(
     const userDoc = await admin.firestore().collection("users").doc(uid).get();
     const userData = userDoc.data();
 
-    if (!userData?.finverseLoginIdentityToken) {
+    if (!userData?.finverseLoginIdentityId) {
       throw new HttpsError("failed-precondition", "Bank account not linked.");
     }
 
-    const loginIdentityToken = userData.finverseLoginIdentityToken as string;
+    const loginIdentityId = userData.finverseLoginIdentityId as string;
+    let loginIdentityToken = userData.finverseLoginIdentityToken as string | undefined;
 
-    try {
-      console.log(`[getBankData] Fetching for uid=${uid}`);
-
-      // Get accounts with balances
+    // Helper to fetch data with a given token
+    const fetchBankData = async (token: string) => {
       const accountsResp = await axios.get(
         `${FINVERSE_SANDBOX_HOST}/accounts`,
-        { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const accounts = accountsResp.data.accounts ?? [];
@@ -219,12 +243,10 @@ export const getBankData = onCall(
       const currency = "PHP";
       const bankName = primaryAccount?.account_name ?? primaryAccount?.institution?.name ?? primaryAccount?.institution_name ?? "Unknown";
       const accountNumber = primaryAccount?.account_number_masked ?? primaryAccount?.account_number?.number ?? primaryAccount?.account_number ?? "Unknown";
-      console.log(`[getBankData] balance=${balance}, currency=${currency}, bankName=${bankName}, accountNumber=${accountNumber}`);
 
-      // Get transactions (last 90 days, up to 500)
       const txResp = await axios.get(
         `${FINVERSE_SANDBOX_HOST}/transactions?limit=500&offset=0`,
-        { headers: { Authorization: `Bearer ${loginIdentityToken}` } }
+        { headers: { Authorization: `Bearer ${token}` } }
       );
 
       const transactions = (txResp.data.transactions ?? []).map((tx: any) => {
@@ -240,14 +262,50 @@ export const getBankData = onCall(
         };
       });
 
-      console.log(`[getBankData] Fetched ${transactions.length} transactions, balance=${balance}`);
+      return { balance, currency, bankName, accountNumber, transactions };
+    };
 
-      // Update last sync time
+    try {
+      console.log(`[getBankData] Fetching for uid=${uid}`);
+
+      // Try with existing token first
+      if (loginIdentityToken) {
+        try {
+          const result = await fetchBankData(loginIdentityToken);
+
+          await admin.firestore().collection("users").doc(uid).update({
+            finverseLastSyncedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+
+          return result;
+        } catch (tokenError: any) {
+          const status = tokenError.response?.status;
+          // 401 or 403 means token expired — try refresh
+          if (status === 401 || status === 403) {
+            console.log(`[getBankData] Token expired (${status}), refreshing...`);
+          } else {
+            throw tokenError;
+          }
+        }
+      }
+
+      // Token missing or expired — refresh it
+      console.log(`[getBankData] Refreshing token for loginIdentityId=${loginIdentityId}`);
+      const freshToken = await refreshLoginIdentityToken(loginIdentityId);
+
+      // Store the refreshed token
+      await admin.firestore().collection("users").doc(uid).update({
+        finverseLoginIdentityToken: freshToken,
+      });
+
+      // Retry with fresh token
+      const result = await fetchBankData(freshToken);
+
       await admin.firestore().collection("users").doc(uid).update({
         finverseLastSyncedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      return { balance, currency, bankName, accountNumber, transactions };
+      return result;
     } catch (error: any) {
       const errorMsg = error.response?.data ?? error.message ?? String(error);
       console.error("[getBankData] Error:", JSON.stringify(errorMsg));
