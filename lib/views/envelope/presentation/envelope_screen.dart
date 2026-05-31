@@ -365,7 +365,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
   Widget _buildEnvelopeCard(EnvelopeModel envelope) {
     final catDef = _getCategoryDef(envelope.category);
-    final spentAmount = envelope.budgetAmount - envelope.remainingAmount;
+    final spentAmount = (envelope.budgetAmount - envelope.remainingAmount).clamp(0.0, double.infinity);
     final progress = envelope.budgetAmount > 0
         ? (spentAmount / envelope.budgetAmount).clamp(0.0, 1.5)
         : 0.0;

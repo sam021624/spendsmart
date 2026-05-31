@@ -163,10 +163,14 @@ class EnvelopeService {
 
       final currentRemaining =
           (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
+      final budgetAmount =
+          (envSnapshot.data()?['budgetAmount'] ?? 0.0).toDouble();
 
-      // Revert: add the amount back to remainingAmount
+      // Revert: add the amount back, but cap at budgetAmount
+      final newRemaining = (currentRemaining + amount).clamp(0.0, budgetAmount);
+
       transaction.update(envelopeDoc, {
-        'remainingAmount': currentRemaining + amount,
+        'remainingAmount': newRemaining,
       });
 
       transaction.delete(transactionDoc);

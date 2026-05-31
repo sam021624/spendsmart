@@ -333,9 +333,14 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   }
 
   Widget _buildHeaderCard(bool isDark) {
-    final progress = widget.envelope.budgetAmount > 0
-        ? (widget.envelope.remainingAmount / widget.envelope.budgetAmount)
+    final remaining = widget.envelope.remainingAmount;
+    final budget = widget.envelope.budgetAmount;
+    final progress = budget > 0
+        ? (remaining / budget).clamp(0.0, 1.0)
         : 0.0;
+    final percentLeft = budget > 0
+        ? ((remaining / budget) * 100).toInt().clamp(0, 100)
+        : 0;
 
     return Container(
       width: double.infinity,
@@ -353,22 +358,30 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           ),
           SizedBox(height: 4.h),
           WidgetText(
-            text: "${formatPeso(widget.envelope.remainingAmount)}",
-            textColor: Colors.white,
+            text: formatPeso(remaining.clamp(0, double.infinity)),
+            textColor: remaining < 0 ? Colors.red : Colors.white,
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
           ),
+          if (remaining < 0) ...[
+            SizedBox(height: 4.h),
+            WidgetText(
+              text: "Overspent by ${formatPeso(remaining.abs())}",
+              textColor: Colors.red.shade300,
+              fontSize: 12.sp,
+            ),
+          ],
           SizedBox(height: 16.h),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: "Budget: ${formatPeso(widget.envelope.budgetAmount)}",
+                text: "Budget: ${formatPeso(budget)}",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),
               WidgetText(
-                text: "${(progress * 100).toInt()}% left",
+                text: "$percentLeft% left",
                 textColor: Colors.white,
                 fontSize: 12.sp,
               ),
