@@ -140,6 +140,39 @@ class EnvelopeService {
     }
   }
 
+  /// Deletes a transaction and reverts the envelope's remainingAmount.
+  Future<void> deleteTransaction({
+    required String transactionId,
+    required String envelopeId,
+    required double amount,
+  }) async {
+    final envelopeDoc = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId);
+    final transactionDoc = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('transactions')
+        .doc(transactionId);
+
+    await _firestore.runTransaction((transaction) async {
+      final envSnapshot = await transaction.get(envelopeDoc);
+      if (!envSnapshot.exists) throw Exception("Envelope not found!");
+
+      final currentRemaining =
+          (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
+
+      // Revert: add the amount back to remainingAmount
+      transaction.update(envelopeDoc, {
+        'remainingAmount': currentRemaining + amount,
+      });
+
+      transaction.delete(transactionDoc);
+    });
+  }
+
   Future<void> addTransaction({
     required String envelopeId,
     required double amount,

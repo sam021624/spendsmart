@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
@@ -9,6 +10,7 @@ import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/services/bank_linking_service.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/views/bank_linking/widgets/bank_login_webview.dart';
 
 class BankDashboardScreen extends ConsumerStatefulWidget {
   const BankDashboardScreen({super.key});
@@ -87,6 +89,241 @@ class _BankDashboardScreenState extends ConsumerState<BankDashboardScreen> {
     } finally {
       setState(() => _isRefreshing = false);
     }
+  }
+
+  Future<void> _setupPayments() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final bankLinkingService = ref.read(bankLinkingServiceProvider);
+      final result = await bankLinkingService.initiatePaymentSetup();
+      final loginUrl = result['loginUrl'] as String;
+      final referenceId = result['referenceId'] as String;
+
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      // Navigate to WebView for payment authorization
+      final callbackCode = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => BankLoginWebView(
+            loginUrl: loginUrl,
+            referenceId: referenceId,
+          ),
+        ),
+      );
+
+      if (callbackCode == null || !mounted) return;
+
+      // Complete payment setup with the code
+      setState(() => _isLoading = true);
+      final setupResult = await bankLinkingService.completePaymentSetup(callbackCode);
+
+      if (mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: setupResult['message'] as String? ?? 'Payment setup complete!',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: "Failed to setup payments: $e",
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  void _showPaymentModal() {
+    final amountController = TextEditingController();
+    final recipientNameController = TextEditingController();
+    final recipientAccountController = TextEditingController();
+    final descriptionController = TextEditingController();
+    bool isSubmitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20.w,
+            right: 20.w,
+            top: 20.h,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: WidgetText(
+                    text: 'Send Payment',
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Center(
+                  child: WidgetText(
+                    text: 'Transfer from your linked bank account',
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // Amount
+                WidgetText(text: 'Amount', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                SizedBox(height: 6.h),
+                TextFormField(
+                  controller: amountController,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                  ],
+                  decoration: InputDecoration(
+                    prefixText: '₱ ',
+                    hintText: '0.00',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                // Recipient Name
+                WidgetText(text: 'Recipient Name', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                SizedBox(height: 6.h),
+                TextFormField(
+                  controller: recipientNameController,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. John Doe',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                // Recipient Account
+                WidgetText(text: 'Recipient Account Number', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                SizedBox(height: 6.h),
+                TextFormField(
+                  controller: recipientAccountController,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. 1234567890',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                // Description
+                WidgetText(text: 'Description', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                SizedBox(height: 6.h),
+                TextFormField(
+                  controller: descriptionController,
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Rent payment',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // Submit
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            final amount = double.tryParse(amountController.text) ?? 0;
+                            final recipientName = recipientNameController.text.trim();
+                            final recipientAccount = recipientAccountController.text.trim();
+                            final description = descriptionController.text.trim();
+
+                            if (amount <= 0 || recipientName.isEmpty || recipientAccount.isEmpty) {
+                              WidgetSnackbar.showError(
+                                context: context,
+                                message: 'Please fill in all required fields.',
+                              );
+                              return;
+                            }
+
+                            setModalState(() => isSubmitting = true);
+
+                            try {
+                              final bankService = ref.read(bankLinkingServiceProvider);
+                              final result = await bankService.initiatePayment(
+                                amount: amount,
+                                currency: _currency ?? 'PHP',
+                                description: description.isEmpty ? 'Payment' : description,
+                                recipientName: recipientName,
+                                recipientAccountNumber: recipientAccount,
+                              );
+
+                              if (context.mounted) {
+                                Navigator.pop(context);
+                                WidgetSnackbar.showSuccess(
+                                  context: this.context,
+                                  message: 'Payment initiated! Status: ${result['status']}',
+                                );
+                                // Refresh to show updated balance
+                                _refreshBankData();
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                WidgetSnackbar.showError(
+                                  context: context,
+                                  message: 'Payment failed: $e',
+                                );
+                              }
+                            } finally {
+                              if (context.mounted) {
+                                setModalState(() => isSubmitting = false);
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: isSubmitting
+                        ? SizedBox(
+                            width: 20.w,
+                            height: 20.h,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Send Payment'),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _unlinkAccount() async {
@@ -326,6 +563,40 @@ class _BankDashboardScreenState extends ConsumerState<BankDashboardScreen> {
                             ],
                           ),
                         ],
+                      ),
+                    ),
+                    SizedBox(height: 24.h),
+
+                    // Quick Actions
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _showPaymentModal,
+                        icon: const Icon(Ionicons.send_outline),
+                        label: const Text('Send Payment'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 8.h),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _setupPayments,
+                        icon: const Icon(Ionicons.shield_checkmark_outline),
+                        label: const Text('Setup Payments'),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(height: 24.h),

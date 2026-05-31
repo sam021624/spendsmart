@@ -392,4 +392,39 @@ class WalletService {
       });
     });
   }
+
+  /// Deletes a transaction and reverts the wallet balance atomically.
+  /// For expenses: adds the amount back to the wallet balance.
+  /// For income: subtracts the amount from the wallet balance.
+  Future<void> deleteTransaction({
+    required String walletId,
+    required String transactionId,
+    required WalletTransactionType type,
+    required double amount,
+  }) async {
+    final walletRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets')
+        .doc(walletId);
+    final txRef = walletRef.collection('transactions').doc(transactionId);
+
+    await _firestore.runTransaction((transaction) async {
+      final walletSnap = await transaction.get(walletRef);
+      if (!walletSnap.exists) {
+        throw Exception('Wallet not found.');
+      }
+
+      final latestBalance =
+          (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+
+      // Revert the balance: expense → add back, income → subtract
+      final newBalance = type == WalletTransactionType.expense
+          ? latestBalance + amount
+          : latestBalance - amount;
+
+      transaction.update(walletRef, {'balance': newBalance});
+      transaction.delete(txRef);
+    });
+  }
 }

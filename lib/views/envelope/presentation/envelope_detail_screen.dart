@@ -10,7 +10,10 @@ import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
 
@@ -27,6 +30,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   void _showLogExpenseModal() {
     final nameController = TextEditingController();
     final amountController = TextEditingController();
+    WalletModel? selectedWallet;
 
     showModalBottomSheet(
       context: context,
@@ -34,66 +38,147 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
       ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-          left: 20.w,
-          right: 20.w,
-          top: 20.h,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12.h,
-          children: [
-            WidgetText(
-              text: "Log Expense",
-              fontSize: 18.sp,
-              fontWeight: FontWeight.bold,
+      builder: (context) {
+        final walletsAsync = ref.watch(walletsStreamProvider);
+
+        return StatefulBuilder(
+          builder: (context, setModalState) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+              left: 20.w,
+              right: 20.w,
+              top: 20.h,
             ),
-            WidgetText(
-              text: "Logging to: ${widget.envelope.name}",
-              fontSize: 12.sp,
-              textColor: Colors.grey,
-            ),
-            WidgetTextField(
-              controller: nameController,
-              hintText: "What did you buy? (e.g. Starbucks)",
-              iconData: Ionicons.create_outline,
-            ),
-            WidgetTextField(
-              controller: amountController,
-              hintText: "0.00",
-              prefixText: "₱ ",
-              inputFormatters: [CurrencyInputFormatter()],
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Log Expense",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  SizedBox(height: 4.h),
+                  WidgetText(
+                    text: "Logging to: ${widget.envelope.name}",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                  SizedBox(height: 12.h),
+                  WidgetTextField(
+                    controller: nameController,
+                    hintText: "What did you buy? (e.g. Starbucks)",
+                    iconData: Ionicons.create_outline,
+                  ),
+                  SizedBox(height: 12.h),
+                  WidgetTextField(
+                    controller: amountController,
+                    hintText: "0.00",
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                    maxValue: 999999999,
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Wallet selection
+                  const WidgetText(
+                    text: "Deduct from",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  walletsAsync.when(
+                    data: (wallets) => Wrap(
+                      spacing: 8.w,
+                      runSpacing: 8.h,
+                      children: wallets.map((wallet) {
+                        final isSelected = selectedWallet?.id == wallet.id;
+                        return GestureDetector(
+                          onTap: () => setModalState(() => selectedWallet = wallet),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primary.withValues(alpha: 0.15)
+                                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                color: isSelected ? AppColors.primary : Colors.transparent,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Ionicons.wallet_outline,
+                                  size: 18.sp,
+                                  color: isSelected ? AppColors.primary : Colors.grey,
+                                ),
+                                SizedBox(width: 6.w),
+                                WidgetText(
+                                  text: wallet.name,
+                                  fontSize: 12.sp,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  textColor: isSelected ? AppColors.primary : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    loading: () => const CircularProgressIndicator(),
+                    error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
+                  ),
+                  SizedBox(height: 16.h),
+
+                  WidgetButton(
+                    text: "Deduct from Envelope",
+                    onPressed: (selectedWallet == null || amountController.text.isEmpty)
+                        ? null
+                        : () async {
+                            final amount = CurrencyInputFormatter.parse(
+                              amountController.text,
+                            );
+                            final name = nameController.text.trim();
+                            if (amount <= 0 || name.isEmpty) return;
+
+                            final envelopeService = ref.read(envelopeServiceProvider);
+                            final walletService = ref.read(walletServiceProvider);
+                            if (envelopeService == null || walletService == null) return;
+
+                            // Deduct from envelope
+                            await envelopeService.addTransaction(
+                              envelopeId: widget.envelope.id,
+                              amount: amount,
+                              productName: name,
+                            );
+
+                            // Deduct from wallet
+                            await walletService.addTransaction(
+                              walletId: selectedWallet!.id,
+                              type: WalletTransactionType.expense,
+                              amount: amount,
+                              description: name,
+                              date: DateTime.now(),
+                              currentBalance: selectedWallet!.balance,
+                            );
+
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                  ),
+                ],
               ),
-              iconData: Ionicons.cash_outline,
-              maxValue: 999999999,
             ),
-            WidgetButton(
-              text: "Deduct from Envelope",
-              onPressed: () async {
-                final amount = CurrencyInputFormatter.parse(
-                  amountController.text,
-                );
-                final name = nameController.text.trim();
-                if (amount > 0 && name.isNotEmpty) {
-                  await ref
-                      .read(envelopeServiceProvider)!
-                      .addTransaction(
-                        envelopeId: widget.envelope.id,
-                        amount: amount,
-                        productName: name,
-                      );
-                  if (context.mounted) Navigator.pop(context);
-                }
-              },
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -217,10 +302,24 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           fontSize: 12.sp,
                           textColor: Colors.grey,
                         ),
-                        trailing: WidgetText(
-                          text: "- ${formatPeso(tx.amount)}",
-                          textColor: Colors.red,
-                          fontWeight: FontWeight.bold,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            WidgetText(
+                              text: "- ${formatPeso(tx.amount)}",
+                              textColor: Colors.red,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            SizedBox(width: 8.w),
+                            GestureDetector(
+                              onTap: () => _confirmDeleteTransaction(tx),
+                              child: Icon(
+                                Ionicons.trash_outline,
+                                size: 18.sp,
+                                color: Colors.grey.shade400,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     );
@@ -288,6 +387,55 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         ],
       ),
     );
+  }
+
+  void _confirmDeleteTransaction(dynamic tx) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction'),
+        content: Text(
+          'Delete "${tx.productName}" for ${formatPeso(tx.amount)}? '
+          'The spending limit balance will be reverted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      final service = ref.read(envelopeServiceProvider);
+      if (service == null) return;
+
+      await service.deleteTransaction(
+        transactionId: tx.id,
+        envelopeId: widget.envelope.id,
+        amount: tx.amount,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction deleted. Balance reverted.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete: $e')),
+        );
+      }
+    }
   }
 
   Widget _buildEmptyState() {

@@ -74,6 +74,82 @@ class BankLinkingService {
       rethrow;
     }
   }
+
+  /// Initiates payment mandate setup via Finverse Link UI.
+  Future<Map<String, dynamic>> initiatePaymentSetup() async {
+    try {
+      final callable = _functions.httpsCallable('initiatePaymentSetup');
+      final result = await callable.call();
+      return {
+        'loginUrl': result.data['loginUrl'] as String,
+        'referenceId': result.data['referenceId'] as String,
+      };
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('[BankLinkingService] Payment setup error: ${e.message}');
+      rethrow;
+    }
+  }
+
+  /// Completes payment mandate setup after user authorizes.
+  Future<Map<String, dynamic>> completePaymentSetup(String code) async {
+    try {
+      final callable = _functions.httpsCallable('completePaymentSetup');
+      final result = await callable.call({'code': code});
+      return {
+        'success': result.data['success'] as bool,
+        'paymentMethodId': result.data['paymentMethodId'] as String?,
+        'message': result.data['message'] as String? ?? '',
+      };
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('[BankLinkingService] Payment setup complete error: ${e.message}');
+      rethrow;
+    }
+  }
+
+  /// Initiates a payment via Finverse from the linked bank account.
+  Future<Map<String, dynamic>> initiatePayment({
+    required double amount,
+    required String currency,
+    required String description,
+    required String recipientName,
+    required String recipientAccountNumber,
+    String? recipientBankCode,
+  }) async {
+    try {
+      final callable = _functions.httpsCallable('initiatePayment');
+      final result = await callable.call({
+        'amount': amount,
+        'currency': currency,
+        'description': description,
+        'recipientName': recipientName,
+        'recipientAccountNumber': recipientAccountNumber,
+        if (recipientBankCode != null) 'recipientBankCode': recipientBankCode,
+      });
+      return {
+        'success': result.data['success'] as bool,
+        'paymentId': result.data['paymentId'] as String? ?? '',
+        'status': result.data['status'] as String? ?? 'unknown',
+      };
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('[BankLinkingService] Payment error: ${e.message}');
+      rethrow;
+    }
+  }
+
+  /// Gets the status of a previously initiated payment.
+  Future<Map<String, dynamic>> getPaymentStatus(String paymentId) async {
+    try {
+      final callable = _functions.httpsCallable('getPaymentStatus');
+      final result = await callable.call({'paymentId': paymentId});
+      return {
+        'paymentId': result.data['paymentId'] as String? ?? '',
+        'status': result.data['status'] as String? ?? 'unknown',
+      };
+    } on FirebaseFunctionsException catch (e) {
+      debugPrint('[BankLinkingService] Status error: ${e.message}');
+      rethrow;
+    }
+  }
 }
 
 final bankLinkingServiceProvider = Provider((ref) => BankLinkingService());

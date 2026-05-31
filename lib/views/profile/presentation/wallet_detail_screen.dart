@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
@@ -62,8 +63,10 @@ class WalletDetailScreen extends ConsumerWidget {
                   ),
                   itemCount: sorted.length,
                   separatorBuilder: (_, __) => Divider(height: 1.h),
-                  itemBuilder: (context, index) =>
-                      _buildTransactionRow(context, sorted[index]),
+                  itemBuilder: (context, index) {
+                    final tx = sorted[index];
+                    return _buildTransactionRow(context, ref, tx);
+                  },
                 );
               },
             ),
@@ -138,6 +141,7 @@ class WalletDetailScreen extends ConsumerWidget {
 
   Widget _buildTransactionRow(
     BuildContext context,
+    WidgetRef ref,
     WalletTransactionModel transaction,
   ) {
     final isIncome = transaction.type == WalletTransactionType.income;
@@ -193,9 +197,76 @@ class WalletDetailScreen extends ConsumerWidget {
             fontWeight: FontWeight.w600,
             textColor: _amountColor(transaction),
           ),
+          SizedBox(width: 8.w),
+
+          // Delete icon
+          GestureDetector(
+            onTap: () => _confirmAndDeleteTransaction(context, ref, transaction),
+            child: Icon(
+              Ionicons.trash_outline,
+              size: 18.sp,
+              color: Colors.grey.shade400,
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  void _confirmAndDeleteTransaction(
+    BuildContext context,
+    WidgetRef ref,
+    WalletTransactionModel transaction,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction'),
+        content: Text(
+          'Delete "${transaction.description}" for ${formatPeso(transaction.amount)}? '
+          'The balance will be reverted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      final walletService = ref.read(walletServiceProvider);
+      if (walletService == null) return;
+
+      await walletService.deleteTransaction(
+        walletId: wallet.id,
+        transactionId: transaction.id,
+        type: transaction.type,
+        amount: transaction.amount,
+      );
+
+      if (context.mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: 'Transaction deleted. Balance reverted.',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Failed to delete: $e',
+        );
+      }
+    }
   }
 
   // ─── Amount Formatting ───────────────────────────────────────────────────

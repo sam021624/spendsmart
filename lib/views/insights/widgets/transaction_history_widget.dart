@@ -228,64 +228,73 @@ class TransactionHistoryWidget extends ConsumerWidget {
                     textColor: Colors.grey,
                   ),
                   SizedBox(height: 4.h),
-                  Container(
-                    padding: EdgeInsets.all(12.w),
-                    margin: EdgeInsets.only(bottom: 8.h),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(12.r),
-                      border: Border.all(
-                        color: Colors.grey.withValues(alpha: 0.1),
+                  GestureDetector(
+                    onTap: () => _confirmAndDelete(context, item),
+                    child: Container(
+                      padding: EdgeInsets.all(12.w),
+                      margin: EdgeInsets.only(bottom: 8.h),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: Colors.grey.withValues(alpha: 0.1),
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 36.w,
-                          height: 36.w,
-                          decoration: BoxDecoration(
-                            color: iconColor.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10.r),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36.w,
+                            height: 36.w,
+                            decoration: BoxDecoration(
+                              color: iconColor.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10.r),
+                            ),
+                            child: Icon(icon, size: 18.sp, color: iconColor),
                           ),
-                          child: Icon(icon, size: 18.sp, color: iconColor),
-                        ),
-                        SizedBox(width: 12.w),
-                        Expanded(
-                          child: WidgetText(
-                            text: tx.description,
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            WidgetText(
-                              text: '${isExpense ? '-' : '+'}${formatPeso(tx.amount)}',
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: WidgetText(
+                              text: tx.description,
                               fontSize: 14.sp,
-                              fontWeight: FontWeight.bold,
-                              textColor: isExpense ? Colors.red : Colors.green,
+                              fontWeight: FontWeight.w500,
                             ),
-                            SizedBox(height: 2.h),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Ionicons.wallet_outline,
-                                  size: 10.sp,
-                                  color: Colors.grey,
-                                ),
-                                SizedBox(width: 3.w),
-                                WidgetText(
-                                  text: item.walletName,
-                                  fontSize: 10.sp,
-                                  textColor: Colors.grey,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              WidgetText(
+                                text: '${isExpense ? '-' : '+'}${formatPeso(tx.amount)}',
+                                fontSize: 14.sp,
+                                fontWeight: FontWeight.bold,
+                                textColor: isExpense ? Colors.red : Colors.green,
+                              ),
+                              SizedBox(height: 2.h),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Ionicons.wallet_outline,
+                                    size: 10.sp,
+                                    color: Colors.grey,
+                                  ),
+                                  SizedBox(width: 3.w),
+                                  WidgetText(
+                                    text: item.walletName,
+                                    fontSize: 10.sp,
+                                    textColor: Colors.grey,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          SizedBox(width: 8.w),
+                          Icon(
+                            Ionicons.trash_outline,
+                            size: 16.sp,
+                            color: Colors.grey.shade400,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -295,6 +304,83 @@ class TransactionHistoryWidget extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  void _confirmAndDelete(BuildContext context, TransactionWithWallet item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Transaction'),
+        content: Text(
+          'Delete "${item.transaction.description}" for ${formatPeso(item.transaction.amount)}? '
+          'The balance will be reverted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    // Find the wallet ID from the wallet name
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      // Look up wallet ID by name
+      final walletsSnap = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('wallets')
+          .where('name', isEqualTo: item.walletName)
+          .limit(1)
+          .get();
+
+      if (walletsSnap.docs.isEmpty) return;
+      final walletId = walletsSnap.docs.first.id;
+
+      // Delete the transaction and revert balance
+      final walletRef = FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('wallets')
+          .doc(walletId);
+      final txRef = walletRef.collection('transactions').doc(item.transaction.id);
+
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final walletSnap = await transaction.get(walletRef);
+        if (!walletSnap.exists) return;
+
+        final latestBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        final newBalance = item.transaction.type == WalletTransactionType.expense
+            ? latestBalance + item.transaction.amount
+            : latestBalance - item.transaction.amount;
+
+        transaction.update(walletRef, {'balance': newBalance});
+        transaction.delete(txRef);
+      });
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction deleted. Balance reverted.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to delete: $e')),
+        );
+      }
+    }
   }
 
   String _formatDayLabel(DateTime date) {
