@@ -5,9 +5,11 @@ class EnvelopeModel {
   final double remainingAmount;
   final String type; // 'spending' or 'bill'
   final String category; // 'Food', 'Transport', 'Shopping', etc.
+  final String classification; // 'needs' or 'wants'
   final String resetPeriod; // 'daily', 'weekly', 'bi-weekly', 'monthly'
   final DateTime? dueDate;
   final bool isPaid;
+  final String? fundedFromWalletId; // wallet that funded this envelope
 
   EnvelopeModel({
     required this.id,
@@ -16,9 +18,11 @@ class EnvelopeModel {
     required this.remainingAmount,
     this.type = 'spending',
     this.category = 'Other',
+    this.classification = 'needs',
     this.resetPeriod = 'monthly',
     this.dueDate,
     this.isPaid = false,
+    this.fundedFromWalletId,
   });
 
   Map<String, dynamic> toMap() => {
@@ -28,9 +32,11 @@ class EnvelopeModel {
     'remainingAmount': remainingAmount,
     'type': type,
     'category': category,
+    'classification': classification,
     'resetPeriod': resetPeriod,
     'dueDate': dueDate?.toIso8601String(),
     'isPaid': isPaid,
+    'fundedFromWalletId': fundedFromWalletId,
   };
 
   factory EnvelopeModel.fromMap(Map<String, dynamic> map) => EnvelopeModel(
@@ -40,9 +46,11 @@ class EnvelopeModel {
     remainingAmount: (map['remainingAmount'] ?? 0).toDouble(),
     type: map['type'] ?? 'spending',
     category: map['category'] ?? 'Other',
+    classification: map['classification'] ?? 'needs',
     resetPeriod: map['resetPeriod'] ?? 'monthly',
     isPaid: map['isPaid'] ?? false,
     dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate']) : null,
+    fundedFromWalletId: map['fundedFromWalletId'],
   );
 
   @override

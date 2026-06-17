@@ -37,8 +37,10 @@ class EnvelopeService {
     required double amount,
     required String type,
     required String category,
+    String classification = 'needs',
     String resetPeriod = 'monthly',
     DateTime? dueDate,
+    String? fundFromWalletId,
   }) async {
     final docRef = _firestore
         .collection('users')
@@ -46,22 +48,153 @@ class EnvelopeService {
         .collection('envelopes')
         .doc();
 
-    await docRef.set({
-      'id': docRef.id,
-      'name': name,
-      'budgetAmount': amount,
-      'remainingAmount': amount,
-      'type': type,
-      'category': category,
-      'resetPeriod': resetPeriod,
-      'dueDate': dueDate?.toIso8601String(),
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    if (fundFromWalletId != null && amount > 0) {
+      // Atomically create envelope and deduct from wallet
+      final walletRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .doc(fundFromWalletId);
+      final walletTxRef = walletRef.collection('transactions').doc();
+
+      await _firestore.runTransaction((transaction) async {
+        final walletSnap = await transaction.get(walletRef);
+        if (!walletSnap.exists) {
+          throw Exception('Wallet not found.');
+        }
+
+        final walletBalance =
+            (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        if (amount > walletBalance) {
+          throw ArgumentError(
+              'Allocation amount exceeds the wallet balance.');
+        }
+
+        // Deduct from wallet
+        transaction.update(walletRef, {'balance': walletBalance - amount});
+
+        // Record wallet transaction
+        transaction.set(walletTxRef, {
+          'type': 'expense',
+          'amount': amount,
+          'description': 'Budget: $name',
+          'date': Timestamp.fromDate(DateTime.now()),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        // Create envelope
+        transaction.set(docRef, {
+          'id': docRef.id,
+          'name': name,
+          'budgetAmount': amount,
+          'remainingAmount': amount,
+          'type': type,
+          'category': category,
+          'classification': classification,
+          'resetPeriod': resetPeriod,
+          'fundedFromWalletId': fundFromWalletId,
+          'dueDate': dueDate?.toIso8601String(),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } else {
+      await docRef.set({
+        'id': docRef.id,
+        'name': name,
+        'budgetAmount': amount,
+        'remainingAmount': amount,
+        'type': type,
+        'category': category,
+        'classification': classification,
+        'resetPeriod': resetPeriod,
+        'fundedFromWalletId': null,
+        'dueDate': dueDate?.toIso8601String(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
 
     await ActivityLogService.log(
       type: ActivityType.envelopeCreated,
       description: 'Created envelope "$name" ($category, resets $resetPeriod)',
       metadata: {'envelopeId': docRef.id, 'amount': amount},
+    );
+  }
+
+  /// Funds an existing envelope by allocating money from a wallet.
+  ///
+  /// Atomically deducts [amount] from the wallet and adds it to both
+  /// the envelope's [budgetAmount] and [remainingAmount].
+  Future<void> fundEnvelopeFromWallet({
+    required String envelopeId,
+    required String walletId,
+    required double amount,
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError('Amount must be greater than zero.');
+    }
+
+    final walletRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets')
+        .doc(walletId);
+    final envelopeRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId);
+    final walletTxRef = walletRef.collection('transactions').doc();
+
+    String envelopeName = '';
+
+    await _firestore.runTransaction((transaction) async {
+      final walletSnap = await transaction.get(walletRef);
+      final envelopeSnap = await transaction.get(envelopeRef);
+
+      if (!walletSnap.exists) throw Exception('Wallet not found.');
+      if (!envelopeSnap.exists) throw Exception('Envelope not found.');
+
+      final walletBalance =
+          (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+      if (amount > walletBalance) {
+        throw ArgumentError(
+            'Allocation amount exceeds the wallet balance.');
+      }
+
+      final currentBudget =
+          (envelopeSnap.data()?['budgetAmount'] ?? 0.0).toDouble();
+      final currentRemaining =
+          (envelopeSnap.data()?['remainingAmount'] ?? 0.0).toDouble();
+      envelopeName = envelopeSnap.data()?['name'] ?? 'Budget';
+
+      // Deduct from wallet
+      transaction.update(walletRef, {'balance': walletBalance - amount});
+
+      // Record wallet transaction
+      transaction.set(walletTxRef, {
+        'type': 'expense',
+        'amount': amount,
+        'description': 'Budget: $envelopeName',
+        'date': Timestamp.fromDate(DateTime.now()),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Add to envelope and track the funding wallet
+      transaction.update(envelopeRef, {
+        'budgetAmount': currentBudget + amount,
+        'remainingAmount': currentRemaining + amount,
+        'fundedFromWalletId': walletId,
+      });
+    });
+
+    await ActivityLogService.log(
+      type: ActivityType.budgetAdjusted,
+      description: 'Funded envelope with ${formatPeso(amount)} from wallet',
+      metadata: {
+        'envelopeId': envelopeId,
+        'walletId': walletId,
+        'amount': amount,
+      },
     );
   }
 
@@ -123,16 +256,64 @@ class EnvelopeService {
 
   Future<void> deleteEnvelope(String id) async {
     try {
-      await _firestore
+      final envelopeRef = _firestore
           .collection('users')
           .doc(uid)
           .collection('envelopes')
-          .doc(id)
-          .delete();
+          .doc(id);
+
+      final envelopeSnap = await envelopeRef.get();
+      if (!envelopeSnap.exists) return;
+
+      final data = envelopeSnap.data()!;
+      final remainingAmount = (data['remainingAmount'] ?? 0.0).toDouble();
+      final envelopeName = data['name'] ?? 'Budget';
+      final walletId = data['fundedFromWalletId'] as String?;
+
+      if (walletId != null && remainingAmount > 0) {
+        // Return unspent balance to the wallet atomically
+        final walletRef = _firestore
+            .collection('users')
+            .doc(uid)
+            .collection('wallets')
+            .doc(walletId);
+        final walletTxRef = walletRef.collection('transactions').doc();
+
+        await _firestore.runTransaction((transaction) async {
+          final walletSnap = await transaction.get(walletRef);
+          if (!walletSnap.exists) {
+            // Wallet was deleted — just delete the envelope
+            transaction.delete(envelopeRef);
+            return;
+          }
+
+          final walletBalance =
+              (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+
+          // Return remaining to wallet
+          transaction.update(
+              walletRef, {'balance': walletBalance + remainingAmount});
+
+          // Record wallet transaction (income — money returned)
+          transaction.set(walletTxRef, {
+            'type': 'income',
+            'amount': remainingAmount,
+            'description': 'Refund: $envelopeName',
+            'date': Timestamp.fromDate(DateTime.now()),
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+
+          // Delete the envelope
+          transaction.delete(envelopeRef);
+        });
+      } else {
+        await envelopeRef.delete();
+      }
+
       await ActivityLogService.log(
         type: ActivityType.envelopeDeleted,
-        description: 'Deleted an envelope',
-        metadata: {'envelopeId': id},
+        description: 'Deleted envelope "$envelopeName"',
+        metadata: {'envelopeId': id, 'refundedAmount': remainingAmount},
       );
     } catch (e) {
       debugPrint("Error deleting envelope: $e");

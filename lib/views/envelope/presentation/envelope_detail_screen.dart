@@ -409,7 +409,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         title: const Text('Delete Transaction'),
         content: Text(
           'Delete "${tx.productName}" for ${formatPeso(tx.amount)}? '
-          'The spending limit balance will be reverted.',
+          'The envelope balance will be reverted.',
         ),
         actions: [
           TextButton(

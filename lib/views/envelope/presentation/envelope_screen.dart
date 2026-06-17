@@ -11,11 +11,15 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
 import 'package:spendsmart/views/notifications/notifications_screen.dart';
+import 'package:spendsmart/views/recurring_expenses/recurring_expenses_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/fund_envelope_modal.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
 import '../../../providers/envelop_provider.dart';
 
 /// Category definitions with icons and colors for envelope creation.
@@ -61,23 +65,11 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     super.dispose();
   }
 
-  Color _getProgressColor(double progress) {
-    if (progress >= 1.0) return Colors.red;
-    if (progress >= 0.9) return Colors.orange;
-    if (progress >= 0.7) return Colors.yellow.shade700;
-    return Colors.blue;
-  }
-
-  EnvelopeCategory _getCategoryDef(String categoryName) {
-    return _categories.firstWhere(
-      (c) => c.name == categoryName,
-      orElse: () => _categories.last,
-    );
-  }
-
   void _showCreateEnvelopeModal() {
     String? selectedCategory;
     String selectedResetPeriod = 'monthly';
+    String selectedClassification = 'needs';
+    WalletModel? selectedWallet;
     amountController.clear();
     customNameController.clear();
 
@@ -90,6 +82,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final walletsAsync = ref.watch(walletsStreamProvider);
+
             return Padding(
               padding: EdgeInsets.only(
                 left: 20.w,
@@ -103,13 +97,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     WidgetText(
-                      text: "Set Spending Limit",
+                      text: "Create Envelope",
                       fontSize: 18.sp,
                       fontWeight: FontWeight.bold,
                     ),
                     SizedBox(height: 4.h),
                     WidgetText(
-                      text: "Choose a category and set a limit to track your spending.",
+                      text: "Choose a category, set a budget, and fund it from a wallet.",
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
@@ -159,6 +153,55 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     SizedBox(height: 16.h),
 
+                    // Classification: Needs or Wants
+                    const WidgetText(
+                      text: "Type",
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      children: ['needs', 'wants'].map((cls) {
+                        final isSelected = selectedClassification == cls;
+                        final label = cls == 'needs' ? 'Needs' : 'Wants';
+                        final icon = cls == 'needs'
+                            ? Ionicons.shield_checkmark_outline
+                            : Ionicons.heart_outline;
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () => setModalState(() => selectedClassification = cls),
+                            child: Container(
+                              margin: EdgeInsets.symmetric(horizontal: 4.w),
+                              padding: EdgeInsets.symmetric(vertical: 12.h),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    icon,
+                                    size: 16.sp,
+                                    color: isSelected ? Colors.white : Colors.grey,
+                                  ),
+                                  SizedBox(width: 6.w),
+                                  WidgetText(
+                                    text: label,
+                                    textColor: isSelected ? Colors.white : null,
+                                    fontSize: 13.sp,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    SizedBox(height: 16.h),
+
                     // Custom name field (shown when "Other" is selected)
                     if (selectedCategory == 'Other') ...[
                       WidgetTextField(
@@ -173,13 +216,86 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     // Amount field
                     WidgetTextField(
                       controller: amountController,
-                      hintText: 'Spending Limit (e.g. 1000)',
+                      hintText: 'Budget amount (e.g. 5000)',
                       prefixText: "₱ ",
                       inputFormatters: [CurrencyInputFormatter()],
                       keyboardType: TextInputType.number,
                       iconData: Ionicons.cash_outline,
                       onChanged: (_) => setModalState(() {}),
                       maxValue: 999999999,
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Wallet selection — fund from
+                    const WidgetText(
+                      text: "Fund from wallet",
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 8.h),
+                    walletsAsync.when(
+                      data: (wallets) {
+                        final debitWallets = wallets.where((w) => w.isDebit).toList();
+                        if (debitWallets.isEmpty) {
+                          return WidgetText(
+                            text: 'No wallets available. Create a wallet first.',
+                            fontSize: 12.sp,
+                            textColor: Colors.grey,
+                          );
+                        }
+                        return Wrap(
+                          spacing: 8.w,
+                          runSpacing: 8.h,
+                          children: debitWallets.map((wallet) {
+                            final isSelected = selectedWallet?.id == wallet.id;
+                            return GestureDetector(
+                              onTap: () => setModalState(() => selectedWallet = wallet),
+                              child: Container(
+                                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? AppColors.primary.withValues(alpha: 0.15)
+                                      : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(12.r),
+                                  border: Border.all(
+                                    color: isSelected ? AppColors.primary : Colors.transparent,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Ionicons.wallet_outline,
+                                          size: 16.sp,
+                                          color: isSelected ? AppColors.primary : Colors.grey,
+                                        ),
+                                        SizedBox(width: 6.w),
+                                        WidgetText(
+                                          text: wallet.name,
+                                          fontSize: 12.sp,
+                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                          textColor: isSelected ? AppColors.primary : null,
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: 2.h),
+                                    WidgetText(
+                                      text: formatPeso(wallet.balance),
+                                      fontSize: 10.sp,
+                                      textColor: Colors.grey,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        );
+                      },
+                      loading: () => const CircularProgressIndicator(),
+                      error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
                     ),
                     SizedBox(height: 16.h),
 
@@ -221,14 +337,24 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
                     // Save button
                     WidgetButton(
-                      text: 'Create Limit',
+                      text: 'Create Envelope',
                       onPressed: (selectedCategory == null ||
                               amountController.text.isEmpty ||
+                              selectedWallet == null ||
                               (selectedCategory == 'Other' && customNameController.text.trim().isEmpty))
                           ? null
                           : () async {
                               final amount = CurrencyInputFormatter.parse(amountController.text);
                               if (amount <= 0) return;
+
+                              if (amount > selectedWallet!.balance) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Insufficient wallet balance.'),
+                                  ),
+                                );
+                                return;
+                              }
 
                               final name = selectedCategory == 'Other'
                                   ? customNameController.text.trim()
@@ -241,7 +367,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                   amount: amount,
                                   type: 'spending',
                                   category: selectedCategory!,
+                                  classification: selectedClassification,
                                   resetPeriod: selectedResetPeriod,
+                                  fundFromWalletId: selectedWallet!.id,
                                 );
                                 amountController.clear();
                                 customNameController.clear();
@@ -268,7 +396,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       appBar: AppBar(
         forceMaterialTransparency: true,
         title: const WidgetText(
-          text: "Spending Limits",
+          text: "Envelopes",
           fontWeight: FontWeight.bold,
         ),
         actions: [
@@ -281,7 +409,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showCreateEnvelopeModal,
         icon: const Icon(Ionicons.add),
-        label: const Text('Add limit'),
+        label: const Text('Add envelope'),
       ),
       body: envelopesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -303,7 +431,21 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildEnvelopeGrid(envelopes),
+                  _buildEnvelopeSection(
+                    title: 'Needs',
+                    envelopes: envelopes
+                        .where((e) => e.classification == 'needs')
+                        .toList(),
+                  ),
+                  SizedBox(height: 20.h),
+                  _buildEnvelopeSection(
+                    title: 'Wants',
+                    envelopes: envelopes
+                        .where((e) => e.classification == 'wants')
+                        .toList(),
+                  ),
+                  SizedBox(height: 16.h),
+                  _buildRecurringExpensesEntry(),
                   SizedBox(height: 16.h),
                   _buildAITip(ref),
                 ],
@@ -329,13 +471,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             ),
             SizedBox(height: 16.h),
             WidgetText(
-              text: 'No spending limits yet',
+              text: 'No envelopes yet',
               fontSize: 18.sp,
               fontWeight: FontWeight.w600,
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: 'Set limits for categories like Food, Transport, or Shopping to track your spending.',
+              text: 'Create envelopes for categories like Food, Transport, or Shopping to allocate your budget.',
               fontSize: 13.sp,
               textColor: Colors.grey,
               textAlign: TextAlign.center,
@@ -346,31 +488,50 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     );
   }
 
-  Widget _buildEnvelopeGrid(List<EnvelopeModel> envelopes) {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 12.w,
-        mainAxisSpacing: 12.h,
-        childAspectRatio: 0.95,
-      ),
-      itemCount: envelopes.length,
-      itemBuilder: (context, index) {
-        return _buildEnvelopeCard(envelopes[index]);
-      },
+  Widget _buildEnvelopeSection({
+    required String title,
+    required List<EnvelopeModel> envelopes,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WidgetText(
+          text: title,
+          fontSize: 16.sp,
+          fontWeight: FontWeight.bold,
+        ),
+        SizedBox(height: 12.h),
+        if (envelopes.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(20.w),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            child: WidgetText(
+              text: 'No $title envelopes yet',
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+              textAlign: TextAlign.center,
+            ),
+          )
+        else
+          ...envelopes.map((envelope) => Padding(
+                padding: EdgeInsets.only(bottom: 12.h),
+                child: _buildEnvelopeListItem(envelope),
+              )),
+      ],
     );
   }
 
-  Widget _buildEnvelopeCard(EnvelopeModel envelope) {
-    final catDef = _getCategoryDef(envelope.category);
-    final spentAmount = (envelope.budgetAmount - envelope.remainingAmount).clamp(0.0, double.infinity);
+  Widget _buildEnvelopeListItem(EnvelopeModel envelope) {
+    final spentAmount = (envelope.budgetAmount - envelope.remainingAmount)
+        .clamp(0.0, double.infinity);
     final progress = envelope.budgetAmount > 0
-        ? (spentAmount / envelope.budgetAmount).clamp(0.0, 1.5)
+        ? (spentAmount / envelope.budgetAmount).clamp(0.0, 1.0)
         : 0.0;
-    final progressColor = _getProgressColor(progress);
-    final isOverBudget = progress >= 1.0;
+    final remaining = envelope.remainingAmount.clamp(0.0, double.infinity);
 
     return InkWell(
       onTap: () {
@@ -382,17 +543,44 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       },
       onLongPress: () {
         HapticFeedback.mediumImpact();
-        showAdjustBudgetModal(context, ref, envelope);
+        showModalBottomSheet(
+          context: context,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          ),
+          builder: (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Ionicons.wallet_outline),
+                  title: const Text('Fund from Wallet'),
+                  subtitle: const Text('Allocate money from a wallet'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showFundEnvelopeModal(context, ref, envelope);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Ionicons.create_outline),
+                  title: const Text('Edit Budget'),
+                  subtitle: const Text('Change the budget amount'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showAdjustBudgetModal(context, ref, envelope);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
       },
       borderRadius: BorderRadius.circular(16.r),
       child: Container(
-        padding: EdgeInsets.all(14.w),
+        padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(16.r),
-          border: isOverBudget
-              ? Border.all(color: Colors.red.withValues(alpha: 0.4), width: 1.5)
-              : null,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.05),
@@ -403,62 +591,106 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Icon + category name
+            // Name + spent/budget
             Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  width: 36.w,
-                  height: 36.w,
-                  decoration: BoxDecoration(
-                    color: catDef.color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10.r),
-                  ),
-                  child: Icon(catDef.icon, size: 20.sp, color: catDef.color),
+                WidgetText(
+                  text: envelope.name,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.bold,
                 ),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: WidgetText(
-                    text: envelope.name,
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.bold,
-                  ),
+                WidgetText(
+                  text: "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
+                  fontSize: 13.sp,
+                  textColor: Colors.blue,
+                  fontWeight: FontWeight.w600,
                 ),
               ],
             ),
-            const Spacer(),
-
-            // Spent / limit
-            WidgetText(
-              text: formatPeso(spentAmount),
-              fontSize: 16.sp,
-              fontWeight: FontWeight.bold,
-              textColor: isOverBudget ? Colors.red : null,
-            ),
-            SizedBox(height: 2.h),
-            WidgetText(
-              text: "of ${formatPeso(envelope.budgetAmount)}",
-              fontSize: 11.sp,
-              textColor: Colors.grey,
-            ),
-            SizedBox(height: 8.h),
+            SizedBox(height: 10.h),
 
             // Progress bar
             ClipRRect(
               borderRadius: BorderRadius.circular(10.r),
               child: LinearProgressIndicator(
-                value: progress.clamp(0.0, 1.0),
-                minHeight: 6.h,
-                backgroundColor: progressColor.withValues(alpha: 0.1),
-                valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+                value: progress,
+                minHeight: 8.h,
+                backgroundColor: Colors.blue.withValues(alpha: 0.2),
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
               ),
             ),
-            SizedBox(height: 4.h),
+            SizedBox(height: 8.h),
 
-            // Reset period label
-            WidgetText(
-              text: 'Resets ${envelope.resetPeriod}',
-              fontSize: 10.sp,
-              textColor: Colors.grey,
+            // Remaining
+            Align(
+              alignment: Alignment.centerRight,
+              child: WidgetText(
+                text: "${formatPeso(remaining)} left",
+                fontSize: 12.sp,
+                textColor: Colors.grey,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecurringExpensesEntry() {
+    return InkWell(
+      onTap: () => context.navigateTo(const RecurringExpensesScreen()),
+      borderRadius: BorderRadius.circular(16.r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(16.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10,
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40.w,
+              height: 40.w,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12.r),
+              ),
+              child: Icon(
+                Ionicons.repeat_outline,
+                size: 20.sp,
+                color: AppColors.primary,
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Recurring Expenses",
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  SizedBox(height: 2.h),
+                  WidgetText(
+                    text: "Manage auto-deducting subscriptions & bills",
+                    fontSize: 11.sp,
+                    textColor: Colors.grey,
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Ionicons.chevron_forward_outline,
+              size: 18.sp,
+              color: Colors.grey,
             ),
           ],
         ),

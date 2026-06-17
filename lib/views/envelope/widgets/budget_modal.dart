@@ -42,13 +42,13 @@ void showAdjustBudgetModal(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 WidgetText(
-                  text: "Edit ${envelope.name} Limit",
+                  text: "Edit ${envelope.name} Budget",
                   fontSize: 18.sp,
                   fontWeight: FontWeight.bold,
                 ),
                 SizedBox(height: 4.h),
                 WidgetText(
-                  text: "Current limit: ${formatPeso(envelope.budgetAmount)}",
+                  text: "Current budget: ${formatPeso(envelope.budgetAmount)}",
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
@@ -56,7 +56,7 @@ void showAdjustBudgetModal(
 
                 WidgetTextField(
                   controller: controller,
-                  hintText: 'New spending limit',
+                  hintText: 'New budget amount',
                   prefixText: "₱ ",
                   inputFormatters: [CurrencyInputFormatter()],
                   keyboardType: TextInputType.number,
@@ -67,7 +67,7 @@ void showAdjustBudgetModal(
                 SizedBox(height: 16.h),
 
                 WidgetButton(
-                  text: "Update Limit",
+                  text: "Update Budget",
                   onPressed: (newAmount <= 0)
                       ? null
                       : () async {
