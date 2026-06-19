@@ -7,7 +7,7 @@ import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
+import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
 
 class CompleteProfileScreen extends StatefulWidget {
   final String uid;
@@ -56,7 +56,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           });
 
       if (mounted) {
-        context.navigateTo(EnvelopeTemplateScreen(uid: widget.uid));
+        context.pushAndClear(const SubscriptionInfoScreen());
       }
     } catch (e) {
       if (mounted) {

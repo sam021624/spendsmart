@@ -522,12 +522,14 @@ class _EditNameForm extends ConsumerStatefulWidget {
 class _EditNameFormState extends ConsumerState<_EditNameForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
+  late bool _includeInBudget;
   bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.wallet.name);
+    _includeInBudget = widget.wallet.includeInBudget;
   }
 
   @override
@@ -541,15 +543,23 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
 
     setState(() => _isSubmitting = true);
     try {
-      await ref.read(walletNotifierProvider.notifier).updateWalletName(
-            walletId: widget.wallet.id,
-            name: _nameController.text.trim(),
-          );
+      final notifier = ref.read(walletNotifierProvider.notifier);
+      await notifier.updateWalletName(
+        walletId: widget.wallet.id,
+        name: _nameController.text.trim(),
+      );
+      // Update budget inclusion if changed
+      if (_includeInBudget != widget.wallet.includeInBudget) {
+        await notifier.updateWalletBudgetInclusion(
+          walletId: widget.wallet.id,
+          includeInBudget: _includeInBudget,
+        );
+      }
       if (mounted) {
         Navigator.pop(context);
         WidgetSnackbar.showSuccess(
           context: context,
-          message: 'Wallet name updated.',
+          message: 'Wallet updated.',
         );
       }
     } catch (e) {
@@ -557,7 +567,7 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
         WidgetSnackbar.showError(
           context: context,
           message:
-              e is ArgumentError ? e.message : 'Failed to update wallet name.',
+              e is ArgumentError ? e.message : 'Failed to update wallet.',
         );
       }
     } finally {
@@ -582,7 +592,7 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
           children: [
             Center(
               child: WidgetText(
-                text: 'Edit Wallet Name',
+                text: 'Edit Wallet',
                 fontSize: 18.sp,
                 fontWeight: FontWeight.bold,
               ),
@@ -607,7 +617,32 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
                 return null;
               },
             ),
-            SizedBox(height: 20.h),
+            SizedBox(height: 12.h),
+
+            // Include in Ready To Assign toggle (only shown for debit wallets)
+            if (widget.wallet.isDebit) ...[
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: WidgetText(
+                  text: 'Include in Ready To Assign',
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.w500,
+                ),
+                subtitle: WidgetText(
+                  text: _includeInBudget
+                      ? 'This wallet contributes to your budgetable balance.'
+                      : 'This wallet is excluded from your budget.',
+                  fontSize: 11.sp,
+                  textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                value: _includeInBudget,
+                onChanged: (value) {
+                  setState(() => _includeInBudget = value);
+                },
+              ),
+              SizedBox(height: 12.h),
+            ],
+
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(

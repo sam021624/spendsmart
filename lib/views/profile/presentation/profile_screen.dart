@@ -17,6 +17,7 @@ import 'package:spendsmart/views/bank_linking/bank_dashboard_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
+import 'package:spendsmart/views/profile/presentation/edit_profile_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
@@ -415,6 +416,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 ),
               ),
+            GestureDetector(
+              onTap: () => context.navigateTo(const EditProfileScreen()),
+              child: Icon(Ionicons.pencil_outline, size: 16.sp, color: Colors.grey),
+            ),
           ],
         ),
         WidgetText(text: email, textColor: Colors.grey, fontSize: 12.sp),

@@ -197,6 +197,51 @@ class ProfileService {
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
+  /// Updates profile fields for the given user.
+  /// Only provided (non-null) fields are validated and persisted.
+  /// Throws [ArgumentError] if validation fails for any field.
+  /// Throws on Firestore network errors (not caught internally).
+  Future<void> updateProfile({
+    required String uid,
+    String? username,
+    String? phoneNumber,
+  }) async {
+    final Map<String, dynamic> updates = {};
+
+    // Validate and collect username if provided
+    if (username != null) {
+      final trimmed = username.trim();
+      if (trimmed.length < 2 || trimmed.length > 30) {
+        throw ArgumentError(
+          'Username must be between 2 and 30 characters.',
+        );
+      }
+      updates['username'] = trimmed;
+    }
+
+    // Validate and collect phone number if provided
+    if (phoneNumber != null) {
+      final trimmed = phoneNumber.trim();
+      if (trimmed.isNotEmpty) {
+        final phoneRegex = RegExp(r'^(09\d{9}|\+63\d{10})$');
+        if (!phoneRegex.hasMatch(trimmed)) {
+          throw ArgumentError(
+            'Phone number must be a valid PH mobile number (e.g. 09123456789 or +639123456789).',
+          );
+        }
+      }
+      updates['phoneNumber'] = trimmed;
+    }
+
+    // Only write to Firestore if there are fields to update
+    if (updates.isNotEmpty) {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .update(updates);
+    }
+  }
+
   Future<void> resetUserProgress(BuildContext context, WidgetRef ref) async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;

@@ -190,6 +190,19 @@ class WalletNotifier extends Notifier<WalletState> {
     await service.updateWalletName(walletId: walletId, name: name);
   }
 
+  /// Updates whether a wallet is included in the Ready To Assign calculation.
+  Future<void> updateWalletBudgetInclusion({
+    required String walletId,
+    required bool includeInBudget,
+  }) async {
+    final service = ref.read(walletServiceProvider);
+    if (service == null) return;
+    await service.updateWalletBudgetInclusion(
+      walletId: walletId,
+      includeInBudget: includeInBudget,
+    );
+  }
+
   /// Deletes a wallet and all its transactions.
   Future<void> deleteWallet(String walletId) async {
     final service = ref.read(walletServiceProvider);

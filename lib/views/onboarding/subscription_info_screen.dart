@@ -1,0 +1,212 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
+import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/models/subscription_plan_model.dart';
+import 'package:spendsmart/providers/onboarding_step_provider.dart';
+import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
+import 'package:spendsmart/views/onboarding/wallet_setup_screen.dart';
+
+class SubscriptionInfoScreen extends ConsumerWidget {
+  const SubscriptionInfoScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final onboardingState = ref.watch(onboardingStepProvider);
+    final plans = SubscriptionPlanModel.defaults;
+
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Progress indicator
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4.r),
+                child: LinearProgressIndicator(
+                  value: (onboardingState.currentStep + 1) /
+                      onboardingState.totalSteps,
+                  backgroundColor: AppColors.grey.withValues(alpha: 0.3),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.primary,
+                  ),
+                  minHeight: 4.h,
+                  semanticsLabel:
+                      'Step ${onboardingState.currentStep + 1} of ${onboardingState.totalSteps}',
+                ),
+              ),
+              SizedBox(height: 32.h),
+
+              // Header
+              WidgetText(
+                text: 'Your Free Trial',
+                fontSize: 24.sp,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 8.h),
+              RichText(
+                text: TextSpan(
+                  style: TextStyle(fontSize: 16.sp, color: AppColors.darkGrey),
+                  children: [
+                    const TextSpan(text: 'Enjoy '),
+                    TextSpan(
+                      text: '30 days',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                        fontSize: 16.sp,
+                      ),
+                    ),
+                    const TextSpan(text: ' of premium features free!'),
+                  ],
+                ),
+              ),
+              SizedBox(height: 8.h),
+
+              // Subtext
+              WidgetText(
+                text: 'Your trial begins after verifying your email',
+                fontSize: 13.sp,
+                textColor: AppColors.darkGrey,
+              ),
+              SizedBox(height: 24.h),
+
+              // Benefits list
+              _buildBenefitItem(Ionicons.sparkles_outline, 'AI Budgeting Assistant'),
+              SizedBox(height: 12.h),
+              _buildBenefitItem(Ionicons.link_outline, 'Automatic Bank Linking'),
+              SizedBox(height: 12.h),
+              _buildBenefitItem(Ionicons.infinite_outline, 'Unlimited Envelopes'),
+              SizedBox(height: 12.h),
+              _buildBenefitItem(Ionicons.analytics_outline, 'Smart Spending Insights'),
+              SizedBox(height: 24.h),
+
+              // Plan cards
+              ...plans.map((plan) => Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: _buildPlanCard(context, plan),
+                  )),
+
+              const Spacer(),
+
+              // Subscribe Now button
+              SizedBox(
+                width: double.infinity,
+                height: 48.h,
+                child: ElevatedButton(
+                  onPressed: () => handleGoPremium(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                  child: WidgetText(
+                    text: 'Subscribe Now',
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    textColor: AppColors.white,
+                  ),
+                ),
+              ),
+              SizedBox(height: 12.h),
+
+              // Skip for Now button
+              SizedBox(
+                width: double.infinity,
+                height: 48.h,
+                child: TextButton(
+                  onPressed: () {
+                    ref.read(onboardingStepProvider.notifier).nextStep();
+                    context.navigateTo(const WalletSetupScreen());
+                  },
+                  child: WidgetText(
+                    text: 'Skip for Now',
+                    fontSize: 14.sp,
+                    textColor: AppColors.darkGrey,
+                  ),
+                ),
+              ),
+              SizedBox(height: 8.h),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBenefitItem(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 22.sp, color: AppColors.primary),
+        SizedBox(width: 12.w),
+        Expanded(
+          child: WidgetText(
+            text: text,
+            fontSize: 14.sp,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlanCard(BuildContext context, SubscriptionPlanModel plan) {
+    final isAnnual = plan.billingPeriod == 'year';
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: isAnnual
+            ? Colors.amber.withValues(alpha: 0.1)
+            : Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(
+          color: isAnnual
+              ? Colors.amber
+              : Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WidgetText(
+                text: plan.name,
+                fontSize: 15.sp,
+                fontWeight: FontWeight.bold,
+                textColor: Theme.of(context).colorScheme.onSurface,
+              ),
+              if (plan.savingsLabel != null) ...[
+                SizedBox(height: 4.h),
+                WidgetText(
+                  text: plan.savingsLabel!,
+                  fontSize: 12.sp,
+                  textColor: Colors.amber.shade700,
+                  fontWeight: FontWeight.w600,
+                ),
+              ],
+            ],
+          ),
+          WidgetText(
+            text: 'PHP ${plan.price.toInt()} / ${plan.billingPeriod}',
+            fontSize: 14.sp,
+            fontWeight: FontWeight.w600,
+            textColor: isAnnual
+                ? Colors.amber.shade700
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+        ],
+      ),
+    );
+  }
+}

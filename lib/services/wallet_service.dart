@@ -82,6 +82,19 @@ class WalletService {
         .update({'name': name});
   }
 
+  /// Updates whether a wallet is included in the Ready To Assign calculation.
+  Future<void> updateWalletBudgetInclusion({
+    required String walletId,
+    required bool includeInBudget,
+  }) async {
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets')
+        .doc(walletId)
+        .update({'includeInBudget': includeInBudget});
+  }
+
   /// Directly sets the balance of a wallet (not a transaction delta).
   ///
   /// Validates:

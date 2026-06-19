@@ -58,6 +58,7 @@ class WalletModel {
   final AccountClassification accountClassification;
   final String name; // display name, max 50 chars
   final double balance; // in PHP, non-negative, max 9,999,999.99
+  final bool includeInBudget; // whether this wallet contributes to Ready To Assign
   final DateTime createdAt;
 
   WalletModel({
@@ -66,6 +67,7 @@ class WalletModel {
     required this.accountClassification,
     required this.name,
     required this.balance,
+    this.includeInBudget = true,
     required this.createdAt,
   });
 
@@ -90,6 +92,7 @@ class WalletModel {
       ),
       name: map['name'] ?? '',
       balance: (map['balance'] ?? 0.0).toDouble(),
+      includeInBudget: map['includeInBudget'] ?? true,
       createdAt: map['createdAt'] != null
           ? (map['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
@@ -101,6 +104,7 @@ class WalletModel {
         'accountClassification': accountClassification.name,
         'name': name,
         'balance': balance,
+        'includeInBudget': includeInBudget,
         'createdAt': FieldValue.serverTimestamp(),
       };
 
@@ -108,6 +112,7 @@ class WalletModel {
     String? name,
     double? balance,
     AccountClassification? accountClassification,
+    bool? includeInBudget,
   }) =>
       WalletModel(
         id: id,
@@ -116,6 +121,7 @@ class WalletModel {
             accountClassification ?? this.accountClassification,
         name: name ?? this.name,
         balance: balance ?? this.balance,
+        includeInBudget: includeInBudget ?? this.includeInBudget,
         createdAt: createdAt,
       );
 

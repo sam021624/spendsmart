@@ -6,7 +6,7 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/services/biometric_service.dart';
-import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
+import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
 
 class BiometricSetupScreen extends StatelessWidget {
   final String uid;
@@ -25,12 +25,12 @@ class BiometricSetupScreen extends StatelessWidget {
     if (!authenticated) return;
     await BiometricService.enable(email: email, password: password);
     if (context.mounted) {
-      context.navigateTo(EnvelopeTemplateScreen(uid: uid));
+      context.pushAndClear(const SubscriptionInfoScreen());
     }
   }
 
   void _skip(BuildContext context) {
-    context.navigateTo(EnvelopeTemplateScreen(uid: uid));
+    context.pushAndClear(const SubscriptionInfoScreen());
   }
 
   @override

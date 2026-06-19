@@ -50,6 +50,7 @@ class UserModel {
   final String? finverseBankName;
   final DateTime? finverseLinkedAt;
   final DateTime? finverseLastSyncedAt;
+  final bool onboardingCompleted;
 
   UserModel({
     required this.uid,
@@ -72,6 +73,7 @@ class UserModel {
     this.finverseBankName,
     this.finverseLinkedAt,
     this.finverseLastSyncedAt,
+    this.onboardingCompleted = false,
   });
 
   bool get isPremium =>
@@ -135,6 +137,7 @@ class UserModel {
       'finverseBankName': finverseBankName,
       'finverseLinkedAt': finverseLinkedAt,
       'finverseLastSyncedAt': finverseLastSyncedAt,
+      'onboardingCompleted': onboardingCompleted,
     };
   }
 
@@ -178,6 +181,7 @@ class UserModel {
       finverseLastSyncedAt: map['finverseLastSyncedAt'] != null
           ? (map['finverseLastSyncedAt'] as Timestamp).toDate()
           : null,
+      onboardingCompleted: map['onboardingCompleted'] ?? true,
     );
   }
 
@@ -201,6 +205,7 @@ class UserModel {
     String? finverseBankName,
     DateTime? finverseLinkedAt,
     DateTime? finverseLastSyncedAt,
+    bool? onboardingCompleted,
   }) {
     return UserModel(
       uid: uid,
@@ -227,6 +232,7 @@ class UserModel {
       finverseBankName: finverseBankName ?? this.finverseBankName,
       finverseLinkedAt: finverseLinkedAt ?? this.finverseLinkedAt,
       finverseLastSyncedAt: finverseLastSyncedAt ?? this.finverseLastSyncedAt,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 }

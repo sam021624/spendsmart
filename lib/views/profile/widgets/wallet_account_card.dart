@@ -171,6 +171,26 @@ class WalletAccountCard extends StatelessWidget {
               fontSize: 10.sp,
               textColor: Colors.white70,
             ),
+
+            // Excluded from budget indicator
+            if (wallet.isDebit && !wallet.includeInBudget) ...[
+              SizedBox(height: 4.h),
+              Row(
+                children: [
+                  Icon(
+                    Ionicons.eye_off_outline,
+                    color: Colors.white54,
+                    size: 10.sp,
+                  ),
+                  SizedBox(width: 4.w),
+                  WidgetText(
+                    text: 'Excluded from budget',
+                    fontSize: 9.sp,
+                    textColor: Colors.white54,
+                  ),
+                ],
+              ),
+            ],
             SizedBox(height: 10.h),
 
             // Balance label

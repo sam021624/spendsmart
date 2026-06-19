@@ -5,16 +5,16 @@ import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 
-/// Sums only debit wallet balances.
+/// Sums only debit wallet balances that are included in the budget.
 /// Returns 0.0 when wallets are loading or unavailable.
 final totalAvailableProvider = Provider<double>((ref) {
   final wallets = ref.watch(walletsStreamProvider).value ?? [];
-  final debitWallets = wallets.where((w) => w.isDebit);
+  final debitWallets = wallets.where((w) => w.isDebit && w.includeInBudget);
   return debitWallets.fold(0.0, (sum, w) => sum + w.balance);
 });
 
 /// Computes unallocated balance as:
-/// totalWalletBalance - totalEnvelopes - totalGoals - vault
+/// totalWalletBalance (included wallets only) - totalEnvelopes - totalGoals - vault
 ///
 /// Allows negative values for over-budget indicator.
 /// Returns 0.0 when streams are loading or unavailable.
@@ -25,7 +25,7 @@ final unallocatedBalanceProvider = Provider<double>((ref) {
   final user = ref.watch(userDataProvider).value;
 
   final totalWalletBalance = wallets
-      .where((w) => w.isDebit)
+      .where((w) => w.isDebit && w.includeInBudget)
       .fold(0.0, (sum, w) => sum + w.balance);
 
   final totalEnvelopes = envelopes.fold(0.0, (sum, e) => sum + e.budgetAmount);

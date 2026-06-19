@@ -11,7 +11,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/services/auth_service.dart';
 import 'package:spendsmart/services/biometric_service.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/biometric_setup_screen.dart';
-import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
+import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
 
 class OtpScreen extends ConsumerStatefulWidget {
   final String email;
@@ -83,7 +83,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
             ),
           );
         } else {
-          context.pushAndClear(EnvelopeTemplateScreen(uid: user.uid));
+          context.pushAndClear(const SubscriptionInfoScreen());
         }
       } else {
         setState(() => _error = "Account creation failed. Please try again.");

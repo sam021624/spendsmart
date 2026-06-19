@@ -11,6 +11,7 @@ import 'package:spendsmart/providers/theme_provider.dart';
 import 'package:spendsmart/services/notification_service.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
+import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 
 Future<void> main() async {
@@ -44,7 +45,7 @@ class SpendSmart extends ConsumerWidget {
               child: authState.when(
                 data: (user) {
                   if (user != null) {
-                    return const NavigationScreen();
+                    return const _AuthenticatedRouter();
                   }
                   return const OnboardingScreen();
                 },
@@ -57,6 +58,37 @@ class SpendSmart extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Routes authenticated users based on their onboarding status.
+/// - If [onboardingCompleted] is true → [NavigationScreen] (Dashboard)
+/// - If [onboardingCompleted] is false → [SubscriptionInfoScreen] (onboarding flow)
+class _AuthenticatedRouter extends ConsumerWidget {
+  const _AuthenticatedRouter();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userAsync = ref.watch(userDataProvider);
+
+    return userAsync.when(
+      data: (user) {
+        if (user == null) {
+          // User document not yet created (e.g., mid sign-up)
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (user.onboardingCompleted) {
+          return const NavigationScreen();
+        }
+        return const SubscriptionInfoScreen();
+      },
+      loading: () => const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      ),
+      error: (err, stack) => const NavigationScreen(),
     );
   }
 }
