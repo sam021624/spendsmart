@@ -12,8 +12,7 @@ import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
-import 'package:spendsmart/views/bank_linking/bank_linking_screen.dart';
-import 'package:spendsmart/views/bank_linking/bank_dashboard_screen.dart';
+import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
@@ -23,7 +22,6 @@ import 'package:spendsmart/views/profile/presentation/notifications_settings_scr
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
-import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
@@ -267,32 +265,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => context.navigateTo(const PaymentHistoryScreen()),
         ),
         _buildSettingsTile(
-          icon: Ionicons.wallet_outline,
-          title: "Wallets",
-          subtitle: "View your wallets",
-          onTap: () => context.navigateTo(const WalletScreen()),
-        ),
-        _buildSettingsTile(
-          icon: user?.isBankLinked ?? false
-              ? Ionicons.checkmark_circle
-              : Ionicons.link_outline,
-          iconColor: user?.isBankLinked ?? false ? Colors.green : null,
-          title: user?.isBankLinked ?? false
-              ? "Bank Account Linked"
-              : "Link Bank Account",
-          titleColor: user?.isBankLinked ?? false ? Colors.green : null,
-          subtitle: user?.isBankLinked ?? false
-              ? "Account: ${user?.finverseAccountNumber ?? 'Unknown'}"
-              : "Connect your bank for auto-sync",
-          onTap: () {
-            if (user?.isBankLinked ?? false) {
-              // Navigate to Bank Dashboard if already linked
-              context.navigateTo(const BankDashboardScreen());
-            } else {
-              // Navigate to Bank Linking if not linked
-              context.navigateTo(const BankLinkingScreen());
-            }
-          },
+          icon: Ionicons.document_text_outline,
+          title: "Terms & Conditions",
+          subtitle: "Terms of Service and Privacy Policy",
+          onTap: () => showTermsAndConditionsModal(context),
         ),
         _buildSettingsTile(
           icon: isPremium ? Ionicons.star : Ionicons.star_outline,

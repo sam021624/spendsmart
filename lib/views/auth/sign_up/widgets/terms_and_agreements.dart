@@ -6,6 +6,22 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+/// Shows the Terms of Service & Privacy Policy modal from any screen.
+void showTermsAndConditionsModal(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+    ),
+    builder: (context) => SizedBox(
+      height: MediaQuery.of(context).size.height * 0.88,
+      child: const TermsModalContent(),
+    ),
+  );
+}
+
 class TermsAndAgreement extends StatefulWidget {
   const TermsAndAgreement({super.key, this.onChanged});
 
@@ -28,7 +44,7 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
       ),
       builder: (context) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.88,
-        child: const _TermsModalContent(),
+        child: const TermsModalContent(),
       ),
     );
   }
@@ -91,14 +107,14 @@ class _TermsAndAgreementState extends State<TermsAndAgreement> {
   }
 }
 
-class _TermsModalContent extends StatefulWidget {
-  const _TermsModalContent();
+class TermsModalContent extends StatefulWidget {
+  const TermsModalContent({super.key});
 
   @override
-  State<_TermsModalContent> createState() => _TermsModalContentState();
+  State<TermsModalContent> createState() => _TermsModalContentState();
 }
 
-class _TermsModalContentState extends State<_TermsModalContent>
+class _TermsModalContentState extends State<TermsModalContent>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late final WebViewController _tosController;

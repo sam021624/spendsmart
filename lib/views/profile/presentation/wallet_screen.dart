@@ -9,6 +9,8 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/views/bank_linking/bank_linking_screen.dart';
+import 'package:spendsmart/views/bank_linking/bank_dashboard_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
 import 'package:spendsmart/views/profile/widgets/finverse_wallet_card.dart';
@@ -310,7 +312,73 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             );
           },
         ),
+        SizedBox(height: 16.h),
+
+        // Link Bank Account tile
+        _buildLinkBankTile(isBankLinked, userData),
       ],
+    );
+  }
+
+  Widget _buildLinkBankTile(bool isBankLinked, dynamic userData) {
+    return InkWell(
+      onTap: () {
+        if (isBankLinked) {
+          context.navigateTo(const BankDashboardScreen());
+        } else {
+          context.navigateTo(const BankLinkingScreen());
+        }
+      },
+      borderRadius: BorderRadius.circular(12.r),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(
+            color: isBankLinked
+                ? Colors.green.withValues(alpha: 0.3)
+                : Theme.of(context).colorScheme.outlineVariant,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isBankLinked ? Ionicons.checkmark_circle : Ionicons.link_outline,
+              size: 24.sp,
+              color: isBankLinked ? Colors.green : Colors.grey,
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: isBankLinked
+                        ? 'Bank Account Linked'
+                        : 'Link Bank Account',
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.w600,
+                    textColor: isBankLinked ? Colors.green : null,
+                  ),
+                  WidgetText(
+                    text: isBankLinked
+                        ? 'Account: ${userData?.finverseAccountNumber ?? 'Unknown'}'
+                        : 'Connect your bank for auto-sync',
+                    fontSize: 11.sp,
+                    textColor: Colors.grey,
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: 20.sp,
+              color: Colors.grey,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
