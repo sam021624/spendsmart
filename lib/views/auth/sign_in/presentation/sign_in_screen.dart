@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -38,20 +40,122 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _rememberMe = false;
   bool _biometricsEnabled = false;
 
+  // Cooldown state
+  int _failedAttempts = 0;
+  bool _isLockedOut = false;
+  Duration _cooldownRemaining = Duration.zero;
+  Timer? _cooldownTimer;
+
   static const String _rememberMeKey = 'rememberMe';
   static const String _emailKey = 'savedEmail';
   static const String _passwordKey = 'savedPassword';
+
+  // Cooldown persistence keys
+  static const String _failedAttemptsKey = 'failedLoginAttempts';
+  static const String _lockoutEndKey = 'loginLockoutEnd';
 
   @override
   void initState() {
     super.initState();
     _loadSavedCredentials();
     _checkBiometrics();
+    _restoreCooldownState();
   }
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     super.dispose();
+  }
+
+  /// Returns the cooldown duration based on how many times the user
+  /// has been locked out. First lockout (after 3 fails) = 2 min,
+  /// second lockout (after next fail) = 5 min, then keeps doubling.
+  Duration _getCooldownDuration() {
+    // Number of times the user has hit a lockout threshold
+    // First lockout triggers at 3 attempts, subsequent at each additional fail
+    if (_failedAttempts <= 3) return const Duration(minutes: 2);
+    if (_failedAttempts == 4) return const Duration(minutes: 5);
+    // Escalate: 10, 20, 40... minutes for continued failures
+    final escalation = _failedAttempts - 4;
+    return Duration(minutes: 10 * (1 << (escalation - 1)).clamp(1, 64));
+  }
+
+  Future<void> _restoreCooldownState() async {
+    final prefs = await SharedPreferences.getInstance();
+    _failedAttempts = prefs.getInt(_failedAttemptsKey) ?? 0;
+    final lockoutEndMs = prefs.getInt(_lockoutEndKey) ?? 0;
+
+    if (lockoutEndMs > 0) {
+      final lockoutEnd = DateTime.fromMillisecondsSinceEpoch(lockoutEndMs);
+      final now = DateTime.now();
+      if (now.isBefore(lockoutEnd)) {
+        _startCooldownTimer(lockoutEnd.difference(now));
+      } else {
+        // Lockout expired, clear persisted lockout time
+        await prefs.remove(_lockoutEndKey);
+      }
+    }
+  }
+
+  Future<void> _persistCooldownState(Duration cooldown) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_failedAttemptsKey, _failedAttempts);
+    final lockoutEnd = DateTime.now().add(cooldown);
+    await prefs.setInt(_lockoutEndKey, lockoutEnd.millisecondsSinceEpoch);
+  }
+
+  Future<void> _clearCooldownState() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_failedAttemptsKey);
+    await prefs.remove(_lockoutEndKey);
+  }
+
+  void _startCooldownTimer(Duration duration) {
+    setState(() {
+      _isLockedOut = true;
+      _cooldownRemaining = duration;
+    });
+
+    _cooldownTimer?.cancel();
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() {
+        _cooldownRemaining -= const Duration(seconds: 1);
+        if (_cooldownRemaining.inSeconds <= 0) {
+          _isLockedOut = false;
+          _cooldownRemaining = Duration.zero;
+          timer.cancel();
+        }
+      });
+    });
+  }
+
+  void _handleFailedAttempt() {
+    _failedAttempts++;
+    if (_failedAttempts >= 3) {
+      final cooldown = _getCooldownDuration();
+      _persistCooldownState(cooldown);
+      _startCooldownTimer(cooldown);
+    } else {
+      // Just persist the attempt count
+      SharedPreferences.getInstance().then((prefs) {
+        prefs.setInt(_failedAttemptsKey, _failedAttempts);
+      });
+    }
+  }
+
+  void _resetFailedAttempts() {
+    _failedAttempts = 0;
+    _cooldownTimer?.cancel();
+    _isLockedOut = false;
+    _cooldownRemaining = Duration.zero;
+    _clearCooldownState();
+  }
+
+  String _formatCooldown(Duration duration) {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
   Future<void> _checkBiometrics() async {
@@ -114,6 +218,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> submitLogin(BuildContext context) async {
+    if (_isLockedOut) return;
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _isLoading = true);
 
@@ -123,6 +228,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       );
 
       if (user != null) {
+        _resetFailedAttempts();
         await _saveOrClearCredentials();
         if (mounted) {
           WidgetSnackbar.showSuccess(
@@ -133,12 +239,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           context.pushAndClear(const NavigationScreen());
         }
       } else {
+        _handleFailedAttempt();
         setState(() => _isLoading = false);
         if (mounted) {
           WidgetSnackbar.showError(
             context: context,
             title: "Login Failed",
-            message: "Please check your credentials and try again.",
+            message: _isLockedOut
+                ? "Too many failed attempts. Try again in ${_formatCooldown(_cooldownRemaining)}."
+                : "Please check your credentials and try again. (${3 - _failedAttempts} attempt${3 - _failedAttempts == 1 ? '' : 's'} remaining)",
           );
         }
       }
@@ -276,12 +385,18 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Widget _buildButtons() {
+    final bool loginDisabled = _isLoading || _isLockedOut;
+
     return Column(
       children: [
         WidgetButton(
-          text: _isLoading ? 'Signing In...' : 'Sign In',
-          onPressed: _isLoading ? null : () => submitLogin(context),
-          color: AppColors.primary,
+          text: _isLockedOut
+              ? 'Try again in ${_formatCooldown(_cooldownRemaining)}'
+              : _isLoading
+                  ? 'Signing In...'
+                  : 'Sign In',
+          onPressed: loginDisabled ? null : () => submitLogin(context),
+          color: _isLockedOut ? AppColors.grey : AppColors.primary,
           textColor: Colors.white,
         ),
         SizedBox(height: 16.h),
