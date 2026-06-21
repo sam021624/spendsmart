@@ -321,7 +321,13 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 ),
                 SizedBox(height: 8.h),
                 walletsAsync.when(
-                  data: (wallets) => _buildWalletChips(wallets),
+                  data: (wallets) {
+                    // Only show wallets included in Ready to Assign
+                    final budgetWallets = wallets
+                        .where((w) => w.isDebit && w.includeInBudget)
+                        .toList();
+                    return _buildWalletChips(budgetWallets);
+                  },
                   loading: () => _buildLoadingDropdown(borderColor),
                   error: (_, __) => _buildErrorDropdown(borderColor),
                 ),
@@ -495,6 +501,13 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
   }
 
   Widget _buildWalletChips(List<WalletModel> wallets) {
+    if (wallets.isEmpty) {
+      return WidgetText(
+        text: 'No accounts included in budget. Enable "Include in Ready to Assign" on a wallet.',
+        fontSize: 12.sp,
+        textColor: Colors.grey,
+      );
+    }
     return Wrap(
       spacing: 8.w,
       runSpacing: 8.h,

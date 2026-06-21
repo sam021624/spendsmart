@@ -120,6 +120,96 @@ class EnvelopeService {
     );
   }
 
+  /// Creates an envelope funded from the "Ready to Assign" pool.
+  ///
+  /// Unlike [addEnvelope], this does NOT deduct from any specific wallet.
+  /// The budget is allocated from the computed unallocated balance
+  /// (sum of included wallet balances minus all existing allocations).
+  Future<void> addEnvelopeFromReadyToAssign({
+    required String name,
+    required double amount,
+    required String type,
+    required String category,
+    String classification = 'needs',
+    String resetPeriod = 'monthly',
+    DateTime? dueDate,
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError('Budget amount must be greater than zero.');
+    }
+
+    final docRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc();
+
+    await docRef.set({
+      'id': docRef.id,
+      'name': name,
+      'budgetAmount': amount,
+      'remainingAmount': amount,
+      'type': type,
+      'category': category,
+      'classification': classification,
+      'resetPeriod': resetPeriod,
+      'fundedFromWalletId': null,
+      'dueDate': dueDate?.toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await ActivityLogService.log(
+      type: ActivityType.envelopeCreated,
+      description: 'Created envelope "$name" ($category, resets $resetPeriod) from Ready to Assign',
+      metadata: {'envelopeId': docRef.id, 'amount': amount},
+    );
+  }
+
+  /// Funds an existing envelope from the "Ready to Assign" pool.
+  ///
+  /// Unlike [fundEnvelopeFromWallet], this does NOT deduct from any specific
+  /// wallet. The allocation reduces the computed unallocated balance automatically
+  /// since the envelope's budgetAmount is subtracted in the balance calculation.
+  Future<void> fundEnvelopeFromReadyToAssign({
+    required String envelopeId,
+    required double amount,
+  }) async {
+    if (amount <= 0) {
+      throw ArgumentError('Amount must be greater than zero.');
+    }
+
+    final envelopeRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId);
+
+    await _firestore.runTransaction((transaction) async {
+      final envelopeSnap = await transaction.get(envelopeRef);
+      if (!envelopeSnap.exists) throw Exception('Envelope not found.');
+
+      final currentBudget =
+          (envelopeSnap.data()?['budgetAmount'] ?? 0.0).toDouble();
+      final currentRemaining =
+          (envelopeSnap.data()?['remainingAmount'] ?? 0.0).toDouble();
+
+      transaction.update(envelopeRef, {
+        'budgetAmount': currentBudget + amount,
+        'remainingAmount': currentRemaining + amount,
+      });
+    });
+
+    await ActivityLogService.log(
+      type: ActivityType.budgetAdjusted,
+      description: 'Funded envelope with ${formatPeso(amount)} from Ready to Assign',
+      metadata: {
+        'envelopeId': envelopeId,
+        'amount': amount,
+        'source': 'readyToAssign',
+      },
+    );
+  }
+
   /// Funds an existing envelope by allocating money from a wallet.
   ///
   /// Atomically deducts [amount] from the wallet and adds it to both
@@ -271,7 +361,8 @@ class EnvelopeService {
       final walletId = data['fundedFromWalletId'] as String?;
 
       if (walletId != null && remainingAmount > 0) {
-        // Return unspent balance to the wallet atomically
+        // Legacy: Return unspent balance to the wallet atomically
+        // (for envelopes that were created with the old wallet-deduction flow)
         final walletRef = _firestore
             .collection('users')
             .doc(uid)
@@ -307,6 +398,9 @@ class EnvelopeService {
           transaction.delete(envelopeRef);
         });
       } else {
+        // Envelope was funded from Ready to Assign — just delete it.
+        // The unallocated balance automatically increases since we subtract
+        // envelope budgets in the balance calculation.
         await envelopeRef.delete();
       }
 

@@ -9,18 +9,16 @@ import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
-import 'package:spendsmart/models/wallet_model.dart';
-import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 
-/// Shows a modal to fund an existing envelope from a wallet.
+/// Shows a modal to fund an existing envelope from the Ready to Assign balance.
 void showFundEnvelopeModal(
   BuildContext context,
   WidgetRef ref,
   EnvelopeModel envelope,
 ) {
   final amountController = TextEditingController();
-  WalletModel? selectedWallet;
 
   showModalBottomSheet(
     context: context,
@@ -31,7 +29,7 @@ void showFundEnvelopeModal(
     builder: (context) {
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final walletsAsync = ref.watch(walletsStreamProvider);
+          final unallocated = ref.watch(unallocatedBalanceProvider);
           final amount = CurrencyInputFormatter.parse(amountController.text);
 
           return Padding(
@@ -59,6 +57,52 @@ void showFundEnvelopeModal(
                   ),
                   SizedBox(height: 16.h),
 
+                  // Ready to Assign balance indicator
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                    decoration: BoxDecoration(
+                      color: unallocated > 0
+                          ? AppColors.primary.withValues(alpha: 0.08)
+                          : Colors.red.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12.r),
+                      border: Border.all(
+                        color: unallocated > 0
+                            ? AppColors.primary.withValues(alpha: 0.3)
+                            : Colors.red.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Ionicons.wallet_outline,
+                          size: 18.sp,
+                          color: unallocated > 0 ? AppColors.primary : Colors.red,
+                        ),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              WidgetText(
+                                text: 'Ready to Assign',
+                                fontSize: 11.sp,
+                                textColor: Colors.grey,
+                              ),
+                              WidgetText(
+                                text: formatPeso(unallocated),
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.bold,
+                                textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+
                   // Amount field
                   WidgetTextField(
                     controller: amountController,
@@ -70,107 +114,19 @@ void showFundEnvelopeModal(
                     onChanged: (_) => setModalState(() {}),
                     maxValue: 999999999,
                   ),
-                  SizedBox(height: 16.h),
-
-                  // Wallet selection
-                  const WidgetText(
-                    text: "From wallet",
-                    fontWeight: FontWeight.bold,
-                  ),
-                  SizedBox(height: 8.h),
-                  walletsAsync.when(
-                    data: (wallets) {
-                      final debitWallets =
-                          wallets.where((w) => w.isDebit).toList();
-                      if (debitWallets.isEmpty) {
-                        return WidgetText(
-                          text: 'No wallets available.',
-                          fontSize: 12.sp,
-                          textColor: Colors.grey,
-                        );
-                      }
-                      return Wrap(
-                        spacing: 8.w,
-                        runSpacing: 8.h,
-                        children: debitWallets.map((wallet) {
-                          final isSelected = selectedWallet?.id == wallet.id;
-                          return GestureDetector(
-                            onTap: () =>
-                                setModalState(() => selectedWallet = wallet),
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 12.w, vertical: 8.h),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                        .withValues(alpha: 0.15)
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12.r),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : Colors.transparent,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Ionicons.wallet_outline,
-                                        size: 16.sp,
-                                        color: isSelected
-                                            ? AppColors.primary
-                                            : Colors.grey,
-                                      ),
-                                      SizedBox(width: 6.w),
-                                      WidgetText(
-                                        text: wallet.name,
-                                        fontSize: 12.sp,
-                                        fontWeight: isSelected
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                        textColor: isSelected
-                                            ? AppColors.primary
-                                            : null,
-                                      ),
-                                    ],
-                                  ),
-                                  SizedBox(height: 2.h),
-                                  WidgetText(
-                                    text: formatPeso(wallet.balance),
-                                    fontSize: 10.sp,
-                                    textColor: Colors.grey,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      );
-                    },
-                    loading: () => const CircularProgressIndicator(),
-                    error: (_, __) =>
-                        const WidgetText(text: 'Failed to load wallets'),
-                  ),
                   SizedBox(height: 20.h),
 
                   // Fund button
                   WidgetButton(
                     text: "Allocate Funds",
-                    onPressed: (amount <= 0 || selectedWallet == null)
+                    onPressed: (amount <= 0)
                         ? null
                         : () async {
-                            if (amount > selectedWallet!.balance) {
+                            if (amount > unallocated) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content:
-                                      Text('Insufficient wallet balance.'),
+                                      Text('Insufficient Ready to Assign balance.'),
                                 ),
                               );
                               return;
@@ -180,9 +136,8 @@ void showFundEnvelopeModal(
                                 ref.read(envelopeServiceProvider);
                             if (service == null) return;
 
-                            await service.fundEnvelopeFromWallet(
+                            await service.fundEnvelopeFromReadyToAssign(
                               envelopeId: envelope.id,
-                              walletId: selectedWallet!.id,
                               amount: amount,
                             );
 

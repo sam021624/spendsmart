@@ -11,7 +11,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
-import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
@@ -19,7 +19,6 @@ import 'package:spendsmart/views/notifications/notifications_screen.dart';
 import 'package:spendsmart/views/recurring_expenses/recurring_expenses_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/fund_envelope_modal.dart';
-import 'package:spendsmart/providers/wallet_provider.dart';
 import '../../../providers/envelop_provider.dart';
 
 /// Category definitions with icons and colors for envelope creation.
@@ -69,7 +68,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     String? selectedCategory;
     String selectedResetPeriod = 'monthly';
     String selectedClassification = 'needs';
-    WalletModel? selectedWallet;
     amountController.clear();
     customNameController.clear();
 
@@ -82,7 +80,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
-            final walletsAsync = ref.watch(walletsStreamProvider);
+            final unallocated = ref.watch(unallocatedBalanceProvider);
 
             return Padding(
               padding: EdgeInsets.only(
@@ -103,9 +101,55 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     SizedBox(height: 4.h),
                     WidgetText(
-                      text: "Choose a category, set a budget, and fund it from a wallet.",
+                      text: "Choose a category, set a budget from your Ready to Assign balance.",
                       fontSize: 12.sp,
                       textColor: Colors.grey,
+                    ),
+                    SizedBox(height: 8.h),
+
+                    // Ready to Assign balance indicator
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                      decoration: BoxDecoration(
+                        color: unallocated > 0
+                            ? AppColors.primary.withValues(alpha: 0.08)
+                            : Colors.red.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: unallocated > 0
+                              ? AppColors.primary.withValues(alpha: 0.3)
+                              : Colors.red.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.wallet_outline,
+                            size: 18.sp,
+                            color: unallocated > 0 ? AppColors.primary : Colors.red,
+                          ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                WidgetText(
+                                  text: 'Ready to Assign',
+                                  fontSize: 11.sp,
+                                  textColor: Colors.grey,
+                                ),
+                                WidgetText(
+                                  text: formatPeso(unallocated),
+                                  fontSize: 15.sp,
+                                  fontWeight: FontWeight.bold,
+                                  textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     SizedBox(height: 16.h),
 
@@ -226,79 +270,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     SizedBox(height: 16.h),
 
-                    // Wallet selection — fund from
-                    const WidgetText(
-                      text: "Fund from wallet",
-                      fontWeight: FontWeight.bold,
-                    ),
-                    SizedBox(height: 8.h),
-                    walletsAsync.when(
-                      data: (wallets) {
-                        final debitWallets = wallets.where((w) => w.isDebit).toList();
-                        if (debitWallets.isEmpty) {
-                          return WidgetText(
-                            text: 'No wallets available. Create a wallet first.',
-                            fontSize: 12.sp,
-                            textColor: Colors.grey,
-                          );
-                        }
-                        return Wrap(
-                          spacing: 8.w,
-                          runSpacing: 8.h,
-                          children: debitWallets.map((wallet) {
-                            final isSelected = selectedWallet?.id == wallet.id;
-                            return GestureDetector(
-                              onTap: () => setModalState(() => selectedWallet = wallet),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppColors.primary.withValues(alpha: 0.15)
-                                      : Theme.of(context).colorScheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(12.r),
-                                  border: Border.all(
-                                    color: isSelected ? AppColors.primary : Colors.transparent,
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Ionicons.wallet_outline,
-                                          size: 16.sp,
-                                          color: isSelected ? AppColors.primary : Colors.grey,
-                                        ),
-                                        SizedBox(width: 6.w),
-                                        WidgetText(
-                                          text: wallet.name,
-                                          fontSize: 12.sp,
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                          textColor: isSelected ? AppColors.primary : null,
-                                        ),
-                                      ],
-                                    ),
-                                    SizedBox(height: 2.h),
-                                    WidgetText(
-                                      text: formatPeso(wallet.balance),
-                                      fontSize: 10.sp,
-                                      textColor: Colors.grey,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        );
-                      },
-                      loading: () => const CircularProgressIndicator(),
-                      error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
-                    ),
-                    SizedBox(height: 16.h),
-
                     // Reset period
                     const WidgetText(
                       text: "Resets Every",
@@ -340,17 +311,16 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       text: 'Create Envelope',
                       onPressed: (selectedCategory == null ||
                               amountController.text.isEmpty ||
-                              selectedWallet == null ||
                               (selectedCategory == 'Other' && customNameController.text.trim().isEmpty))
                           ? null
                           : () async {
                               final amount = CurrencyInputFormatter.parse(amountController.text);
                               if (amount <= 0) return;
 
-                              if (amount > selectedWallet!.balance) {
+                              if (amount > unallocated) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Insufficient wallet balance.'),
+                                    content: Text('Insufficient Ready to Assign balance.'),
                                   ),
                                 );
                                 return;
@@ -362,14 +332,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
                               final service = ref.read(envelopeServiceProvider);
                               if (service != null) {
-                                await service.addEnvelope(
+                                await service.addEnvelopeFromReadyToAssign(
                                   name: name,
                                   amount: amount,
                                   type: 'spending',
                                   category: selectedCategory!,
                                   classification: selectedClassification,
                                   resetPeriod: selectedResetPeriod,
-                                  fundFromWalletId: selectedWallet!.id,
                                 );
                                 amountController.clear();
                                 customNameController.clear();
@@ -431,6 +400,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  _buildReadyToAssignCard(),
+                  SizedBox(height: 16.h),
                   _buildEnvelopeSection(
                     title: 'Needs',
                     envelopes: envelopes
@@ -453,6 +424,69 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildReadyToAssignCard() {
+    final unallocated = ref.watch(unallocatedBalanceProvider);
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: unallocated > 0
+              ? [AppColors.primary, AppColors.primary.withValues(alpha: 0.8)]
+              : [Colors.red.shade600, Colors.red.shade400],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16.r),
+        boxShadow: [
+          BoxShadow(
+            color: (unallocated > 0 ? AppColors.primary : Colors.red)
+                .withValues(alpha: 0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Ionicons.wallet_outline,
+                size: 20.sp,
+                color: Colors.white.withValues(alpha: 0.9),
+              ),
+              SizedBox(width: 8.w),
+              WidgetText(
+                text: 'Ready to Assign',
+                fontSize: 13.sp,
+                fontWeight: FontWeight.w500,
+                textColor: Colors.white.withValues(alpha: 0.9),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          WidgetText(
+            text: formatPeso(unallocated),
+            fontSize: 26.sp,
+            fontWeight: FontWeight.bold,
+            textColor: Colors.white,
+          ),
+          SizedBox(height: 4.h),
+          WidgetText(
+            text: unallocated > 0
+                ? 'Available for envelope budgets'
+                : 'All funds have been allocated',
+            fontSize: 11.sp,
+            textColor: Colors.white.withValues(alpha: 0.7),
+          ),
+        ],
       ),
     );
   }

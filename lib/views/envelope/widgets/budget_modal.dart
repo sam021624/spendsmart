@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 
 void showAdjustBudgetModal(
@@ -29,6 +31,9 @@ void showAdjustBudgetModal(
       return StatefulBuilder(
         builder: (context, setModalState) {
           final newAmount = CurrencyInputFormatter.parse(controller.text);
+          final unallocated = ref.watch(unallocatedBalanceProvider);
+          // How much extra budget is being requested beyond current
+          final budgetIncrease = newAmount - envelope.budgetAmount;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -52,6 +57,35 @@ void showAdjustBudgetModal(
                   fontSize: 12.sp,
                   textColor: Colors.grey,
                 ),
+                SizedBox(height: 8.h),
+
+                // Ready to Assign indicator
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                  decoration: BoxDecoration(
+                    color: unallocated > 0
+                        ? AppColors.primary.withValues(alpha: 0.08)
+                        : Colors.red.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10.r),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Ionicons.wallet_outline,
+                        size: 16.sp,
+                        color: unallocated > 0 ? AppColors.primary : Colors.red,
+                      ),
+                      SizedBox(width: 8.w),
+                      WidgetText(
+                        text: 'Ready to Assign: ${formatPeso(unallocated)}',
+                        fontSize: 12.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                      ),
+                    ],
+                  ),
+                ),
                 SizedBox(height: 16.h),
 
                 WidgetTextField(
@@ -71,6 +105,16 @@ void showAdjustBudgetModal(
                   onPressed: (newAmount <= 0)
                       ? null
                       : () async {
+                          // If increasing budget, check against unallocated balance
+                          if (budgetIncrease > 0 && budgetIncrease > unallocated) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Insufficient Ready to Assign balance.'),
+                              ),
+                            );
+                            return;
+                          }
+
                           final service = ref.read(envelopeServiceProvider);
                           if (service == null) return;
 
