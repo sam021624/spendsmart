@@ -59,6 +59,7 @@ class WalletModel {
   final String name; // display name, max 50 chars
   final double balance; // in PHP, non-negative, max 9,999,999.99
   final bool includeInBudget; // whether this wallet contributes to Ready To Assign
+  final double? interestRate; // optional annual interest rate (%), reference only
   final DateTime createdAt;
 
   WalletModel({
@@ -68,6 +69,7 @@ class WalletModel {
     required this.name,
     required this.balance,
     this.includeInBudget = true,
+    this.interestRate,
     required this.createdAt,
   });
 
@@ -93,6 +95,9 @@ class WalletModel {
       name: map['name'] ?? '',
       balance: (map['balance'] ?? 0.0).toDouble(),
       includeInBudget: map['includeInBudget'] ?? true,
+      interestRate: map['interestRate'] != null
+          ? (map['interestRate'] as num).toDouble()
+          : null,
       createdAt: map['createdAt'] != null
           ? (map['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
@@ -105,6 +110,7 @@ class WalletModel {
         'name': name,
         'balance': balance,
         'includeInBudget': includeInBudget,
+        if (interestRate != null) 'interestRate': interestRate,
         'createdAt': FieldValue.serverTimestamp(),
       };
 
@@ -113,6 +119,7 @@ class WalletModel {
     double? balance,
     AccountClassification? accountClassification,
     bool? includeInBudget,
+    double? Function()? interestRate,
   }) =>
       WalletModel(
         id: id,
@@ -122,6 +129,8 @@ class WalletModel {
         name: name ?? this.name,
         balance: balance ?? this.balance,
         includeInBudget: includeInBudget ?? this.includeInBudget,
+        interestRate:
+            interestRate != null ? interestRate() : this.interestRate,
         createdAt: createdAt,
       );
 

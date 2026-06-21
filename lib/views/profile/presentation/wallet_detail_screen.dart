@@ -102,6 +102,36 @@ class WalletDetailScreen extends ConsumerWidget {
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
           ),
+          // Interest Rate (reference only)
+          if (wallet.interestRate != null) ...[
+            SizedBox(height: 8.h),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Ionicons.trending_up_outline,
+                    size: 14.sp,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                  SizedBox(width: 4.w),
+                  WidgetText(
+                    text:
+                        '${wallet.interestRate!.toStringAsFixed(2)}% p.a.',
+                    fontSize: 11.sp,
+                    fontWeight: FontWeight.w500,
+                    textColor:
+                        Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

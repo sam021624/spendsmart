@@ -329,12 +329,14 @@ class _AddAccountForm extends ConsumerStatefulWidget {
 class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _interestRateController = TextEditingController();
   AccountClassification _selectedClassification = AccountClassification.debit;
   bool _isSubmitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
+    _interestRateController.dispose();
     super.dispose();
   }
 
@@ -343,10 +345,18 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
 
     setState(() => _isSubmitting = true);
     try {
+      // Parse optional interest rate
+      double? interestRate;
+      final rateText = _interestRateController.text.trim();
+      if (rateText.isNotEmpty) {
+        interestRate = double.tryParse(rateText);
+      }
+
       await ref.read(walletNotifierProvider.notifier).createWallet(
             type: WalletType.other,
             accountClassification: _selectedClassification,
             name: _nameController.text.trim(),
+            interestRate: interestRate,
           );
       if (mounted) {
         Navigator.pop(context);
@@ -442,6 +452,34 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
             ),
             SizedBox(height: 16.h),
 
+            // Interest Rate (optional)
+            TextFormField(
+              controller: _interestRateController,
+              decoration: InputDecoration(
+                labelText: 'Interest Rate (% per year)',
+                hintText: 'e.g. 2.5',
+                suffixText: '%',
+                helperText: 'Optional',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+              ),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final parsed = double.tryParse(value.trim());
+                if (parsed == null) {
+                  return 'Enter a valid number.';
+                }
+                if (parsed < 0 || parsed > 100) {
+                  return 'Must be between 0 and 100.';
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: 16.h),
+
             // Currency (fixed to PHP)
             Row(
               children: [
@@ -522,6 +560,7 @@ class _EditNameForm extends ConsumerStatefulWidget {
 class _EditNameFormState extends ConsumerState<_EditNameForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
+  late final TextEditingController _interestRateController;
   late bool _includeInBudget;
   bool _isSubmitting = false;
 
@@ -529,12 +568,18 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.wallet.name);
+    _interestRateController = TextEditingController(
+      text: widget.wallet.interestRate != null
+          ? widget.wallet.interestRate!.toString()
+          : '',
+    );
     _includeInBudget = widget.wallet.includeInBudget;
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _interestRateController.dispose();
     super.dispose();
   }
 
@@ -553,6 +598,15 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
         await notifier.updateWalletBudgetInclusion(
           walletId: widget.wallet.id,
           includeInBudget: _includeInBudget,
+        );
+      }
+      // Update interest rate if changed
+      final rateText = _interestRateController.text.trim();
+      final newRate = rateText.isNotEmpty ? double.tryParse(rateText) : null;
+      if (newRate != widget.wallet.interestRate) {
+        await notifier.updateWalletInterestRate(
+          walletId: widget.wallet.id,
+          interestRate: newRate,
         );
       }
       if (mounted) {
@@ -642,6 +696,34 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
               ),
               SizedBox(height: 12.h),
             ],
+
+            // Interest Rate (optional)
+            TextFormField(
+              controller: _interestRateController,
+              decoration: InputDecoration(
+                labelText: 'Interest Rate (% per year)',
+                hintText: 'e.g. 2.5',
+                suffixText: '%',
+                helperText: 'Optional',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+              ),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final parsed = double.tryParse(value.trim());
+                if (parsed == null) {
+                  return 'Enter a valid number.';
+                }
+                if (parsed < 0 || parsed > 100) {
+                  return 'Must be between 0 and 100.';
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: 16.h),
 
             SizedBox(
               width: double.infinity,

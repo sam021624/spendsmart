@@ -191,6 +191,26 @@ class WalletAccountCard extends StatelessWidget {
                 ],
               ),
             ],
+
+            // Interest rate indicator
+            if (wallet.interestRate != null) ...[
+              SizedBox(height: 4.h),
+              Row(
+                children: [
+                  Icon(
+                    Ionicons.trending_up_outline,
+                    color: Colors.white54,
+                    size: 10.sp,
+                  ),
+                  SizedBox(width: 4.w),
+                  WidgetText(
+                    text: '${wallet.interestRate!.toStringAsFixed(2)}% p.a.',
+                    fontSize: 9.sp,
+                    textColor: Colors.white54,
+                  ),
+                ],
+              ),
+            ],
             SizedBox(height: 10.h),
 
             // Balance label

@@ -32,16 +32,21 @@ class WalletService {
   ///
   /// Validates:
   /// - [name] must be non-empty and at most 50 characters.
+  /// - [interestRate] if provided must be between 0 and 100.
   Future<void> createWallet({
     required WalletType type,
     required AccountClassification accountClassification,
     required String name,
+    double? interestRate,
   }) async {
     if (name.trim().isEmpty) {
       throw ArgumentError('Wallet name must not be empty.');
     }
     if (name.length > 50) {
       throw ArgumentError('Wallet name must be 50 characters or fewer.');
+    }
+    if (interestRate != null && (interestRate < 0 || interestRate > 100)) {
+      throw ArgumentError('Interest rate must be between 0% and 100%.');
     }
 
     final docRef = _firestore
@@ -50,13 +55,19 @@ class WalletService {
         .collection('wallets')
         .doc();
 
-    await docRef.set({
+    final data = <String, dynamic>{
       'type': type.name,
       'accountClassification': accountClassification.name,
       'name': name,
       'balance': 0.0,
       'createdAt': FieldValue.serverTimestamp(),
-    });
+    };
+
+    if (interestRate != null) {
+      data['interestRate'] = interestRate;
+    }
+
+    await docRef.set(data);
   }
 
   /// Updates the display name of an existing wallet.
@@ -93,6 +104,29 @@ class WalletService {
         .collection('wallets')
         .doc(walletId)
         .update({'includeInBudget': includeInBudget});
+  }
+
+  /// Updates (or removes) the interest rate of a wallet.
+  ///
+  /// Pass `null` to remove the interest rate.
+  /// Validates:
+  /// - If provided, [interestRate] must be between 0 and 100.
+  Future<void> updateWalletInterestRate({
+    required String walletId,
+    required double? interestRate,
+  }) async {
+    if (interestRate != null && (interestRate < 0 || interestRate > 100)) {
+      throw ArgumentError('Interest rate must be between 0% and 100%.');
+    }
+
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets')
+        .doc(walletId)
+        .update({
+      'interestRate': interestRate, // Firestore stores null as field removal
+    });
   }
 
   /// Directly sets the balance of a wallet (not a transaction delta).

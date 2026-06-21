@@ -119,7 +119,9 @@ class GoalsScreen extends ConsumerWidget {
                         fontSize: 16.sp,
                       ),
                       WidgetText(
-                        text: "Target: ${goal.deadline}",
+                        text: goal.hasDeadline
+                            ? "Target: ${goal.deadline}"
+                            : "No target date",
                         textColor: Colors.grey,
                         fontSize: 12.sp,
                       ),

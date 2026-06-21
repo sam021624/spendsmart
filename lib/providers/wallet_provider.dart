@@ -159,6 +159,7 @@ class WalletNotifier extends Notifier<WalletState> {
     required WalletType type,
     required AccountClassification accountClassification,
     required String name,
+    double? interestRate,
   }) async {
     final service = ref.read(walletServiceProvider);
     if (service == null) return;
@@ -166,6 +167,7 @@ class WalletNotifier extends Notifier<WalletState> {
       type: type,
       accountClassification: accountClassification,
       name: name,
+      interestRate: interestRate,
     );
 
     // Log walletCreated activity
@@ -176,6 +178,7 @@ class WalletNotifier extends Notifier<WalletState> {
         'walletName': name,
         'walletType': type.name,
         'accountClassification': accountClassification.name,
+        if (interestRate != null) 'interestRate': interestRate,
       },
     );
   }
@@ -200,6 +203,19 @@ class WalletNotifier extends Notifier<WalletState> {
     await service.updateWalletBudgetInclusion(
       walletId: walletId,
       includeInBudget: includeInBudget,
+    );
+  }
+
+  /// Updates or removes the interest rate of a wallet.
+  Future<void> updateWalletInterestRate({
+    required String walletId,
+    required double? interestRate,
+  }) async {
+    final service = ref.read(walletServiceProvider);
+    if (service == null) return;
+    await service.updateWalletInterestRate(
+      walletId: walletId,
+      interestRate: interestRate,
     );
   }
 

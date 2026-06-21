@@ -38,7 +38,7 @@ class GoalService {
   Future<void> createGoal({
     required String title,
     required double target,
-    required String deadline,
+    String? deadline,
     required int iconCode,
     required Color color,
   }) async {
@@ -72,7 +72,7 @@ class GoalService {
     required String title,
     required double target,
     required double initialAmount,
-    required String deadline,
+    String? deadline,
     required int iconCode,
     required Color color,
   }) async {
@@ -123,7 +123,7 @@ class GoalService {
     required String goalId,
     required String title,
     required double targetAmount,
-    required String deadline,
+    String? deadline,
     required int colorValue,
     required int iconCode,
   }) async {

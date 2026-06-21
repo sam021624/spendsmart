@@ -108,8 +108,8 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               ),
               SizedBox(height: 12.h),
 
-              // Target date
-              const WidgetText(text: "TARGET DATE", fontWeight: FontWeight.w500),
+              // Target date (optional)
+              const WidgetText(text: "TARGET DATE (OPTIONAL)", fontWeight: FontWeight.w500),
               SizedBox(height: 6.h),
               GestureDetector(
                 onTap: () async {
@@ -129,11 +129,24 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                 child: AbsorbPointer(
                   child: WidgetTextField(
                     controller: dateController,
-                    hintText: "Select a date",
+                    hintText: "No target date",
                     iconData: Ionicons.calendar_outline,
                   ),
                 ),
               ),
+              if (dateController.text.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      setModalState(() {
+                        selectedDate = null;
+                        dateController.clear();
+                      });
+                    },
+                    child: const Text("Clear date"),
+                  ),
+                ),
               SizedBox(height: 12.h),
 
               // Notes
@@ -162,7 +175,7 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                         title: title,
                         target: target,
                         initialAmount: alreadySaved,
-                        deadline: dateDisplay.isNotEmpty ? dateDisplay : 'No deadline',
+                        deadline: dateDisplay.isNotEmpty ? dateDisplay : null,
                         iconCode: Ionicons.star.codePoint,
                         color: Colors.indigo,
                       );
@@ -185,8 +198,8 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
   final targetController = TextEditingController(
     text: goal.targetAmount.toStringAsFixed(0),
   );
-  final dateController = TextEditingController(text: goal.deadline);
-  DateTime selectedDate = DateTime.now();
+  final dateController = TextEditingController(text: goal.deadline ?? '');
+  DateTime? selectedDate;
 
   showModalBottomSheet(
     context: context,
@@ -226,11 +239,13 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
               iconData: Ionicons.cash_outline,
             ),
             SizedBox(height: 12.h),
+            const WidgetText(text: "TARGET DATE (OPTIONAL)", fontWeight: FontWeight.w500),
+            SizedBox(height: 6.h),
             GestureDetector(
               onTap: () async {
                 final pickedDate = await showDatePicker(
                   context: context,
-                  initialDate: selectedDate,
+                  initialDate: selectedDate ?? DateTime.now(),
                   firstDate: DateTime.now(),
                   lastDate: DateTime(2035),
                 );
@@ -244,23 +259,37 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
               child: AbsorbPointer(
                 child: WidgetTextField(
                   controller: dateController,
-                  hintText: "Target Date",
+                  hintText: "No target date",
                   iconData: Ionicons.calendar_outline,
                 ),
               ),
             ),
+            if (dateController.text.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    setModalState(() {
+                      selectedDate = null;
+                      dateController.clear();
+                    });
+                  },
+                  child: const Text("Clear date"),
+                ),
+              ),
             SizedBox(height: 20.h),
             WidgetButton(
               text: "Update Goal",
               onPressed: () async {
                 final service = ref.read(goalServiceProvider);
                 if (service != null) {
+                  final dateText = dateController.text.trim();
                   await service.updateGoal(
                     goalId: goal.id,
                     title: titleController.text.trim(),
                     targetAmount:
                         double.tryParse(targetController.text) ?? goal.targetAmount,
-                    deadline: dateController.text,
+                    deadline: dateText.isNotEmpty ? dateText : null,
                     colorValue: goal.colorValue,
                     iconCode: goal.iconCode,
                   );
