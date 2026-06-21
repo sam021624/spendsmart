@@ -17,9 +17,12 @@ void showAdjustBudgetModal(
   WidgetRef ref,
   EnvelopeModel envelope,
 ) {
-  final controller = TextEditingController(
+  final budgetController = TextEditingController(
     text: envelope.budgetAmount.toStringAsFixed(0),
   );
+  final nameController = TextEditingController(text: envelope.name);
+  String selectedType = envelope.type;
+  String selectedClassification = envelope.classification;
 
   showModalBottomSheet(
     context: context,
@@ -30,7 +33,7 @@ void showAdjustBudgetModal(
     builder: (context) {
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final newAmount = CurrencyInputFormatter.parse(controller.text);
+          final newAmount = CurrencyInputFormatter.parse(budgetController.text);
           final unallocated = ref.watch(unallocatedBalanceProvider);
           // How much extra budget is being requested beyond current
           final budgetIncrease = newAmount - envelope.budgetAmount;
@@ -42,102 +45,239 @@ void showAdjustBudgetModal(
               top: 20.h,
               bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetText(
-                  text: "Edit ${envelope.name} Budget",
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                SizedBox(height: 4.h),
-                WidgetText(
-                  text: "Current budget: ${formatPeso(envelope.budgetAmount)}",
-                  fontSize: 12.sp,
-                  textColor: Colors.grey,
-                ),
-                SizedBox(height: 8.h),
-
-                // Ready to Assign indicator
-                Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                  decoration: BoxDecoration(
-                    color: unallocated > 0
-                        ? AppColors.primary.withValues(alpha: 0.08)
-                        : Colors.red.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10.r),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Edit Envelope",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
                   ),
-                  child: Row(
+                  SizedBox(height: 16.h),
+
+                  // Envelope name
+                  const WidgetText(
+                    text: "Name",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  WidgetTextField(
+                    controller: nameController,
+                    hintText: 'Envelope name',
+                    iconData: Ionicons.pricetag_outline,
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  SizedBox(height: 16.h),
+
+                  // Envelope type selection
+                  const WidgetText(
+                    text: "Type",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  Row(
                     children: [
-                      Icon(
-                        Ionicons.wallet_outline,
-                        size: 16.sp,
-                        color: unallocated > 0 ? AppColors.primary : Colors.red,
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Spending',
+                        value: 'spending',
+                        selectedValue: selectedType,
+                        icon: Ionicons.cart_outline,
+                        onTap: () => setModalState(() => selectedType = 'spending'),
                       ),
                       SizedBox(width: 8.w),
-                      WidgetText(
-                        text: 'Ready to Assign: ${formatPeso(unallocated)}',
-                        fontSize: 12.sp,
-                        fontWeight: FontWeight.w500,
-                        textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Bill',
+                        value: 'bill',
+                        selectedValue: selectedType,
+                        icon: Ionicons.receipt_outline,
+                        onTap: () => setModalState(() => selectedType = 'bill'),
                       ),
                     ],
                   ),
-                ),
-                SizedBox(height: 16.h),
+                  SizedBox(height: 16.h),
 
-                WidgetTextField(
-                  controller: controller,
-                  hintText: 'New budget amount',
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: TextInputType.number,
-                  iconData: Ionicons.cash_outline,
-                  onChanged: (_) => setModalState(() {}),
-                  maxValue: 999999999,
-                ),
-                SizedBox(height: 16.h),
+                  // Classification: Needs or Wants
+                  const WidgetText(
+                    text: "Classification",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  Row(
+                    children: [
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Needs',
+                        value: 'needs',
+                        selectedValue: selectedClassification,
+                        icon: Ionicons.shield_checkmark_outline,
+                        onTap: () => setModalState(() => selectedClassification = 'needs'),
+                      ),
+                      SizedBox(width: 8.w),
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Wants',
+                        value: 'wants',
+                        selectedValue: selectedClassification,
+                        icon: Ionicons.heart_outline,
+                        onTap: () => setModalState(() => selectedClassification = 'wants'),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 16.h),
 
-                WidgetButton(
-                  text: "Update Budget",
-                  onPressed: (newAmount <= 0)
-                      ? null
-                      : () async {
-                          // If increasing budget, check against unallocated balance
-                          if (budgetIncrease > 0 && budgetIncrease > unallocated) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Insufficient Ready to Assign balance.'),
-                              ),
-                            );
-                            return;
-                          }
+                  // Budget amount
+                  const WidgetText(
+                    text: "Budget",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 4.h),
+                  WidgetText(
+                    text: "Current: ${formatPeso(envelope.budgetAmount)}",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                  SizedBox(height: 8.h),
 
-                          final service = ref.read(envelopeServiceProvider);
-                          if (service == null) return;
+                  // Ready to Assign indicator
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    decoration: BoxDecoration(
+                      color: unallocated > 0
+                          ? AppColors.primary.withValues(alpha: 0.08)
+                          : Colors.red.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Ionicons.wallet_outline,
+                          size: 16.sp,
+                          color: unallocated > 0 ? AppColors.primary : Colors.red,
+                        ),
+                        SizedBox(width: 8.w),
+                        WidgetText(
+                          text: 'Ready to Assign: ${formatPeso(unallocated)}',
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w500,
+                          textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
 
-                          // Calculate how much was spent
-                          final spent = envelope.budgetAmount - envelope.remainingAmount;
-                          // New remaining = new budget - spent (can be negative if overspent)
-                          final newRemaining = newAmount - spent;
+                  WidgetTextField(
+                    controller: budgetController,
+                    hintText: 'New budget amount',
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    keyboardType: TextInputType.number,
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                    maxValue: 999999999,
+                  ),
+                  SizedBox(height: 16.h),
 
-                          await service.updateEnvelopeBudget(
-                            id: envelope.id,
-                            newBudget: newAmount,
-                            newRemaining: newRemaining,
-                          );
+                  WidgetButton(
+                    text: "Save Changes",
+                    onPressed: (newAmount <= 0 || nameController.text.trim().isEmpty)
+                        ? null
+                        : () async {
+                            // If increasing budget, check against unallocated balance
+                            if (budgetIncrease > 0 && budgetIncrease > unallocated) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Insufficient Ready to Assign balance.'),
+                                ),
+                              );
+                              return;
+                            }
 
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                ),
-                SizedBox(height: 8.h),
-              ],
+                            final service = ref.read(envelopeServiceProvider);
+                            if (service == null) return;
+
+                            // Update name, type, and classification if changed
+                            final newName = nameController.text.trim();
+                            if (newName != envelope.name ||
+                                selectedType != envelope.type ||
+                                selectedClassification != envelope.classification) {
+                              await service.updateEnvelopeDetails(
+                                id: envelope.id,
+                                name: newName,
+                                type: selectedType,
+                                classification: selectedClassification,
+                              );
+                            }
+
+                            // Update budget if changed
+                            if (newAmount != envelope.budgetAmount) {
+                              final spent = envelope.budgetAmount - envelope.remainingAmount;
+                              final newRemaining = newAmount - spent;
+
+                              await service.updateEnvelopeBudget(
+                                id: envelope.id,
+                                newBudget: newAmount,
+                                newRemaining: newRemaining,
+                              );
+                            }
+
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
             ),
           );
         },
       );
     },
+  );
+}
+
+Widget _buildTypeChip({
+  required BuildContext context,
+  required String label,
+  required String value,
+  required String selectedValue,
+  required IconData icon,
+  required VoidCallback onTap,
+}) {
+  final isSelected = value == selectedValue;
+  return Expanded(
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 12.h),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.primary
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16.sp,
+              color: isSelected ? Colors.white : Colors.grey,
+            ),
+            SizedBox(width: 6.w),
+            WidgetText(
+              text: label,
+              textColor: isSelected ? Colors.white : null,
+              fontSize: 13.sp,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

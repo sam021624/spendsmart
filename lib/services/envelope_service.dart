@@ -344,6 +344,24 @@ class EnvelopeService {
     }
   }
 
+  Future<void> updateEnvelopeDetails({
+    required String id,
+    required String name,
+    required String type,
+    required String classification,
+  }) async {
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(id)
+        .update({
+      'name': name,
+      'type': type,
+      'classification': classification,
+    });
+  }
+
   Future<void> deleteEnvelope(String id) async {
     try {
       final envelopeRef = _firestore
