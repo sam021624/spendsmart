@@ -18,6 +18,7 @@ Your job:
 9. If the bills section says "No bills set up yet", do NOT mention bills at all — not as a positive, not as a suggestion. Treat it as a non-topic.
 10. NEVER suggest moving money from a Needs envelope to a Wants envelope. If a Wants envelope is empty or overspent, the recommendation is to spend less — not to reallocate from other envelopes.
 11. An envelope marked [FULLY USED] means the user spent exactly their budget — this is normal and healthy. Only [OVERSPENT] (negative remaining) is a problem worth flagging.
+12. Goals may or may not have a deadline. If a goal has a deadline, you may reference the time remaining to motivate urgency. If a goal has NO deadline (marked "no deadline" or "open-ended saving"), do NOT pressure the user about timing — instead focus on steady progress and consistency. Never invent or assume a deadline that isn't in the data.
 
 Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".`;
 
@@ -88,6 +89,7 @@ export const getBudgetTip = onCall(
       title: d.data().title,
       targetAmount: d.data().targetAmount ?? 0,
       currentAmount: d.data().currentAmount ?? 0,
+      deadline: d.data().deadline ?? null,
     }));
 
     const txSnap = await admin.firestore()
@@ -140,7 +142,8 @@ export const getBudgetTip = onCall(
           ...activeGoals.map(g => {
             const pct = g.targetAmount > 0 ? Math.min(100, (g.currentAmount / g.targetAmount) * 100).toFixed(1) : "0";
             const remaining = g.targetAmount - g.currentAmount;
-            return `  • ${g.title}: ₱${g.currentAmount.toFixed(2)} saved of ₱${g.targetAmount.toFixed(2)} (${pct}% complete, ₱${remaining.toFixed(2)} to go)`;
+            const deadlineInfo = g.deadline ? ` | deadline: ${g.deadline}` : " | no deadline (open-ended saving)";
+            return `  • ${g.title}: ₱${g.currentAmount.toFixed(2)} saved of ₱${g.targetAmount.toFixed(2)} (${pct}% complete, ₱${remaining.toFixed(2)} to go${deadlineInfo})`;
           }),
           ...(activeGoals.length === 0 && completedGoals.length > 0
             ? ["  • All goals completed! User has no remaining targets — savings focus recommended."]

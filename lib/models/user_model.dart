@@ -50,6 +50,14 @@ class UserModel {
   final String? finverseBankName;
   final DateTime? finverseLinkedAt;
   final DateTime? finverseLastSyncedAt;
+
+  // UnionBank fields
+  final String? ubpAccessToken;
+  final String? ubpAccountNumber;
+  final String? ubpBankName;
+  final DateTime? ubpLinkedAt;
+  final DateTime? ubpLastSyncedAt;
+
   final bool onboardingCompleted;
 
   UserModel({
@@ -73,6 +81,11 @@ class UserModel {
     this.finverseBankName,
     this.finverseLinkedAt,
     this.finverseLastSyncedAt,
+    this.ubpAccessToken,
+    this.ubpAccountNumber,
+    this.ubpBankName,
+    this.ubpLinkedAt,
+    this.ubpLastSyncedAt,
     this.onboardingCompleted = false,
   });
 
@@ -111,10 +124,17 @@ class UserModel {
     return diff < 0 ? 0 : diff;
   }
 
-  /// Bank account is linked
-  bool get isBankLinked =>
+  /// Any bank account is linked (Finverse or UnionBank)
+  bool get isBankLinked => isFinverseLinked || isUnionBankLinked;
+
+  /// Finverse bank account is linked
+  bool get isFinverseLinked =>
       finverseLoginIdentityToken != null &&
       finverseLoginIdentityToken!.isNotEmpty;
+
+  /// UnionBank account is linked
+  bool get isUnionBankLinked =>
+      ubpAccessToken != null && ubpAccessToken!.isNotEmpty;
 
   Map<String, dynamic> toMap() {
     return {
@@ -137,6 +157,11 @@ class UserModel {
       'finverseBankName': finverseBankName,
       'finverseLinkedAt': finverseLinkedAt,
       'finverseLastSyncedAt': finverseLastSyncedAt,
+      'ubpAccessToken': ubpAccessToken,
+      'ubpAccountNumber': ubpAccountNumber,
+      'ubpBankName': ubpBankName,
+      'ubpLinkedAt': ubpLinkedAt,
+      'ubpLastSyncedAt': ubpLastSyncedAt,
       'onboardingCompleted': onboardingCompleted,
     };
   }
@@ -181,6 +206,15 @@ class UserModel {
       finverseLastSyncedAt: map['finverseLastSyncedAt'] != null
           ? (map['finverseLastSyncedAt'] as Timestamp).toDate()
           : null,
+      ubpAccessToken: map['ubpAccessToken'],
+      ubpAccountNumber: map['ubpAccountNumber'],
+      ubpBankName: map['ubpBankName'],
+      ubpLinkedAt: map['ubpLinkedAt'] != null
+          ? (map['ubpLinkedAt'] as Timestamp).toDate()
+          : null,
+      ubpLastSyncedAt: map['ubpLastSyncedAt'] != null
+          ? (map['ubpLastSyncedAt'] as Timestamp).toDate()
+          : null,
       onboardingCompleted: map['onboardingCompleted'] ?? true,
     );
   }
@@ -205,6 +239,11 @@ class UserModel {
     String? finverseBankName,
     DateTime? finverseLinkedAt,
     DateTime? finverseLastSyncedAt,
+    String? ubpAccessToken,
+    String? ubpAccountNumber,
+    String? ubpBankName,
+    DateTime? ubpLinkedAt,
+    DateTime? ubpLastSyncedAt,
     bool? onboardingCompleted,
   }) {
     return UserModel(
@@ -232,6 +271,11 @@ class UserModel {
       finverseBankName: finverseBankName ?? this.finverseBankName,
       finverseLinkedAt: finverseLinkedAt ?? this.finverseLinkedAt,
       finverseLastSyncedAt: finverseLastSyncedAt ?? this.finverseLastSyncedAt,
+      ubpAccessToken: ubpAccessToken ?? this.ubpAccessToken,
+      ubpAccountNumber: ubpAccountNumber ?? this.ubpAccountNumber,
+      ubpBankName: ubpBankName ?? this.ubpBankName,
+      ubpLinkedAt: ubpLinkedAt ?? this.ubpLinkedAt,
+      ubpLastSyncedAt: ubpLastSyncedAt ?? this.ubpLastSyncedAt,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }

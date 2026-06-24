@@ -2,6 +2,71 @@ import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/fire
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as admin from "firebase-admin";
 
+/**
+ * Result of a threshold crossing check for a single threshold level.
+ */
+export interface ThresholdCheckResult {
+  thresholdCrossed: boolean;
+  level: 80 | 100;
+  percentage: number;
+  envelopeName: string;
+}
+
+/**
+ * Pure function that checks whether the 80% or 100% spending threshold
+ * was newly crossed by comparing before/after envelope states.
+ *
+ * - 80% threshold: before remaining/budget > 0.2 AND after remaining/budget <= 0.2
+ * - 100% threshold: before remaining > 0 AND after remaining <= 0
+ *
+ * If the threshold was already crossed in the "before" state, it will NOT
+ * fire again (stateless deduplication).
+ *
+ * Returns an empty array if budgetAmount is 0 (division by zero guard).
+ */
+export function checkThresholdCrossing(
+  before: { budgetAmount: number; remainingAmount: number },
+  after: { budgetAmount: number; remainingAmount: number; name: string }
+): ThresholdCheckResult[] {
+  const results: ThresholdCheckResult[] = [];
+
+  // Guard against division by zero when budgetAmount is 0
+  if (after.budgetAmount === 0 || before.budgetAmount === 0) {
+    return results;
+  }
+
+  const afterPercentageUsed = ((after.budgetAmount - after.remainingAmount) / after.budgetAmount) * 100;
+
+  // Check 80% threshold crossing
+  // Before: remaining/budget > 0.2 (usage < 80%)
+  // After: remaining/budget <= 0.2 (usage >= 80%)
+  const beforeRatio = before.remainingAmount / before.budgetAmount;
+  const afterRatio = after.remainingAmount / after.budgetAmount;
+
+  if (beforeRatio > 0.2 && afterRatio <= 0.2) {
+    results.push({
+      thresholdCrossed: true,
+      level: 80,
+      percentage: Math.round(afterPercentageUsed),
+      envelopeName: after.name,
+    });
+  }
+
+  // Check 100% threshold crossing
+  // Before: remaining > 0
+  // After: remaining <= 0
+  if (before.remainingAmount > 0 && after.remainingAmount <= 0) {
+    results.push({
+      thresholdCrossed: true,
+      level: 100,
+      percentage: Math.round(afterPercentageUsed),
+      envelopeName: after.name,
+    });
+  }
+
+  return results;
+}
+
 export const onAnnouncementCreated = onDocumentCreated(
   "cms/main_content/announcements/{announcementId}",
   async (event) => {
@@ -128,43 +193,74 @@ export const onEnvelopeUpdated = onDocumentUpdated(
     const after = event.data?.after.data();
     if (!before || !after) return;
 
-    const budget = (after.budgetAmount as number) ?? 0;
-    const remaining = (after.remainingAmount as number) ?? 0;
-    if (budget <= 0) return;
-
-    const pct = remaining / budget;
-    const prevPct = ((before.remainingAmount as number) ?? 0) / budget;
-    if (pct >= 0.1 || prevPct < 0.1) return;
-
     const userId = event.params.userId;
-    const userData = (await admin.firestore().collection("users").doc(userId).get()).data();
-    const token = userData?.fcmToken as string | undefined;
-    if (!token) return;
+    const envelopeId = event.params.envelopeId;
 
+    // Use the pure threshold crossing detection function
+    const thresholdResults = checkThresholdCrossing(
+      {
+        budgetAmount: (before.budgetAmount as number) ?? 0,
+        remainingAmount: (before.remainingAmount as number) ?? 0,
+      },
+      {
+        budgetAmount: (after.budgetAmount as number) ?? 0,
+        remainingAmount: (after.remainingAmount as number) ?? 0,
+        name: (after.name as string) ?? "",
+      }
+    );
+
+    if (thresholdResults.length === 0) return;
+
+    // Read user notification settings
     const settingsSnap = await admin.firestore()
       .collection("users").doc(userId)
       .collection("settings").doc("notifications").get();
-    const overspendingAlerts = settingsSnap.data()?.overspendingAlerts ?? true;
     const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
-    if (!overspendingAlerts || !pushEnabled) return;
+    const overspendingAlerts = settingsSnap.data()?.overspendingAlerts ?? true;
 
-    await admin.messaging().send({
-      token,
-      notification: {
-        title: "Envelope Almost Empty ⚠️",
-        body: `Your "${after.name}" envelope is almost empty — only PHP ${remaining.toFixed(0)} left.`,
-      },
-    });
+    // Get user FCM token for push notifications
+    const userData = (await admin.firestore().collection("users").doc(userId).get()).data();
+    const token = userData?.fcmToken as string | undefined;
 
-    await admin.firestore()
-      .collection("users").doc(userId)
-      .collection("notifications").add({
-        title: "Envelope Almost Empty ⚠️",
-        body: `Your "${after.name}" envelope is almost empty — only PHP ${remaining.toFixed(0)} left.`,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        isRead: false,
-      });
+    for (const result of thresholdResults) {
+      // Determine message based on threshold level
+      const title = result.level === 100
+        ? "Budget Fully Used 🚨"
+        : "Budget Warning ⚠️";
+      const body = result.level === 100
+        ? `You've used up your entire ${result.envelopeName} budget`
+        : `You've used ${result.percentage}% of your ${result.envelopeName} budget`;
 
-    console.log(`Overspending alert sent to ${userId} for ${after.name}`);
+      // Always create the Notification_Document regardless of push settings
+      await admin.firestore()
+        .collection("users").doc(userId)
+        .collection("notifications").add({
+          type: "threshold_alert",
+          envelopeId,
+          thresholdLevel: result.level,
+          title,
+          body,
+          isRead: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+      // Send FCM only if pushEnabled AND overspendingAlerts are true
+      if (pushEnabled && overspendingAlerts && token) {
+        try {
+          await admin.messaging().send({
+            token,
+            notification: { title, body },
+            data: { envelopeId, thresholdLevel: String(result.level) },
+          });
+          console.log(`Threshold alert (${result.level}%) sent to ${userId} for ${result.envelopeName}`);
+        } catch (err) {
+          console.error(`FCM send failed for ${userId}:`, err);
+        }
+      } else {
+        console.log(
+          `Skipping FCM for ${userId}: pushEnabled=${pushEnabled}, overspendingAlerts=${overspendingAlerts}, hasToken=${!!token}`
+        );
+      }
+    }
   }
 );

@@ -36,6 +36,14 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            debugPrint('[BankLoginWebView] Navigation request: ${request.url}');
+            if (_isCallbackUrl(request.url)) {
+              _handleCallback(request.url);
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
           onPageStarted: (String url) {
             debugPrint('[BankLoginWebView] Page started: $url');
             if (!_initialLoadDone) {
@@ -63,9 +71,39 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
       ..loadRequest(Uri.parse(widget.loginUrl));
   }
 
+  bool _isCallbackUrl(String url) {
+    return url.contains('bank-callback') ||
+        url.contains('partners/sb/v1/redirect') ||
+        url.contains('ubp/uat/v1/redirect') ||
+        url.contains('getpostman.com/oauth2/callback');
+  }
+
+  void _handleCallback(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+
+    final code = uri.queryParameters['code'];
+    final error = uri.queryParameters['error'];
+
+    if (error != null) {
+      debugPrint('[BankLoginWebView] Auth error: $error');
+      if (mounted) Navigator.pop(context, null);
+      return;
+    }
+
+    if (code != null && code.isNotEmpty) {
+      debugPrint('[BankLoginWebView] Got auth code, popping');
+      if (mounted) Navigator.pop(context, code);
+    }
+  }
+
   void _checkForCallback(String url) {
     // Finverse redirects to our callback URL with ?code=xxx after auth
-    if (!url.contains('bank-callback')) return;
+    // UnionBank redirects to their redirect URL with ?code=xxx
+    if (!url.contains('bank-callback') &&
+        !url.contains('partners/sb/v1/redirect') &&
+        !url.contains('ubp/uat/v1/redirect') &&
+        !url.contains('getpostman.com/oauth2/callback')) return;
 
     final uri = Uri.tryParse(url);
     if (uri == null) return;
@@ -74,7 +112,7 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
     final error = uri.queryParameters['error'];
 
     if (error != null) {
-      debugPrint('[BankLoginWebView] Finverse error: $error');
+      debugPrint('[BankLoginWebView] Auth error: $error');
       if (mounted) Navigator.pop(context, null);
       return;
     }
