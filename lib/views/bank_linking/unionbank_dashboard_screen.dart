@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:intl/intl.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -23,6 +24,7 @@ class _UnionBankDashboardScreenState
   double? _balance;
   double _totalTransferred = 0;
   List<Map<String, dynamic>> _transactions = [];
+  List<Map<String, dynamic>> _localTransactions = [];
   DateTime? _lastSynced;
 
   @override
@@ -38,9 +40,40 @@ class _UnionBankDashboardScreenState
       final ubpService = ref.read(unionBankServiceProvider);
       final data = await ubpService.getBankData();
 
+      // Load stored transfers from Firestore
+      final user = ref.read(userDataProvider).value;
+      List<Map<String, dynamic>> storedTransfers = [];
+      if (user != null) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('ubpTransfers')
+            .orderBy('createdAt', descending: true)
+            .limit(20)
+            .get();
+
+        storedTransfers = snapshot.docs.map((doc) {
+          final d = doc.data();
+          return {
+            'id': d['ubpTranId'] ?? d['paymentId'] ?? '',
+            'date': (d['createdAt'] as Timestamp?)?.toDate().toIso8601String() ?? '',
+            'description': d['description'] ?? 'Transfer to ${d['recipientName'] ?? 'Recipient'}',
+            'amount': (d['amount'] as num?)?.toDouble() ?? 0,
+            'type': 'debit',
+            'currency': 'PHP',
+            'category': d['category'] ?? 'Other',
+          };
+        }).toList();
+      }
+
       setState(() {
         _balance = data['balance'] as double;
-        _transactions = data['transactions'] as List<Map<String, dynamic>>;
+        final apiTransactions = data['transactions'] as List<Map<String, dynamic>>;
+        _transactions = [
+          ..._localTransactions,
+          ...storedTransfers,
+          ...apiTransactions,
+        ];
         _lastSynced = DateTime.now();
       });
     } catch (e) {
@@ -56,10 +89,24 @@ class _UnionBankDashboardScreenState
   }
 
   void _showTransferModal() {
-    final amountController = TextEditingController(text: '100');
+    final amountController = TextEditingController(text: '1');
     final recipientController = TextEditingController(text: '109594480006');
-    final nameController = TextEditingController(text: 'Juan Dela Cruz');
+    final nameController = TextEditingController(text: 'Jollibee');
+    String selectedCategory = 'Food';
     bool isSubmitting = false;
+
+    final categories = [
+      'Food',
+      'Shopping',
+      'Transport',
+      'Bills',
+      'Personal Care',
+      'Entertainment',
+      'Health',
+      'Education',
+      'Transfer',
+      'Other',
+    ];
 
     showModalBottomSheet(
       context: context,
@@ -110,14 +157,31 @@ class _UnionBankDashboardScreenState
                 ),
                 SizedBox(height: 12.h),
 
-                WidgetText(text: 'Recipient Name', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                WidgetText(text: 'Merchant / Store Name', fontSize: 13.sp, fontWeight: FontWeight.w500),
                 SizedBox(height: 6.h),
                 TextFormField(
                   controller: nameController,
                   decoration: InputDecoration(
-                    hintText: 'e.g. Juan Dela Cruz',
+                    hintText: 'e.g. Jollibee, Grab, SM Store',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
+                ),
+                SizedBox(height: 12.h),
+
+                WidgetText(text: 'Category', fontSize: 13.sp, fontWeight: FontWeight.w500),
+                SizedBox(height: 6.h),
+                DropdownButtonFormField<String>(
+                  value: selectedCategory,
+                  decoration: InputDecoration(
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r)),
+                  ),
+                  items: categories.map((cat) => DropdownMenuItem(
+                    value: cat,
+                    child: Text(cat),
+                  )).toList(),
+                  onChanged: (val) {
+                    if (val != null) setModalState(() => selectedCategory = val);
+                  },
                 ),
                 SizedBox(height: 12.h),
 
@@ -154,6 +218,7 @@ class _UnionBankDashboardScreenState
                                 accountNumber: recipientController.text.trim(),
                                 recipientName: nameController.text.trim(),
                                 transferType: 'ubp',
+                                remarks: '$selectedCategory - ${nameController.text.trim()}',
                               );
 
                               if (ctx.mounted) Navigator.pop(ctx);
@@ -161,21 +226,22 @@ class _UnionBankDashboardScreenState
                               if (result['success'] == true) {
                                 WidgetSnackbar.showSuccess(
                                   context: context,
-                                  message: 'Transfer successful! (${result['ubpTranId']})',
+                                  message: 'Payment successful! (${result['ubpTranId']})',
                                 );
-                                // Track deduction locally for demo
+                                // Add transaction locally for immediate display
                                 setState(() {
-                                  _totalTransferred += amount;
-                                  _transactions.insert(0, {
+                                  _localTransactions.insert(0, {
                                     'id': result['ubpTranId'] ?? '',
                                     'date': DateTime.now().toIso8601String(),
-                                    'description': 'Transfer to ${nameController.text.trim()}',
+                                    'description': '${nameController.text.trim()} - $selectedCategory',
                                     'amount': amount,
                                     'type': 'debit',
                                     'currency': 'PHP',
+                                    'category': selectedCategory,
                                   });
-                                  _lastSynced = DateTime.now();
                                 });
+                                // Refresh balance from API
+                                _loadData();
                               } else {
                                 WidgetSnackbar.showError(
                                   context: context,
@@ -315,7 +381,7 @@ class _UnionBankDashboardScreenState
                         SizedBox(height: 4.h),
                         WidgetText(
                           text: _balance != null
-                              ? formatPeso(_balance! - _totalTransferred)
+                              ? formatPeso(_balance!)
                               : '---',
                           fontSize: 28.sp,
                           fontWeight: FontWeight.bold,
