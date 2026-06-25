@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
@@ -50,17 +51,62 @@ final allWalletTransactionsProvider =
     }
   }
 
-  allTransactions.sort((a, b) => b.transaction.date.compareTo(a.transaction.date));
+  allTransactions.sort(
+      (a, b) => b.transaction.date.compareTo(a.transaction.date));
   return allTransactions.take(100).toList();
 });
 
-/// Widget that displays transaction history grouped by day.
-class TransactionHistoryWidget extends ConsumerWidget {
+enum TransactionFilter { all, income, expense }
+
+extension TransactionFilterLabel on TransactionFilter {
+  String get label {
+    switch (this) {
+      case TransactionFilter.all:
+        return 'All';
+      case TransactionFilter.income:
+        return 'Income';
+      case TransactionFilter.expense:
+        return 'Expense';
+    }
+  }
+}
+
+/// Widget that displays transaction history grouped by day with filter chips.
+class TransactionHistoryWidget extends ConsumerStatefulWidget {
   const TransactionHistoryWidget({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TransactionHistoryWidget> createState() =>
+      _TransactionHistoryWidgetState();
+}
+
+class _TransactionHistoryWidgetState
+    extends ConsumerState<TransactionHistoryWidget> {
+  TransactionFilter _filter = TransactionFilter.all;
+
+  List<TransactionWithWallet> _applyFilter(
+      List<TransactionWithWallet> transactions) {
+    switch (_filter) {
+      case TransactionFilter.all:
+        return transactions;
+      case TransactionFilter.income:
+        return transactions
+            .where(
+                (t) => t.transaction.type == WalletTransactionType.income)
+            .toList();
+      case TransactionFilter.expense:
+        return transactions
+            .where(
+                (t) => t.transaction.type == WalletTransactionType.expense)
+            .toList();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(allWalletTransactionsProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
 
     return transactionsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -69,13 +115,14 @@ class TransactionHistoryWidget extends ConsumerWidget {
         fontSize: 12.sp,
         textColor: Colors.grey,
       ),
-      data: (transactions) {
-        if (transactions.isEmpty) {
+      data: (allTransactions) {
+        if (allTransactions.isEmpty) {
           return Padding(
             padding: EdgeInsets.symmetric(vertical: 24.h),
             child: Center(
               child: WidgetText(
-                text: 'No transactions yet. Record income or expenses to see them here.',
+                text:
+                    'No transactions yet. Record income or expenses to see them here.',
                 fontSize: 12.sp,
                 textColor: Colors.grey,
                 textAlign: TextAlign.center,
@@ -84,29 +131,85 @@ class TransactionHistoryWidget extends ConsumerWidget {
           );
         }
 
-        // Group by day
-        final grouped = <String, List<TransactionWithWallet>>{};
-        for (final t in transactions) {
-          final key = DateFormat('yyyy-MM-dd').format(t.transaction.date);
-          grouped.putIfAbsent(key, () => []).add(t);
-        }
-
-        final sortedDays = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+        final transactions = _applyFilter(allTransactions);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: sortedDays.map((day) {
-            final dayTransactions = grouped[day]!;
-            final date = DateTime.parse(day);
-            return _buildDayGroup(context, date, dayTransactions);
-          }).toList(),
+          children: [
+            // Filter chips
+            Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: TransactionFilter.values.map((filter) {
+                final isSelected = _filter == filter;
+                return GestureDetector(
+                  onTap: () => setState(() => _filter = filter),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: 14.w, vertical: 8.h),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primary
+                          : Theme.of(context).cardColor,
+                      borderRadius: BorderRadius.circular(20.r),
+                      border: Border.all(
+                        color:
+                            isSelected ? AppColors.primary : borderColor,
+                      ),
+                    ),
+                    child: WidgetText(
+                      text: filter.label,
+                      fontSize: 12.sp,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      textColor: isSelected ? Colors.white : null,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            SizedBox(height: 8.h),
+
+            // Filtered content
+            if (transactions.isEmpty)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 24.h),
+                child: Center(
+                  child: WidgetText(
+                    text: 'No ${_filter.label.toLowerCase()} transactions',
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                ),
+              )
+            else
+              ..._buildGroupedTransactions(transactions),
+          ],
         );
       },
     );
   }
 
+  List<Widget> _buildGroupedTransactions(
+      List<TransactionWithWallet> transactions) {
+    final grouped = <String, List<TransactionWithWallet>>{};
+    for (final t in transactions) {
+      final key = DateFormat('yyyy-MM-dd').format(t.transaction.date);
+      grouped.putIfAbsent(key, () => []).add(t);
+    }
+
+    final sortedDays = grouped.keys.toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    return sortedDays.map((day) {
+      final dayTransactions = grouped[day]!;
+      final date = DateTime.parse(day);
+      return _buildDayGroup(date, dayTransactions);
+    }).toList();
+  }
+
   Widget _buildDayGroup(
-    BuildContext context,
     DateTime date,
     List<TransactionWithWallet> transactions,
   ) {
@@ -115,10 +218,10 @@ class TransactionHistoryWidget extends ConsumerWidget {
 
     final totalExpense = transactions
         .where((t) => t.transaction.type == WalletTransactionType.expense)
-        .fold(0.0, (sum, t) => sum + t.transaction.amount);
+        .fold(0.0, (s, t) => s + t.transaction.amount);
     final totalIncome = transactions
         .where((t) => t.transaction.type == WalletTransactionType.income)
-        .fold(0.0, (sum, t) => sum + t.transaction.amount);
+        .fold(0.0, (s, t) => s + t.transaction.amount);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +249,8 @@ class TransactionHistoryWidget extends ConsumerWidget {
               const Spacer(),
               if (totalExpense > 0)
                 Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8.r),
@@ -161,7 +265,8 @@ class TransactionHistoryWidget extends ConsumerWidget {
               SizedBox(width: 6.w),
               if (totalIncome > 0)
                 Container(
-                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8.r),
@@ -178,12 +283,13 @@ class TransactionHistoryWidget extends ConsumerWidget {
         ),
 
         // Transaction items with timeline
-        ...transactions.map((t) => _buildTransactionItem(context, t)),
+        ...transactions
+            .map((t) => _buildTransactionItem(t)),
       ],
     );
   }
 
-  Widget _buildTransactionItem(BuildContext context, TransactionWithWallet item) {
+  Widget _buildTransactionItem(TransactionWithWallet item) {
     final tx = item.transaction;
     final isExpense = tx.type == WalletTransactionType.expense;
     final timeStr = DateFormat('h:mm a').format(tx.date);
@@ -229,7 +335,7 @@ class TransactionHistoryWidget extends ConsumerWidget {
                   ),
                   SizedBox(height: 4.h),
                   GestureDetector(
-                    onTap: () => _confirmAndDelete(context, item),
+                    onTap: () => _confirmAndDelete(item),
                     child: Container(
                       padding: EdgeInsets.all(12.w),
                       margin: EdgeInsets.only(bottom: 8.h),
@@ -249,7 +355,8 @@ class TransactionHistoryWidget extends ConsumerWidget {
                               color: iconColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(10.r),
                             ),
-                            child: Icon(icon, size: 18.sp, color: iconColor),
+                            child:
+                                Icon(icon, size: 18.sp, color: iconColor),
                           ),
                           SizedBox(width: 12.w),
                           Expanded(
@@ -263,10 +370,12 @@ class TransactionHistoryWidget extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               WidgetText(
-                                text: '${isExpense ? '-' : '+'}${formatPeso(tx.amount)}',
+                                text:
+                                    '${isExpense ? '-' : '+'}${formatPeso(tx.amount)}',
                                 fontSize: 14.sp,
                                 fontWeight: FontWeight.bold,
-                                textColor: isExpense ? Colors.red : Colors.green,
+                                textColor:
+                                    isExpense ? Colors.red : Colors.green,
                               ),
                               SizedBox(height: 2.h),
                               Row(
@@ -306,7 +415,7 @@ class TransactionHistoryWidget extends ConsumerWidget {
     );
   }
 
-  void _confirmAndDelete(BuildContext context, TransactionWithWallet item) async {
+  void _confirmAndDelete(TransactionWithWallet item) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -329,9 +438,8 @@ class TransactionHistoryWidget extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !mounted) return;
 
-    // Find the wallet ID from the wallet name
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -354,28 +462,32 @@ class TransactionHistoryWidget extends ConsumerWidget {
           .doc(user.uid)
           .collection('wallets')
           .doc(walletId);
-      final txRef = walletRef.collection('transactions').doc(item.transaction.id);
+      final txRef =
+          walletRef.collection('transactions').doc(item.transaction.id);
 
       await FirebaseFirestore.instance.runTransaction((transaction) async {
         final walletSnap = await transaction.get(walletRef);
         if (!walletSnap.exists) return;
 
-        final latestBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
-        final newBalance = item.transaction.type == WalletTransactionType.expense
-            ? latestBalance + item.transaction.amount
-            : latestBalance - item.transaction.amount;
+        final latestBalance =
+            (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        final newBalance =
+            item.transaction.type == WalletTransactionType.expense
+                ? latestBalance + item.transaction.amount
+                : latestBalance - item.transaction.amount;
 
         transaction.update(walletRef, {'balance': newBalance});
         transaction.delete(txRef);
       });
 
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Transaction deleted. Balance reverted.')),
+          const SnackBar(
+              content: Text('Transaction deleted. Balance reverted.')),
         );
       }
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to delete: $e')),
         );
@@ -398,16 +510,23 @@ class TransactionHistoryWidget extends ConsumerWidget {
     if (!isExpense) return Ionicons.add_circle_outline;
 
     final lower = description.toLowerCase();
-    if (lower.contains('food') || lower.contains('lunch') || lower.contains('dinner') || lower.contains('groceries')) {
+    if (lower.contains('food') ||
+        lower.contains('lunch') ||
+        lower.contains('dinner') ||
+        lower.contains('groceries')) {
       return Ionicons.restaurant_outline;
     }
-    if (lower.contains('transport') || lower.contains('grab') || lower.contains('gas')) {
+    if (lower.contains('transport') ||
+        lower.contains('grab') ||
+        lower.contains('gas')) {
       return Ionicons.bus_outline;
     }
     if (lower.contains('shopping') || lower.contains('shop')) {
       return Ionicons.bag_outline;
     }
-    if (lower.contains('bill') || lower.contains('electric') || lower.contains('water')) {
+    if (lower.contains('bill') ||
+        lower.contains('electric') ||
+        lower.contains('water')) {
       return Ionicons.receipt_outline;
     }
     if (lower.contains('health') || lower.contains('medicine')) {
