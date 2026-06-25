@@ -69,8 +69,9 @@ class _UnionBankDashboardScreenState
       setState(() {
         _balance = data['balance'] as double;
         final apiTransactions = data['transactions'] as List<Map<String, dynamic>>;
+        // Firestore has the persisted data, so clear local once loaded
+        _localTransactions.clear();
         _transactions = [
-          ..._localTransactions,
           ...storedTransfers,
           ...apiTransactions,
         ];

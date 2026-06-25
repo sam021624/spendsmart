@@ -18,6 +18,7 @@ import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.da
 import 'package:spendsmart/views/notifications/notifications_screen.dart';
 import 'package:spendsmart/views/recurring_expenses/recurring_expenses_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/envelope_transfer_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/fund_envelope_modal.dart';
 import '../../../providers/envelop_provider.dart';
 
@@ -602,6 +603,15 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   onTap: () {
                     Navigator.pop(ctx);
                     showAdjustBudgetModal(context, ref, envelope);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Ionicons.swap_horizontal_outline),
+                  title: const Text('Transfer to Envelope'),
+                  subtitle: const Text('Move budget to another envelope'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    showEnvelopeTransferModal(context, ref, envelope);
                   },
                 ),
               ],
