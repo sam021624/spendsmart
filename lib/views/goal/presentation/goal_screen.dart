@@ -1,3 +1,4 @@
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/services/goal_service.dart';
+import 'package:spendsmart/views/goal/presentation/goal_detail_screen.dart';
 import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
 
 class GoalsScreen extends ConsumerStatefulWidget {
@@ -159,7 +161,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
     final isComplete = percentage >= 100;
 
     return GestureDetector(
-      onTap: () => showEditGoalModal(context, ref, goal),
+      onTap: () => context.navigateTo(GoalDetailScreen(goal: goal)),
       child: Container(
         margin: EdgeInsets.only(bottom: 16.h),
         padding: EdgeInsets.all(16.w),

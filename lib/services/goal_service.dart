@@ -103,13 +103,28 @@ class GoalService {
   }
 
   /// Adds a contribution amount to a goal's currentAmount.
-  Future<void> contributeToGoal(GoalModel goal, double amount) async {
-    await _firestore
+  /// Also records the contribution in a sub-collection for history tracking.
+  Future<void> contributeToGoal(
+    GoalModel goal,
+    double amount, {
+    String? walletId,
+    String? walletName,
+  }) async {
+    final goalRef = _firestore
         .collection('users')
         .doc(uid)
         .collection('goals')
-        .doc(goal.id)
-        .update({'currentAmount': goal.currentAmount + amount});
+        .doc(goal.id);
+
+    await goalRef.update({'currentAmount': goal.currentAmount + amount});
+
+    // Record contribution history
+    await goalRef.collection('contributions').add({
+      'amount': amount,
+      'walletId': walletId,
+      'walletName': walletName ?? 'Unknown',
+      'date': FieldValue.serverTimestamp(),
+    });
 
     await ActivityLogService.log(
       type: ActivityType.goalAllocated,
@@ -213,12 +228,61 @@ class GoalService {
       });
     });
 
+    // Record contribution history
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goal.id)
+        .collection('contributions')
+        .add({
+      'amount': amountToAllocate,
+      'walletId': null,
+      'walletName': 'Savings Vault',
+      'date': FieldValue.serverTimestamp(),
+    });
+
     await ActivityLogService.log(
       type: ActivityType.goalAllocated,
       description:
           'Allocated \u20B1${amountToAllocate.toStringAsFixed(2)} to "${goal.title}"',
       metadata: {'goalId': goal.id, 'amount': amountToAllocate},
     );
+  }
+
+  /// Streams contribution history for a specific goal.
+  Stream<List<Map<String, dynamic>>> getContributions(String goalId) {
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goalId)
+        .collection('contributions')
+        .orderBy('date', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map((doc) {
+              final data = doc.data();
+              data['id'] = doc.id;
+              return data;
+            }).toList());
+  }
+
+  /// Deletes a goal and all its contribution records.
+  Future<void> deleteGoal(String goalId) async {
+    final goalRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goalId);
+
+    // Delete contributions sub-collection
+    final contributions = await goalRef.collection('contributions').get();
+    for (final doc in contributions.docs) {
+      await doc.reference.delete();
+    }
+
+    // Delete the goal itself
+    await goalRef.delete();
   }
 }
 

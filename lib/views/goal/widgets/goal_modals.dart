@@ -448,8 +448,13 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                               currentBalance: selectedWallet!.balance,
                             );
 
-                            // Add to goal
-                            await goalService.contributeToGoal(goal, amount);
+                            // Add to goal with wallet info
+                            await goalService.contributeToGoal(
+                              goal,
+                              amount,
+                              walletId: selectedWallet!.id,
+                              walletName: selectedWallet!.name,
+                            );
 
                             if (context.mounted) Navigator.pop(context);
                           },
