@@ -9,11 +9,31 @@ import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
 
-class GoalsScreen extends ConsumerWidget {
+class GoalsScreen extends ConsumerStatefulWidget {
   const GoalsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GoalsScreen> createState() => _GoalsScreenState();
+}
+
+class _GoalsScreenState extends ConsumerState<GoalsScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final goalsAsync = ref.watch(goalsStreamProvider);
 
     return Scaffold(
@@ -23,9 +43,29 @@ class GoalsScreen extends ConsumerWidget {
           text: "Savings Goals",
           fontWeight: FontWeight.bold,
         ),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: Colors.grey,
+          labelStyle: TextStyle(
+            fontSize: 14.sp,
+            fontWeight: FontWeight.w600,
+          ),
+          unselectedLabelStyle: TextStyle(
+            fontSize: 14.sp,
+            fontWeight: FontWeight.normal,
+          ),
+          tabs: const [
+            Tab(text: 'Ongoing'),
+            Tab(text: 'Completed'),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showCreateGoalModal(context, ref),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
         icon: const Icon(Ionicons.add),
         label: const Text('New goal'),
       ),
@@ -33,13 +73,45 @@ class GoalsScreen extends ConsumerWidget {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Error: $err")),
         data: (goals) {
-          if (goals.isEmpty) {
-            return _buildEmptyState();
-          }
-          return ListView(
-            padding: EdgeInsets.all(16.w),
+          final pendingGoals = goals
+              .where((g) => g.currentAmount < g.targetAmount)
+              .toList();
+          final completedGoals = goals
+              .where((g) => g.currentAmount >= g.targetAmount)
+              .toList();
+
+          return TabBarView(
+            controller: _tabController,
             children: [
-              ...goals.map((goal) => _buildGoalCard(context, ref, goal)),
+              // Pending tab
+              pendingGoals.isEmpty
+                  ? _buildEmptyState(
+                      icon: Ionicons.trophy_outline,
+                      title: 'No ongoing goals',
+                      subtitle:
+                          'All your goals are complete! Create a new one to keep saving.',
+                    )
+                  : ListView(
+                      padding: EdgeInsets.all(16.w),
+                      children: pendingGoals
+                          .map((goal) => _buildGoalCard(goal))
+                          .toList(),
+                    ),
+
+              // Completed tab
+              completedGoals.isEmpty
+                  ? _buildEmptyState(
+                      icon: Ionicons.checkmark_done_circle_outline,
+                      title: 'No completed goals yet',
+                      subtitle:
+                          'Keep saving toward your goals. They\'ll appear here once reached.',
+                    )
+                  : ListView(
+                      padding: EdgeInsets.all(16.w),
+                      children: completedGoals
+                          .map((goal) => _buildGoalCard(goal))
+                          .toList(),
+                    ),
             ],
           );
         },
@@ -47,27 +119,27 @@ class GoalsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 32.w),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Ionicons.trophy_outline,
-              size: 80.sp,
-              color: Colors.grey.shade400,
-            ),
+            Icon(icon, size: 80.sp, color: Colors.grey.shade400),
             SizedBox(height: 16.h),
             WidgetText(
-              text: 'No goals yet',
+              text: title,
               fontSize: 18.sp,
               fontWeight: FontWeight.w600,
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: 'Set a savings goal and track your progress toward it.',
+              text: subtitle,
               fontSize: 13.sp,
               textColor: Colors.grey,
               textAlign: TextAlign.center,
@@ -78,7 +150,7 @@ class GoalsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildGoalCard(BuildContext context, WidgetRef ref, GoalModel goal) {
+  Widget _buildGoalCard(GoalModel goal) {
     final progress = goal.targetAmount > 0
         ? goal.currentAmount / goal.targetAmount
         : 0.0;
@@ -166,7 +238,8 @@ class GoalsScreen extends ConsumerWidget {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () => showContributeToGoalModal(context, ref, goal),
+                  onPressed: () =>
+                      showContributeToGoalModal(context, ref, goal),
                   icon: const Icon(Ionicons.add, size: 18),
                   label: const Text('Add savings'),
                   style: ElevatedButton.styleFrom(

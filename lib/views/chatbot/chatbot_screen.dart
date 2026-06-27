@@ -46,6 +46,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
   bool _isLoadingHistory = true;
+  int _todayMessageCount = 0;
+  static const int _dailyLimit = 10;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -58,10 +60,30 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         .collection('chatHistory');
   }
 
+  int get _remainingCredits => (_dailyLimit - _todayMessageCount).clamp(0, _dailyLimit);
+
   @override
   void initState() {
     super.initState();
     _loadHistory();
+    _loadTodayCount();
+  }
+
+  Future<void> _loadTodayCount() async {
+    final ref = _chatRef;
+    if (ref == null) return;
+
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+
+    final snap = await ref
+        .where('isUser', isEqualTo: true)
+        .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+        .get();
+
+    if (mounted) {
+      setState(() => _todayMessageCount = snap.docs.length);
+    }
   }
 
   Future<void> _loadHistory() async {
@@ -178,11 +200,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     final text = _controller.text.trim();
     if (text.isEmpty || _isLoading) return;
 
+    // Check daily limit
+    if (_todayMessageCount >= _dailyLimit) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Daily limit reached (10/10). Try again tomorrow.'),
+        ),
+      );
+      return;
+    }
+
     _controller.clear();
     final userMsg = _ChatMessage(text: text, isUser: true);
     setState(() {
       _messages.add(userMsg);
       _isLoading = true;
+      _todayMessageCount++;
     });
     _scrollToBottom();
     await _saveMessage(userMsg);
@@ -387,22 +420,30 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         actions: [
           Container(
             margin: EdgeInsets.only(right: 12.w),
-            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Colors.amber, Colors.orange],
-              ),
+              color: _remainingCredits > 0
+                  ? AppColors.primary.withValues(alpha: 0.1)
+                  : Colors.red.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(20.r),
             ),
             child: Row(
               children: [
-                Icon(Ionicons.star, size: 10.sp, color: Colors.white),
-                SizedBox(width: 3.w),
+                Icon(
+                  Ionicons.flash,
+                  size: 12.sp,
+                  color: _remainingCredits > 0
+                      ? AppColors.primary
+                      : Colors.red,
+                ),
+                SizedBox(width: 4.w),
                 WidgetText(
-                  text: "Premium",
-                  fontSize: 10.sp,
-                  textColor: Colors.white,
-                  fontWeight: FontWeight.bold,
+                  text: "$_remainingCredits credits",
+                  fontSize: 11.sp,
+                  textColor: _remainingCredits > 0
+                      ? AppColors.primary
+                      : Colors.red,
+                  fontWeight: FontWeight.w600,
                 ),
               ],
             ),
@@ -494,45 +535,71 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             ),
           ),
         ),
-        child: Row(
-          spacing: 8.w,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                onSubmitted: (_) => _sendMessage(),
-                maxLines: 3,
-                minLines: 1,
-                textInputAction: TextInputAction.newline,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                maxLength: 50,
-                decoration: InputDecoration(
-                  hintText: "e.g. Spent PHP 150 on Burger",
-                  hintStyle: TextStyle(color: Colors.grey.shade500),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 16.w,
-                    vertical: 10.h,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 8.w,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _controller,
+                    onSubmitted: (_) => _sendMessage(),
+                    maxLines: 3,
+                    minLines: 1,
+                    textInputAction: TextInputAction.newline,
+                    enabled: _remainingCredits > 0,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                    maxLength: 50,
+                    decoration: InputDecoration(
+                      hintText: _remainingCredits > 0
+                          ? "e.g. Spent PHP 150 on Burger"
+                          : "Daily limit reached",
+                      hintStyle: TextStyle(color: Colors.grey.shade500),
+                      counterText: '',
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 16.w,
+                        vertical: 12.h,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24.r),
+                        borderSide: BorderSide.none,
+                      ),
+                      filled: true,
+                      fillColor: isDark
+                          ? const Color(0xFF2C2C2C)
+                          : Colors.grey.shade100,
+                    ),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24.r),
-                    borderSide: BorderSide.none,
-                  ),
-                  filled: true,
-                  fillColor: isDark
-                      ? const Color(0xFF2C2C2C)
-                      : Colors.grey.shade100,
                 ),
-              ),
+                GestureDetector(
+                  onTap: _remainingCredits > 0 ? _sendMessage : null,
+                  child: CircleAvatar(
+                    backgroundColor: _remainingCredits > 0
+                        ? AppColors.primary
+                        : Colors.grey,
+                    radius: 22.r,
+                    child: Icon(Ionicons.send, color: Colors.white, size: 18.sp),
+                  ),
+                ),
+              ],
             ),
-            GestureDetector(
-              onTap: _sendMessage,
-              child: CircleAvatar(
-                backgroundColor: AppColors.primary,
-                radius: 22.r,
-                child: Icon(Ionicons.send, color: Colors.white, size: 18.sp),
-              ),
+            SizedBox(height: 4.h),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Ionicons.information_circle_outline,
+                    size: 12.sp, color: Colors.grey),
+                SizedBox(width: 4.w),
+                WidgetText(
+                  text: 'AI may make mistakes',
+                  fontSize: 10.sp,
+                  textColor: Colors.grey,
+                ),
+              ],
             ),
           ],
         ),
