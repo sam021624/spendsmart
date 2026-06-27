@@ -14,7 +14,12 @@ final totalAvailableProvider = Provider<double>((ref) {
 });
 
 /// Computes unallocated balance as:
-/// totalWalletBalance (included wallets only) - totalEnvelopes - totalGoals - vault
+/// totalWalletBalance (included wallets only) - totalEnvelopeRemaining - totalGoals - vault
+///
+/// Uses remainingAmount (unspent budget) rather than budgetAmount so that
+/// spending from an envelope doesn't cause Ready to Assign to go negative.
+/// When you spend ₱10 from an envelope, the wallet drops by ₱10 and the
+/// envelope's remaining drops by ₱10 — keeping this value stable.
 ///
 /// Allows negative values for over-budget indicator.
 /// Returns 0.0 when streams are loading or unavailable.
@@ -28,20 +33,21 @@ final unallocatedBalanceProvider = Provider<double>((ref) {
       .where((w) => w.isDebit && w.includeInBudget)
       .fold(0.0, (sum, w) => sum + w.balance);
 
-  final totalEnvelopes = envelopes.fold(0.0, (sum, e) => sum + e.budgetAmount);
+  final totalEnvelopeRemaining =
+      envelopes.fold(0.0, (sum, e) => sum + e.remainingAmount);
   final totalGoals = goals.fold(0.0, (sum, g) => sum + g.currentAmount);
   final vault = user?.totalSavings ?? 0.0;
 
-  final result = totalWalletBalance - totalEnvelopes - totalGoals - vault;
+  final result = totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
 
   debugPrint("""
   ╔════════ BUDGET MATH LOG ════════╗
-  ║ Wallet Total:  PHP ${totalWalletBalance.toStringAsFixed(2)}
-  ║ (-) Envelopes: PHP ${totalEnvelopes.toStringAsFixed(2)}
-  ║ (-) Goals:     PHP ${totalGoals.toStringAsFixed(2)}
-  ║ (-) Vault:     PHP ${vault.toStringAsFixed(2)}
+  ║ Wallet Total:       PHP ${totalWalletBalance.toStringAsFixed(2)}
+  ║ (-) Env Remaining:  PHP ${totalEnvelopeRemaining.toStringAsFixed(2)}
+  ║ (-) Goals:          PHP ${totalGoals.toStringAsFixed(2)}
+  ║ (-) Vault:          PHP ${vault.toStringAsFixed(2)}
   ╠═════════════════════════════════╣
-  ║ UNALLOCATED:   PHP ${result.toStringAsFixed(2)}
+  ║ UNALLOCATED:        PHP ${result.toStringAsFixed(2)}
   ╚═════════════════════════════════╝
   """);
 

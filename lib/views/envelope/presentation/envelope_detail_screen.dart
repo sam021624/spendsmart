@@ -158,6 +158,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                               envelopeId: widget.envelope.id,
                               amount: amount,
                               productName: name,
+                              walletId: selectedWallet!.id,
                             );
 
                             // Deduct from wallet
@@ -277,6 +278,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                     return Padding(
                       padding: EdgeInsets.only(bottom: 8.h),
                       child: ListTile(
+                        onTap: () => _showTransactionDetailModal(tx),
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: 12.w,
                           vertical: 4.h,
@@ -302,24 +304,10 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           fontSize: 12.sp,
                           textColor: Colors.grey,
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            WidgetText(
-                              text: "- ${formatPeso(tx.amount)}",
-                              textColor: Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            SizedBox(width: 8.w),
-                            GestureDetector(
-                              onTap: () => _confirmDeleteTransaction(tx),
-                              child: Icon(
-                                Ionicons.trash_outline,
-                                size: 18.sp,
-                                color: Colors.grey.shade400,
-                              ),
-                            ),
-                          ],
+                        trailing: WidgetText(
+                          text: "- ${formatPeso(tx.amount)}",
+                          textColor: Colors.red,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     );
@@ -399,6 +387,333 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showTransactionDetailModal(dynamic tx) {
+    final nameController = TextEditingController(text: tx.productName);
+    final amountController =
+        TextEditingController(text: tx.amount.toStringAsFixed(2));
+    bool isEditing = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final borderColor =
+                isDark ? Colors.grey.shade600 : AppColors.grey;
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 20.w,
+                  right: 20.w,
+                  top: 16.h,
+                  bottom:
+                      MediaQuery.of(context).viewInsets.bottom + 20.h,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Handle bar
+                      Center(
+                        child: Container(
+                          width: 40.w,
+                          height: 4.h,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(2.r),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 16.h),
+
+                      // Header with edit toggle
+                      Row(
+                        children: [
+                          Expanded(
+                            child: WidgetText(
+                              text: isEditing
+                                  ? 'Edit Transaction'
+                                  : 'Transaction Details',
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (!isEditing)
+                            IconButton(
+                              onPressed: () =>
+                                  setModalState(() => isEditing = true),
+                              icon: Icon(
+                                Ionicons.create_outline,
+                                size: 20.sp,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                      SizedBox(height: 20.h),
+
+                      // Description / Name
+                      WidgetText(
+                        text: 'Description',
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: Colors.grey,
+                      ),
+                      SizedBox(height: 6.h),
+                      if (isEditing)
+                        TextField(
+                          controller: nameController,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface,
+                            fontSize: 16.sp,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'What did you buy?',
+                            hintStyle: TextStyle(color: borderColor),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide:
+                                  BorderSide(color: borderColor),
+                              borderRadius:
+                                  BorderRadius.circular(12.r),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide: const BorderSide(
+                                  color: AppColors.primary,
+                                  width: 1.5),
+                              borderRadius:
+                                  BorderRadius.circular(12.r),
+                            ),
+                          ),
+                        )
+                      else
+                        WidgetText(
+                          text: tx.productName,
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      SizedBox(height: 16.h),
+
+                      // Amount
+                      WidgetText(
+                        text: 'Amount',
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: Colors.grey,
+                      ),
+                      SizedBox(height: 6.h),
+                      if (isEditing)
+                        TextField(
+                          controller: amountController,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(
+                                  decimal: true),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface,
+                            fontSize: 16.sp,
+                          ),
+                          decoration: InputDecoration(
+                            prefixText: '₱ ',
+                            prefixStyle: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface,
+                              fontSize: 16.sp,
+                            ),
+                            hintText: '0.00',
+                            hintStyle: TextStyle(color: borderColor),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide:
+                                  BorderSide(color: borderColor),
+                              borderRadius:
+                                  BorderRadius.circular(12.r),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderSide: const BorderSide(
+                                  color: AppColors.primary,
+                                  width: 1.5),
+                              borderRadius:
+                                  BorderRadius.circular(12.r),
+                            ),
+                          ),
+                        )
+                      else
+                        WidgetText(
+                          text: "- ${formatPeso(tx.amount)}",
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
+                          textColor: Colors.red,
+                        ),
+                      SizedBox(height: 16.h),
+
+                      // Date
+                      WidgetText(
+                        text: 'Date',
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: Colors.grey,
+                      ),
+                      SizedBox(height: 6.h),
+                      WidgetText(
+                        text: DateFormat('EEEE, MMM d, yyyy • h:mm a')
+                            .format(tx.date),
+                        fontSize: 14.sp,
+                      ),
+                      SizedBox(height: 16.h),
+
+                      // Envelope
+                      WidgetText(
+                        text: 'Envelope',
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: Colors.grey,
+                      ),
+                      SizedBox(height: 6.h),
+                      WidgetText(
+                        text: widget.envelope.name,
+                        fontSize: 14.sp,
+                      ),
+                      SizedBox(height: 24.h),
+
+                      // Action buttons
+                      if (isEditing)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () {
+                                  setModalState(() {
+                                    isEditing = false;
+                                    nameController.text = tx.productName;
+                                    amountController.text =
+                                        tx.amount.toStringAsFixed(2);
+                                  });
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: 14.h),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(12.r),
+                                  ),
+                                ),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                            SizedBox(width: 12.w),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: () async {
+                                  final newName =
+                                      nameController.text.trim();
+                                  final newAmount = double.tryParse(
+                                          amountController.text
+                                              .replaceAll(',', '')) ??
+                                      0.0;
+
+                                  if (newName.isEmpty || newAmount <= 0) {
+                                    return;
+                                  }
+
+                                  final service = ref
+                                      .read(envelopeServiceProvider);
+                                  if (service == null) return;
+
+                                  try {
+                                    await service.updateTransaction(
+                                      transactionId: tx.id,
+                                      envelopeId:
+                                          widget.envelope.id,
+                                      oldAmount: tx.amount,
+                                      newAmount: newAmount,
+                                      newProductName: newName,
+                                    );
+
+                                    if (context.mounted) {
+                                      Navigator.pop(context);
+                                      ScaffoldMessenger.of(this.context)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                              'Transaction updated'),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                              'Failed to update: $e'),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: 14.h),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(12.r),
+                                  ),
+                                ),
+                                child: const Text('Save'),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _confirmDeleteTransaction(tx);
+                            },
+                            icon: const Icon(Ionicons.trash_outline,
+                                color: Colors.red, size: 18),
+                            label: const Text(
+                              'Delete Transaction',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              padding:
+                                  EdgeInsets.symmetric(vertical: 14.h),
+                              side:
+                                  const BorderSide(color: Colors.red),
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(12.r),
+                              ),
+                            ),
+                          ),
+                        ),
+                      SizedBox(height: 8.h),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

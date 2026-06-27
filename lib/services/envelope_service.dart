@@ -125,6 +125,9 @@ class EnvelopeService {
   /// Unlike [addEnvelope], this does NOT deduct from any specific wallet.
   /// The budget is allocated from the computed unallocated balance
   /// (sum of included wallet balances minus all existing allocations).
+  ///
+  /// Validates server-side that the requested amount does not exceed the
+  /// available Ready to Assign balance to prevent over-allocation.
   Future<void> addEnvelopeFromReadyToAssign({
     required String name,
     required double amount,
@@ -138,11 +141,40 @@ class EnvelopeService {
       throw ArgumentError('Budget amount must be greater than zero.');
     }
 
-    final docRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('envelopes')
-        .doc();
+    // Server-side validation: compute current unallocated balance
+    final userDoc = _firestore.collection('users').doc(uid);
+
+    final walletsSnap = await userDoc.collection('wallets').get();
+    final envelopesSnap = await userDoc.collection('envelopes').get();
+
+    final totalWalletBalance = walletsSnap.docs
+        .where((doc) {
+          final data = doc.data();
+          final isDebit = (data['accountClassification'] ?? 'debit') == 'debit';
+          final includeInBudget = data['includeInBudget'] ?? true;
+          return isDebit && includeInBudget;
+        })
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble());
+
+    final totalEnvelopeRemaining = envelopesSnap.docs
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble());
+
+    final userData = await userDoc.get();
+    final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
+
+    final goalsSnap = await userDoc.collection('goals').get();
+    final totalGoals = goalsSnap.docs
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble());
+
+    final available = totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+
+    if (amount > available) {
+      throw ArgumentError(
+        'Insufficient Ready to Assign balance. Available: ₱${available.toStringAsFixed(2)}',
+      );
+    }
+
+    final docRef = userDoc.collection('envelopes').doc();
 
     await docRef.set({
       'id': docRef.id,
@@ -170,6 +202,9 @@ class EnvelopeService {
   /// Unlike [fundEnvelopeFromWallet], this does NOT deduct from any specific
   /// wallet. The allocation reduces the computed unallocated balance automatically
   /// since the envelope's budgetAmount is subtracted in the balance calculation.
+  ///
+  /// Validates server-side that the requested amount does not exceed the
+  /// available Ready to Assign balance.
   Future<void> fundEnvelopeFromReadyToAssign({
     required String envelopeId,
     required double amount,
@@ -178,11 +213,40 @@ class EnvelopeService {
       throw ArgumentError('Amount must be greater than zero.');
     }
 
-    final envelopeRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('envelopes')
-        .doc(envelopeId);
+    // Server-side validation
+    final userDoc = _firestore.collection('users').doc(uid);
+
+    final walletsSnap = await userDoc.collection('wallets').get();
+    final envelopesSnap = await userDoc.collection('envelopes').get();
+
+    final totalWalletBalance = walletsSnap.docs
+        .where((doc) {
+          final data = doc.data();
+          final isDebit = (data['accountClassification'] ?? 'debit') == 'debit';
+          final includeInBudget = data['includeInBudget'] ?? true;
+          return isDebit && includeInBudget;
+        })
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble());
+
+    final totalEnvelopeRemaining = envelopesSnap.docs
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble());
+
+    final userData = await userDoc.get();
+    final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
+
+    final goalsSnap = await userDoc.collection('goals').get();
+    final totalGoals = goalsSnap.docs
+        .fold(0.0, (sum, doc) => sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble());
+
+    final available = totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+
+    if (amount > available) {
+      throw ArgumentError(
+        'Insufficient Ready to Assign balance. Available: ₱${available.toStringAsFixed(2)}',
+      );
+    }
+
+    final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
 
     await _firestore.runTransaction((transaction) async {
       final envelopeSnap = await transaction.get(envelopeRef);
@@ -433,11 +497,14 @@ class EnvelopeService {
     }
   }
 
-  /// Deletes a transaction and reverts the envelope's remainingAmount.
-  Future<void> deleteTransaction({
+  /// Updates an existing transaction's productName and/or amount.
+  /// Adjusts the envelope's remainingAmount by the difference.
+  Future<void> updateTransaction({
     required String transactionId,
     required String envelopeId,
-    required double amount,
+    required double oldAmount,
+    required double newAmount,
+    required String newProductName,
   }) async {
     final envelopeDoc = _firestore
         .collection('users')
@@ -456,17 +523,107 @@ class EnvelopeService {
 
       final currentRemaining =
           (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
-      final budgetAmount =
-          (envSnapshot.data()?['budgetAmount'] ?? 0.0).toDouble();
 
-      // Revert: add the amount back, but cap at budgetAmount
-      final newRemaining = (currentRemaining + amount).clamp(0.0, budgetAmount);
+      // Adjust: revert old amount, apply new amount
+      final newRemaining = currentRemaining + oldAmount - newAmount;
 
       transaction.update(envelopeDoc, {
         'remainingAmount': newRemaining,
       });
 
+      transaction.update(transactionDoc, {
+        'amount': newAmount,
+        'productName': newProductName,
+      });
+    });
+  }
+
+  /// Deletes a transaction and reverts the envelope's remainingAmount.
+  /// Also reverts the wallet balance if the transaction has a walletId.
+  Future<void> deleteTransaction({
+    required String transactionId,
+    required String envelopeId,
+    required double amount,
+  }) async {
+    final envelopeDoc = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId);
+    final transactionDoc = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('transactions')
+        .doc(transactionId);
+
+    // Read the transaction to check for walletId BEFORE the transaction
+    final txSnap = await transactionDoc.get();
+    final walletId = txSnap.data()?['walletId'] as String?;
+    final productName = txSnap.data()?['productName'] as String?;
+
+    // If there's a wallet, find the matching wallet transaction BEFORE the transaction
+    DocumentReference<Map<String, dynamic>>? walletTxRef;
+    DocumentReference<Map<String, dynamic>>? walletRef;
+    if (walletId != null && walletId.isNotEmpty) {
+      walletRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .doc(walletId);
+
+      final walletTxQuery = await _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .doc(walletId)
+          .collection('transactions')
+          .where('description', isEqualTo: productName)
+          .where('amount', isEqualTo: amount)
+          .limit(1)
+          .get();
+
+      if (walletTxQuery.docs.isNotEmpty) {
+        walletTxRef = walletTxQuery.docs.first.reference;
+      }
+    }
+
+    await _firestore.runTransaction((transaction) async {
+      // ALL READS FIRST
+      final envSnapshot = await transaction.get(envelopeDoc);
+      if (!envSnapshot.exists) throw Exception("Envelope not found!");
+
+      final currentRemaining =
+          (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
+      final budgetAmount =
+          (envSnapshot.data()?['budgetAmount'] ?? 0.0).toDouble();
+
+      double? walletBalance;
+      if (walletRef != null) {
+        final walletSnap = await transaction.get(walletRef);
+        if (walletSnap.exists) {
+          walletBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        }
+      }
+
+      // ALL WRITES AFTER
+      final newRemaining = (currentRemaining + amount).clamp(0.0, budgetAmount);
+      transaction.update(envelopeDoc, {
+        'remainingAmount': newRemaining,
+      });
+
       transaction.delete(transactionDoc);
+
+      // Revert wallet balance
+      if (walletRef != null && walletBalance != null) {
+        transaction.update(walletRef, {
+          'balance': walletBalance + amount,
+        });
+      }
+
+      // Delete the wallet transaction
+      if (walletTxRef != null) {
+        transaction.delete(walletTxRef);
+      }
     });
   }
 
@@ -476,6 +633,7 @@ class EnvelopeService {
     required String productName,
     bool isBill = false,
     String? billId,
+    String? walletId,
   }) async {
     final envelopeDoc = _firestore
         .collection('users')
@@ -513,6 +671,7 @@ class EnvelopeService {
         'envelopeId': envelopeId,
         'amount': amount,
         'productName': productName,
+        'walletId': walletId,
         'timestamp': FieldValue.serverTimestamp(),
       });
     });

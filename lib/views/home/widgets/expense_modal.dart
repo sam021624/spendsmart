@@ -139,6 +139,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
         envelopeId: envelope.id,
         amount: amount,
         productName: note,
+        walletId: wallet.id,
       );
 
       // Log activity (non-critical — don't let a logging failure block success)
