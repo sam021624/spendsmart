@@ -14,6 +14,34 @@ import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
 import 'package:spendsmart/views/insights/widgets/transaction_history_widget.dart';
 
+enum _DatePeriod { daily, weekly, monthly }
+
+extension _DatePeriodLabel on _DatePeriod {
+  String get label {
+    switch (this) {
+      case _DatePeriod.daily:
+        return 'Today';
+      case _DatePeriod.weekly:
+        return 'This Week';
+      case _DatePeriod.monthly:
+        return 'This Month';
+    }
+  }
+
+  DateTime get startDate {
+    final now = DateTime.now();
+    switch (this) {
+      case _DatePeriod.daily:
+        return DateTime(now.year, now.month, now.day);
+      case _DatePeriod.weekly:
+        final weekday = now.weekday; // Monday = 1
+        return DateTime(now.year, now.month, now.day - (weekday - 1));
+      case _DatePeriod.monthly:
+        return DateTime(now.year, now.month, 1);
+    }
+  }
+}
+
 class InsightsScreen extends ConsumerStatefulWidget {
   const InsightsScreen({super.key});
 
@@ -23,6 +51,7 @@ class InsightsScreen extends ConsumerStatefulWidget {
 
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   bool isPieChart = true;
+  _DatePeriod _selectedPeriod = _DatePeriod.monthly;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +91,43 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     _buildAICoachCard("Stay focused on your goals!"),
               ),
 
+              SizedBox(height: 16.h),
+
+              // Date period filter
+              Row(
+                children: _DatePeriod.values.map((period) {
+                  final isSelected = _selectedPeriod == period;
+                  return Padding(
+                    padding: EdgeInsets.only(right: 8.w),
+                    child: GestureDetector(
+                      onTap: () => setState(() => _selectedPeriod = period),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 14.w, vertical: 8.h),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary
+                              : Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(20.r),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.grey.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: WidgetText(
+                          text: period.label,
+                          fontSize: 12.sp,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          textColor: isSelected ? Colors.white : null,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
               SizedBox(height: 16.h),
 
               Row(
@@ -260,7 +326,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 fontWeight: FontWeight.bold,
               ),
               SizedBox(height: 8.h),
-              const TransactionHistoryWidget(),
+              TransactionHistoryWidget(startDate: _selectedPeriod.startDate),
             ],
           ),
         ),

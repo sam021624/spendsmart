@@ -73,7 +73,10 @@ extension TransactionFilterLabel on TransactionFilter {
 
 /// Widget that displays transaction history grouped by day with filter chips.
 class TransactionHistoryWidget extends ConsumerStatefulWidget {
-  const TransactionHistoryWidget({super.key});
+  /// If provided, only transactions on or after this date are shown.
+  final DateTime? startDate;
+
+  const TransactionHistoryWidget({super.key, this.startDate});
 
   @override
   ConsumerState<TransactionHistoryWidget> createState() =>
@@ -86,20 +89,34 @@ class _TransactionHistoryWidgetState
 
   List<TransactionWithWallet> _applyFilter(
       List<TransactionWithWallet> transactions) {
+    var filtered = transactions;
+
+    // Filter by date if startDate is provided
+    if (widget.startDate != null) {
+      filtered = filtered
+          .where((t) => !t.transaction.date.isBefore(widget.startDate!))
+          .toList();
+    }
+
+    // Filter by type
     switch (_filter) {
       case TransactionFilter.all:
-        return transactions;
+        break;
       case TransactionFilter.income:
-        return transactions
+        filtered = filtered
             .where(
                 (t) => t.transaction.type == WalletTransactionType.income)
             .toList();
+        break;
       case TransactionFilter.expense:
-        return transactions
+        filtered = filtered
             .where(
                 (t) => t.transaction.type == WalletTransactionType.expense)
             .toList();
+        break;
     }
+
+    return filtered;
   }
 
   @override
