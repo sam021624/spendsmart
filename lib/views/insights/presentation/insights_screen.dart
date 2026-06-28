@@ -13,6 +13,7 @@ import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
 import 'package:spendsmart/views/insights/widgets/transaction_history_widget.dart';
+import 'package:spendsmart/services/export_service.dart';
 
 enum _DatePeriod { daily, weekly, monthly }
 
@@ -52,6 +53,41 @@ class InsightsScreen extends ConsumerStatefulWidget {
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   bool isPieChart = true;
   _DatePeriod _selectedPeriod = _DatePeriod.monthly;
+
+  Future<void> _exportTransactions() async {
+    final transactionsAsync = ref.read(allWalletTransactionsProvider);
+    final transactions = transactionsAsync.value;
+
+    if (transactions == null || transactions.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No transactions to export')),
+        );
+      }
+      return;
+    }
+
+    // Filter by selected period
+    final filtered = transactions
+        .where((t) => !t.transaction.date.isBefore(_selectedPeriod.startDate))
+        .toList();
+
+    if (filtered.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No transactions for ${_selectedPeriod.label}'),
+          ),
+        );
+      }
+      return;
+    }
+
+    await ExportService.exportTransactionsToCSV(
+      transactions: filtered,
+      periodLabel: _selectedPeriod.label,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -320,10 +356,24 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               SizedBox(height: 24.h),
 
               // Transaction History
-              const WidgetText(
-                text: "Recent Transactions",
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const WidgetText(
+                    text: "Recent Transactions",
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  IconButton(
+                    onPressed: () => _exportTransactions(),
+                    icon: Icon(
+                      Ionicons.download_outline,
+                      size: 20.sp,
+                      color: AppColors.primary,
+                    ),
+                    tooltip: 'Export to CSV',
+                  ),
+                ],
               ),
               SizedBox(height: 8.h),
               TransactionHistoryWidget(startDate: _selectedPeriod.startDate),
