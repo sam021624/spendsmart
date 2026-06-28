@@ -81,8 +81,35 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     }
   }
 
+  Future<bool> _confirmAction(BuildContext context, String message) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Action'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> markBillPaid(BillModel bill, BuildContext context) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Mark "${bill.name}" as paid?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(billServiceProvider);
     if (service == null) {
@@ -112,6 +139,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Allocate ${formatPeso(amount)} to "${envelope.name}"?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(envelopeServiceProvider);
     if (service == null) {
@@ -152,6 +185,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
 
   Future<void> moveToVault(double amount, BuildContext context) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(amount)} to your savings vault?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final goalService = ref.read(goalServiceProvider);
     if (goalService == null) {
@@ -191,6 +230,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(envelope.remainingAmount)} remaining from "${envelope.name}" to savings vault?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final remaining = envelope.remainingAmount;
     if (remaining <= 0) {
@@ -237,6 +282,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(amount)} from savings vault to "${envelope.name}"?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(envelopeServiceProvider);
     final goalService = ref.read(goalServiceProvider);

@@ -11,6 +11,10 @@ import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/models/wallet_transaction_model.dart';
 
 class _ChatMessage {
   final String text;
@@ -196,6 +200,183 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     );
   }
 
+  /// Shows a two-step confirmation:
+  /// 1. Select wallet to deduct from
+  /// 2. Summary with final "Confirm" button
+  /// Returns the selected wallet, or null if cancelled.
+  Future<WalletModel?> _confirmExpenseWithWallet({
+    required String productName,
+    required double amount,
+    required String envelopeName,
+  }) async {
+    final wallets = (ref.read(walletsStreamProvider).value ?? [])
+        .where((w) => w.isDebit && w.includeInBudget)
+        .toList();
+    if (wallets.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No wallets available')),
+        );
+      }
+      return null;
+    }
+
+    WalletModel? selectedWallet = wallets.first;
+    bool showingSummary = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          if (!showingSummary) {
+            // Step 1: Wallet selection
+            return AlertDialog(
+              title: const Text('Select Account'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Which account should be deducted?',
+                    style: TextStyle(fontSize: 13.sp, color: Colors.grey),
+                  ),
+                  SizedBox(height: 12.h),
+                  Wrap(
+                    spacing: 8.w,
+                    runSpacing: 8.h,
+                    children: wallets.map((wallet) {
+                      final isSelected = selectedWallet?.id == wallet.id;
+                      return GestureDetector(
+                        onTap: () =>
+                            setDialogState(() => selectedWallet = wallet),
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 12.w, vertical: 8.h),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.primary.withValues(alpha: 0.15)
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12.r),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : Colors.transparent,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Ionicons.wallet_outline,
+                                size: 16.sp,
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : Colors.grey,
+                              ),
+                              SizedBox(width: 6.w),
+                              Text(
+                                wallet.name,
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : null,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () =>
+                      setDialogState(() => showingSummary = true),
+                  child: const Text('Next'),
+                ),
+              ],
+            );
+          } else {
+            // Step 2: Summary confirmation
+            return AlertDialog(
+              title: const Text('Confirm Expense'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _summaryRow('Item', productName),
+                  SizedBox(height: 8.h),
+                  _summaryRow('Amount', formatPeso(amount)),
+                  SizedBox(height: 8.h),
+                  _summaryRow('Envelope', envelopeName),
+                  SizedBox(height: 8.h),
+                  _summaryRow('Deduct from', selectedWallet?.name ?? ''),
+                  SizedBox(height: 16.h),
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(12.w),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child: Text(
+                      'This will deduct ${formatPeso(amount)} from your ${selectedWallet?.name} wallet.',
+                      style: TextStyle(
+                          fontSize: 12.sp, color: Colors.orange.shade700),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () =>
+                      setDialogState(() => showingSummary = false),
+                  child: const Text('Back'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Confirm'),
+                ),
+              ],
+            );
+          }
+        },
+      ),
+    );
+
+    if (confirmed == true) return selectedWallet;
+    return null;
+  }
+
+  Widget _summaryRow(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: TextStyle(fontSize: 13.sp, color: Colors.grey)),
+        Text(value,
+            style:
+                TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _isLoading) return;
@@ -243,10 +424,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
         // If envelope is unallocated, ask for budget first
         if (matchedEnv.budgetAmount <= 0 && mounted) {
-          final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
+          final unallocated = ref.read(unallocatedBalanceProvider);
           final previewMsg = _ChatMessage(
             text:
-                "\"${matchedEnv.name}\" has no budget set yet. How much would you like to allocate to it? You have ${formatPeso(unallocated)} unallocated.",
+                "\"${matchedEnv.name}\" has no budget set yet. How much would you like to allocate from Ready to Assign? You have ${formatPeso(unallocated)} available.",
             isUser: false,
           );
           setState(() => _messages.add(previewMsg));
@@ -254,20 +435,61 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
           final budget = await _showBudgetDialog(matchedEnv.name, unallocated);
           if (budget != null && budget > 0 && service != null) {
-            await service.updateEnvelopeBudget(
-              id: envelopeId,
-              newBudget: budget,
-              newRemaining: budget,
-            );
+            if (budget > unallocated) {
+              final errMsg = _ChatMessage(
+                text: "Insufficient Ready to Assign balance.",
+                isUser: false,
+              );
+              setState(() => _messages.add(errMsg));
+              await _saveMessage(errMsg);
+            } else {
+              await service.updateEnvelopeBudget(
+                id: envelopeId,
+                newBudget: budget,
+                newRemaining: budget,
+              );
+            }
           }
         }
 
         if (service != null) {
+          // Confirm before logging — includes wallet selection
+          if (!mounted) return;
+          final selectedWallet = await _confirmExpenseWithWallet(
+            productName: productName,
+            amount: amount,
+            envelopeName: matchedEnv.name,
+          );
+          if (selectedWallet == null) {
+            final cancelMsg = _ChatMessage(
+              text: "Cancelled. The expense was not logged.",
+              isUser: false,
+            );
+            setState(() => _messages.add(cancelMsg));
+            await _saveMessage(cancelMsg);
+            return;
+          }
+
+          // Deduct from envelope
           await service.addTransaction(
             envelopeId: envelopeId,
             amount: amount,
             productName: productName,
+            walletId: selectedWallet.id,
           );
+
+          // Deduct from wallet
+          final walletService = ref.read(walletServiceProvider);
+          if (walletService != null) {
+            await walletService.addTransaction(
+              walletId: selectedWallet.id,
+              type: WalletTransactionType.expense,
+              amount: amount,
+              description: productName,
+              date: DateTime.now(),
+              currentBalance: selectedWallet.balance,
+            );
+          }
         }
         final botMsg = _ChatMessage(text: reply, isUser: false);
         setState(() => _messages.add(botMsg));
@@ -276,7 +498,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         final amount = (data['amount'] as num).toDouble();
         final productName = data['productName'] as String;
         final suggestedName = data['suggestedEnvelopeName'] as String;
-        final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
         final reply = data['reply'] as String;
 
         final botMsg = _ChatMessage(text: reply, isUser: false);
@@ -287,58 +508,105 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         final confirmed = await _showCreateEnvelopeDialog(suggestedName);
 
         if (confirmed == true && mounted) {
+          final unallocated = ref.read(unallocatedBalanceProvider);
           final budget = await _showBudgetDialog(suggestedName, unallocated);
           final service = ref.read(envelopeServiceProvider);
+
           if (service != null) {
-            await service.addEnvelope(
-              name: suggestedName,
-              amount: budget ?? 0,
-              type: 'spending',
-              category: 'AI',
-            );
+            final budgetAmount = budget ?? 0.0;
 
-            // Fetch the new envelope ID directly from Firestore
-            final uid = FirebaseAuth.instance.currentUser?.uid;
-            String? newEnvelopeId;
-            if (uid != null) {
-              final snap = await FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(uid)
-                  .collection('envelopes')
-                  .where('name', isEqualTo: suggestedName)
-                  .limit(1)
-                  .get();
-              if (snap.docs.isNotEmpty) {
-                newEnvelopeId = snap.docs.first.id;
-              }
-            }
-
-            if (newEnvelopeId == null) {
+            // Validate against Ready to Assign
+            if (budgetAmount > 0 && budgetAmount > unallocated) {
               final errMsg = _ChatMessage(
                 text:
-                    "Envelope was created but I couldn't log the expense. Please log it manually.",
+                    "Insufficient Ready to Assign balance. You have ${formatPeso(unallocated)} available but tried to allocate ${formatPeso(budgetAmount)}.",
                 isUser: false,
               );
               setState(() => _messages.add(errMsg));
               await _saveMessage(errMsg);
-              return;
-            }
+            } else {
+              // Create envelope from Ready to Assign
+              await service.addEnvelopeFromReadyToAssign(
+                name: suggestedName,
+                amount: budgetAmount,
+                type: 'spending',
+                category: suggestedName,
+              );
 
-            await service.addTransaction(
-              envelopeId: newEnvelopeId,
-              amount: amount,
-              productName: productName,
-            );
-            final budgetNote = (budget != null && budget > 0)
-                ? " with a ${formatPesoInt(budget)} budget"
-                : " (unallocated — you can set a budget anytime)";
-            final confirmMsg = _ChatMessage(
-              text:
-                  "Done! Created \"$suggestedName\" envelope$budgetNote and logged ${formatPeso(amount)} for $productName.",
-              isUser: false,
-            );
-            setState(() => _messages.add(confirmMsg));
-            await _saveMessage(confirmMsg);
+              // Fetch the new envelope ID directly from Firestore
+              final uid = FirebaseAuth.instance.currentUser?.uid;
+              String? newEnvelopeId;
+              if (uid != null) {
+                final snap = await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(uid)
+                    .collection('envelopes')
+                    .where('name', isEqualTo: suggestedName)
+                    .limit(1)
+                    .get();
+                if (snap.docs.isNotEmpty) {
+                  newEnvelopeId = snap.docs.first.id;
+                }
+              }
+
+              if (newEnvelopeId == null) {
+                final errMsg = _ChatMessage(
+                  text:
+                      "Envelope was created but I couldn't log the expense. Please log it manually.",
+                  isUser: false,
+                );
+                setState(() => _messages.add(errMsg));
+                await _saveMessage(errMsg);
+                return;
+              }
+
+              // Ask which wallet to deduct from
+              if (!mounted) return;
+              final selectedWallet = await _confirmExpenseWithWallet(
+                productName: productName,
+                amount: amount,
+                envelopeName: suggestedName,
+              );
+              if (selectedWallet == null) {
+                final cancelMsg = _ChatMessage(
+                  text: "Envelope was created but the expense was not logged.",
+                  isUser: false,
+                );
+                setState(() => _messages.add(cancelMsg));
+                await _saveMessage(cancelMsg);
+                return;
+              }
+
+              await service.addTransaction(
+                envelopeId: newEnvelopeId,
+                amount: amount,
+                productName: productName,
+                walletId: selectedWallet.id,
+              );
+
+              // Deduct from wallet
+              final walletService = ref.read(walletServiceProvider);
+              if (walletService != null) {
+                await walletService.addTransaction(
+                  walletId: selectedWallet.id,
+                  type: WalletTransactionType.expense,
+                  amount: amount,
+                  description: productName,
+                  date: DateTime.now(),
+                  currentBalance: selectedWallet.balance,
+                );
+              }
+              final budgetNote = (budgetAmount > 0)
+                  ? " with a ${formatPesoInt(budgetAmount)} budget from Ready to Assign"
+                  : " (unallocated — you can set a budget anytime)";
+              final confirmMsg = _ChatMessage(
+                text:
+                    "Done! Created \"$suggestedName\" envelope$budgetNote and logged ${formatPeso(amount)} for $productName.",
+                isUser: false,
+              );
+              setState(() => _messages.add(confirmMsg));
+              await _saveMessage(confirmMsg);
+            }
           }
         } else if (mounted) {
           final cancelMsg = _ChatMessage(
@@ -351,7 +619,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         }
       } else if (type == 'create_envelope') {
         final envelopeName = data['envelopeName'] as String;
-        final unallocated = (data['unallocated'] as num?)?.toDouble() ?? 0.0;
         final reply = data['reply'] as String? ?? "Sure! Let me set that up.";
 
         final botMsg = _ChatMessage(text: reply, isUser: false);
@@ -359,24 +626,37 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         await _saveMessage(botMsg);
 
         if (!mounted) return;
+        final unallocated = ref.read(unallocatedBalanceProvider);
         final budget = await _showBudgetDialog(envelopeName, unallocated);
         final service = ref.read(envelopeServiceProvider);
         if (service != null) {
-          await service.addEnvelope(
-            name: envelopeName,
-            amount: budget ?? 0,
-            type: 'spending',
-            category: 'AI',
-          );
-          final budgetNote = (budget != null && budget > 0)
-              ? " with a ${formatPesoInt(budget)} budget"
-              : " (unallocated — you can set a budget anytime)";
-          final confirmMsg = _ChatMessage(
-            text: "Done! Created the \"$envelopeName\" envelope$budgetNote.",
-            isUser: false,
-          );
-          setState(() => _messages.add(confirmMsg));
-          await _saveMessage(confirmMsg);
+          final budgetAmount = budget ?? 0.0;
+
+          if (budgetAmount > 0 && budgetAmount > unallocated) {
+            final errMsg = _ChatMessage(
+              text:
+                  "Insufficient Ready to Assign balance. You have ${formatPeso(unallocated)} available.",
+              isUser: false,
+            );
+            setState(() => _messages.add(errMsg));
+            await _saveMessage(errMsg);
+          } else {
+            await service.addEnvelopeFromReadyToAssign(
+              name: envelopeName,
+              amount: budgetAmount,
+              type: 'spending',
+              category: envelopeName,
+            );
+            final budgetNote = (budgetAmount > 0)
+                ? " with a ${formatPesoInt(budgetAmount)} budget from Ready to Assign"
+                : " (unallocated — you can set a budget anytime)";
+            final confirmMsg = _ChatMessage(
+              text: "Done! Created the \"$envelopeName\" envelope$budgetNote.",
+              isUser: false,
+            );
+            setState(() => _messages.add(confirmMsg));
+            await _saveMessage(confirmMsg);
+          }
         }
       } else {
         // type == 'chat'

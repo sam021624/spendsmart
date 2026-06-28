@@ -262,9 +262,14 @@ export const getUnionBankData = onCall(
       // Fetch transaction history using customer token
       let transactions: any[] = [];
       try {
+        // Query from 2017 to today to catch all transactions including sandbox stubs
+        const now = new Date();
+        const toDate = now.toISOString().split("T")[0];
+        const fromDate = "2017-01-01";
+
         const txResp = await axios.get(
           `${UBP_BASE_URL}/portal/online/accounts/v1/transactions` +
-          `?fromDate=2017-01-01&toDate=2017-12-31&limit=20`,
+          `?fromDate=${fromDate}&toDate=${toDate}&limit=20`,
           {
             headers: {
               "accept": "application/json",
@@ -414,6 +419,8 @@ export const unionBankTransfer = onCall(
           currency,
           recipientName,
           accountNumber,
+          category: remarks?.split(" - ")[0] ?? "Other",
+          description: remarks ?? `Transfer to ${recipientName}`,
           status,
           ubpTranId: result.ubpTranId ?? "",
           createdAt: admin.firestore.FieldValue.serverTimestamp(),

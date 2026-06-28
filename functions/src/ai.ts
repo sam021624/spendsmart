@@ -117,8 +117,21 @@ export const parseExpenseChat = onCall(
     const goalsSnap = await admin.firestore()
       .collection("users").doc(uid).collection("goals").get();
     const totalGoals = goalsSnap.docs.reduce((s, d) => s + (d.data().currentAmount ?? 0), 0);
-    const totalBudgeted = envelopes.reduce((sum, e) => sum + e.budgetAmount, 0);
-    const unallocated = Math.max(0, monthlyIncome - totalBudgeted - totalGoals - totalSavings);
+
+    // Compute Ready to Assign: wallet balance - envelope remaining - goals - vault
+    const walletsSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("wallets").get();
+    const totalWalletBalance = walletsSnap.docs
+      .filter((d) => {
+        const data = d.data();
+        const isDebit = (data.accountClassification ?? "debit") === "debit";
+        const includeInBudget = data.includeInBudget ?? true;
+        return isDebit && includeInBudget;
+      })
+      .reduce((sum, d) => sum + (d.data().balance ?? 0), 0);
+
+    const totalEnvelopeRemaining = envelopes.reduce((sum, e) => sum + e.remainingAmount, 0);
+    const unallocated = totalWalletBalance - totalEnvelopeRemaining - totalGoals - totalSavings;
 
     const apiKey = process.env.OPENROUTER_API_KEY;
     const response = await axios.post(
@@ -237,13 +250,26 @@ export const getSmartSuggestions = onCall(
       currentAmount: d.data().currentAmount ?? 0,
     }));
 
-    const totalBudgeted = envelopes.reduce((s, e) => s + e.budgetAmount, 0);
     const totalGoals = goals.reduce((s, g) => s + g.currentAmount, 0);
-    const unallocated = Math.max(0, monthlyIncome - totalBudgeted - totalGoals - totalSavings);
+
+    // Compute Ready to Assign: wallet balance - envelope remaining - goals - vault
+    const walletsSnap = await admin.firestore()
+      .collection("users").doc(uid).collection("wallets").get();
+    const totalWalletBalance = walletsSnap.docs
+      .filter((d) => {
+        const data = d.data();
+        const isDebit = (data.accountClassification ?? "debit") === "debit";
+        const includeInBudget = data.includeInBudget ?? true;
+        return isDebit && includeInBudget;
+      })
+      .reduce((sum, d) => sum + (d.data().balance ?? 0), 0);
+
+    const totalEnvelopeRemaining = envelopes.reduce((s, e) => s + e.remainingAmount, 0);
+    const unallocated = totalWalletBalance - totalEnvelopeRemaining - totalGoals - totalSavings;
 
     const snapshot = `
 Monthly Income: ₱${monthlyIncome}
-Unallocated: ₱${unallocated.toFixed(2)}
+Ready to Assign: ₱${unallocated.toFixed(2)}
 Savings Vault: ₱${totalSavings}
 
 Envelopes:
