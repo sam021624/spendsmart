@@ -13,6 +13,8 @@ import 'package:spendsmart/views/home/widgets/transaction_selector_sheet.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 
+import 'package:spendsmart/providers/wallet_provider.dart';
+
 class NavigationScreen extends ConsumerStatefulWidget {
   const NavigationScreen({super.key});
 
@@ -29,6 +31,15 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     const GoalsScreen(),
     const InsightsScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    // Trigger background bank balance refresh on app open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(walletNotifierProvider.notifier).refresh();
+    });
+  }
 
   void _onItemTapped(int index) {
     setState(() => _selectedIndex = index);

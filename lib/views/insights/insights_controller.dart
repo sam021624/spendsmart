@@ -126,8 +126,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -154,11 +155,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     final unallocated = ref.read(unallocatedBalanceProvider);
     final toAdd = amount > unallocated ? unallocated : amount;
     if (toAdd <= 0) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message: "No unallocated funds available.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -176,8 +178,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -199,12 +202,13 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     }
     final unallocated = ref.read(unallocatedBalanceProvider);
     if (amount > unallocated) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message:
               "Not enough unallocated funds. You only have ${formatPeso(unallocated)} available.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -218,8 +222,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -239,11 +244,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     state = state.copyWith(actionInProgress: true);
     final remaining = envelope.remainingAmount;
     if (remaining <= 0) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message: "No remaining balance in ${envelope.name}.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -269,8 +275,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -301,12 +308,13 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         .get();
     final currentSavings = (userDoc.data()?['totalSavings'] ?? 0.0).toDouble();
     if (amount > currentSavings) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message:
               "Not enough in savings vault. You have ${formatPeso(currentSavings)}.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -326,8 +334,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }

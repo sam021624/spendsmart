@@ -50,8 +50,9 @@ class Validators {
   }
 
   static String? validatePhoneNumber(String? value) {
-    if (value == null || value.isEmpty)
+    if (value == null || value.isEmpty) {
       return 'Please enter your phone number.';
+    }
     final cleaned = value.replaceAll(RegExp(r'[^\d]'), '');
     if (cleaned.length < 11) return 'Enter a valid phone number (11 digits).';
     if (cleaned.length > 12) return 'Phone number must not exceed (12 digits).';

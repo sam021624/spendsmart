@@ -69,6 +69,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     String? selectedCategory;
     String selectedResetPeriod = 'monthly';
     String selectedClassification = 'needs';
+    String selectedEnvelopeType = 'spending';
     amountController.clear();
     customNameController.clear();
 
@@ -107,6 +108,108 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       textColor: Colors.grey,
                     ),
                     SizedBox(height: 8.h),
+
+                    // Envelope type toggle
+                    const WidgetText(
+                      text: "Envelope Type",
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setModalState(
+                                () => selectedEnvelopeType = 'spending'),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(vertical: 12.h),
+                              decoration: BoxDecoration(
+                                color: selectedEnvelopeType == 'spending'
+                                    ? AppColors.primary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              alignment: Alignment.center,
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Ionicons.wallet_outline,
+                                    size: 20.sp,
+                                    color: selectedEnvelopeType == 'spending'
+                                        ? Colors.white
+                                        : Colors.grey,
+                                  ),
+                                  SizedBox(height: 4.h),
+                                  WidgetText(
+                                    text: 'Spending',
+                                    fontSize: 12.sp,
+                                    fontWeight: selectedEnvelopeType == 'spending'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    textColor: selectedEnvelopeType == 'spending'
+                                        ? Colors.white
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () => setModalState(
+                                () => selectedEnvelopeType = 'bill'),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(vertical: 12.h),
+                              decoration: BoxDecoration(
+                                color: selectedEnvelopeType == 'bill'
+                                    ? AppColors.primary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                              alignment: Alignment.center,
+                              child: Column(
+                                children: [
+                                  Icon(
+                                    Ionicons.receipt_outline,
+                                    size: 20.sp,
+                                    color: selectedEnvelopeType == 'bill'
+                                        ? Colors.white
+                                        : Colors.grey,
+                                  ),
+                                  SizedBox(height: 4.h),
+                                  WidgetText(
+                                    text: 'Bills',
+                                    fontSize: 12.sp,
+                                    fontWeight: selectedEnvelopeType == 'bill'
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    textColor: selectedEnvelopeType == 'bill'
+                                        ? Colors.white
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (selectedEnvelopeType == 'bill') ...[
+                      SizedBox(height: 6.h),
+                      WidgetText(
+                        text:
+                            'A bills envelope holds individual bills (e.g. Meralco, PLDT) that you pay each month.',
+                        fontSize: 11.sp,
+                        textColor: Colors.grey,
+                      ),
+                    ],
+                    SizedBox(height: 16.h),
 
                     // Ready to Assign balance indicator
                     Container(
@@ -271,7 +374,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     SizedBox(height: 16.h),
 
-                    // Reset period
+                    // Reset period (only for spending envelopes)
+                    if (selectedEnvelopeType == 'spending') ...[
                     const WidgetText(
                       text: "Resets Every",
                       fontWeight: FontWeight.bold,
@@ -306,6 +410,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       }).toList(),
                     ),
                     SizedBox(height: 20.h),
+                    ],
 
                     // Save button
                     WidgetButton(
@@ -336,10 +441,12 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                 await service.addEnvelopeFromReadyToAssign(
                                   name: name,
                                   amount: amount,
-                                  type: 'spending',
+                                  type: selectedEnvelopeType,
                                   category: selectedCategory!,
                                   classification: selectedClassification,
-                                  resetPeriod: selectedResetPeriod,
+                                  resetPeriod: selectedEnvelopeType == 'spending'
+                                      ? selectedResetPeriod
+                                      : 'monthly',
                                 );
                                 amountController.clear();
                                 customNameController.clear();

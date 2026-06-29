@@ -103,7 +103,9 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
     if (!url.contains('bank-callback') &&
         !url.contains('partners/sb/v1/redirect') &&
         !url.contains('ubp/uat/v1/redirect') &&
-        !url.contains('getpostman.com/oauth2/callback')) return;
+        !url.contains('getpostman.com/oauth2/callback')) {
+      return;
+    }
 
     final uri = Uri.tryParse(url);
     if (uri == null) return;

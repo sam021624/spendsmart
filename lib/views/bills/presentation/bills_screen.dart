@@ -354,11 +354,12 @@ class BillsScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(height: 4.h),
-            WidgetText(
-              text: "${formatPeso(bill.amount)}",
-              textColor: bill.isPaid ? Colors.grey : null,
-              fontSize: 12.sp,
-            ),
+            if (bill.isPaid)
+              WidgetText(
+                text: formatPeso(bill.amount),
+                textColor: Colors.grey,
+                fontSize: 12.sp,
+              ),
             WidgetText(
               text: bill.isPaid
                   ? "Status: Paid"
@@ -415,8 +416,9 @@ class BillsScreen extends ConsumerWidget {
               ),
               onSelected: (value) {
                 if (value == 'edit') showEditBillModal(context, ref, bill);
-                if (value == 'delete')
+                if (value == 'delete') {
                   confirmDeleteBill(context, ref, bill, envelopeId);
+                }
               },
               itemBuilder: (context) => [
                 if (!bill.isPaid)

@@ -14,6 +14,8 @@ import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
 import 'package:spendsmart/views/insights/widgets/transaction_history_widget.dart';
 import 'package:spendsmart/services/export_service.dart';
+import 'package:spendsmart/services/goal_service.dart';
+import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
 
 enum _DatePeriod { daily, weekly, monthly }
 
@@ -93,6 +95,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
     final billsAsync = ref.watch(allBillsStreamProvider);
+    final goalsAsync = ref.watch(goalsStreamProvider);
     final aiTipAsync = ref.watch(aiTipProvider);
     final suggestionsState = ref.watch(insightsControllerProvider);
     final controller = ref.read(insightsControllerProvider.notifier);
@@ -216,14 +219,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   final user = ref.watch(userDataProvider).value;
                   final income = user?.monthlyIncome ?? 0.0;
                   final savings = user?.totalSavings ?? 0.0;
-                  if (income <= 0 && envelopes.isEmpty)
+                  if (income <= 0 && envelopes.isEmpty) {
                     return _buildEmptyState(
                       "No budget data yet. Set your monthly income and add envelopes to see allocation.",
                     );
-                  if (income <= 0)
+                  }
+                  if (income <= 0) {
                     return _buildEmptyState(
                       "Set your monthly income in the Profile screen to see budget allocation.",
                     );
+                  }
                   return _buildBudgetAllocationChart(
                     envelopes,
                     income,
@@ -261,6 +266,41 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     }
 
                     if (suggestionsState.suggestions.isEmpty) {
+                      // Show emergency fund suggestion if user has no goals
+                      final goals = goalsAsync.value ?? [];
+                      if (goals.isEmpty) {
+                        return Column(
+                          children: [
+                            _buildActionCard(
+                              title: "Start an Emergency Fund",
+                              subtitle:
+                                  "Financial experts recommend 3-6 months of expenses saved. Set a goal to get started.",
+                              icon: Ionicons.shield_checkmark_outline,
+                              color: Colors.orange,
+                              actionLabel: "Create Goal",
+                              onAction: () =>
+                                  showCreateGoalModal(context, ref),
+                            ),
+                            _buildActionCard(
+                              title: suggestionsState.rateLimited
+                                  ? "AI suggestions unavailable"
+                                  : "Budget is Healthy",
+                              subtitle: suggestionsState.rateLimited
+                                  ? "Free AI limit reached. Try again later."
+                                  : "You're on track this month!",
+                              icon: suggestionsState.rateLimited
+                                  ? Ionicons.time_outline
+                                  : Ionicons.checkmark_done_circle,
+                              color: suggestionsState.rateLimited
+                                  ? Colors.grey
+                                  : Colors.green,
+                              actionLabel: null,
+                              onAction: null,
+                            ),
+                          ],
+                        );
+                      }
+
                       return _buildActionCard(
                         title: suggestionsState.rateLimited
                             ? "AI suggestions unavailable"
@@ -279,8 +319,23 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       );
                     }
 
-                    return Column(
-                      children: suggestionsState.suggestions.map((s) {
+                    final suggestionCards = <Widget>[];
+
+                        // Show emergency fund suggestion if no goals exist
+                        if ((goalsAsync.value ?? []).isEmpty) {
+                          suggestionCards.add(_buildActionCard(
+                            title: "Start an Emergency Fund",
+                            subtitle:
+                                "Financial experts recommend 3-6 months of expenses saved. Set a goal to get started.",
+                            icon: Ionicons.shield_checkmark_outline,
+                            color: Colors.orange,
+                            actionLabel: "Create Goal",
+                            onAction: () =>
+                                showCreateGoalModal(context, ref),
+                          ));
+                        }
+
+                        for (final s in suggestionsState.suggestions) {
                         final actionType = s['actionType'] as String? ?? 'none';
                         final color = _colorFromString(
                           s['color'] as String? ?? 'blue',
@@ -292,21 +347,23 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         VoidCallback? onAction;
                         if (actionType == 'pay_bill' && billId != null) {
                           final matches = bills.where((b) => b.id == billId);
-                          if (matches.isNotEmpty)
+                          if (matches.isNotEmpty) {
                             onAction = () =>
                                 controller.markBillPaid(matches.first, context);
+                          }
                         } else if (actionType == 'reallocate' &&
                             envelopeId != null &&
                             amount != null) {
                           final matches = envelopes.where(
                             (e) => e.id == envelopeId,
                           );
-                          if (matches.isNotEmpty)
+                          if (matches.isNotEmpty) {
                             onAction = () => controller.reallocateToEnvelope(
                               matches.first,
                               amount,
                               context,
                             );
+                          }
                         } else if (actionType == 'move_to_vault' &&
                             amount != null) {
                           onAction = () =>
@@ -316,35 +373,38 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                           final matches = envelopes.where(
                             (e) => e.id == envelopeId && e.remainingAmount > 0,
                           );
-                          if (matches.isNotEmpty)
+                          if (matches.isNotEmpty) {
                             onAction = () => controller.moveRemainingToVault(
                               matches.first,
                               context,
                             );
+                          }
                         } else if (actionType == 'savings_to_envelope' &&
                             envelopeId != null &&
                             amount != null) {
                           final matches = envelopes.where(
                             (e) => e.id == envelopeId,
                           );
-                          if (matches.isNotEmpty)
+                          if (matches.isNotEmpty) {
                             onAction = () => controller.savingsToEnvelope(
                               matches.first,
                               amount,
                               context,
                             );
+                          }
                         }
 
-                        return _buildActionCard(
+                        suggestionCards.add(_buildActionCard(
                           title: s['title'] as String? ?? '',
                           subtitle: s['subtitle'] as String? ?? '',
                           icon: _iconFromAction(actionType),
                           color: color,
                           actionLabel: s['actionLabel'] as String?,
                           onAction: onAction,
-                        );
-                      }).toList(),
-                    );
+                        ));
+                        }
+
+                        return Column(children: suggestionCards);
                   },
                   loading: () => const LinearProgressIndicator(),
                   error: (e, _) => const SizedBox(),

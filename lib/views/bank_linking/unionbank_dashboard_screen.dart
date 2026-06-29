@@ -22,9 +22,9 @@ class _UnionBankDashboardScreenState
     extends ConsumerState<UnionBankDashboardScreen> {
   bool _isLoading = false;
   double? _balance;
-  double _totalTransferred = 0;
+  final double _totalTransferred = 0;
   List<Map<String, dynamic>> _transactions = [];
-  List<Map<String, dynamic>> _localTransactions = [];
+  final List<Map<String, dynamic>> _localTransactions = [];
   DateTime? _lastSynced;
 
   @override
@@ -172,7 +172,7 @@ class _UnionBankDashboardScreenState
                 WidgetText(text: 'Category', fontSize: 13.sp, fontWeight: FontWeight.w500),
                 SizedBox(height: 6.h),
                 DropdownButtonFormField<String>(
-                  value: selectedCategory,
+                  initialValue: selectedCategory,
                   decoration: InputDecoration(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),

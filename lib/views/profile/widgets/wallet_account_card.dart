@@ -45,50 +45,70 @@ WalletType effectiveWalletType(WalletModel wallet) {
 }
 
 /// Returns the icon widget for a given [WalletType].
-/// Some types use asset images; others use Ionicons.
+/// Image-based types (GCash, Maya, BPI) are wrapped in a rounded container.
 Widget walletTypeIcon(WalletType type, {double size = 24}) {
   switch (type) {
     case WalletType.cash:
       return Icon(Ionicons.cash_outline, color: Colors.white, size: size);
     case WalletType.gcash:
-      return Image.asset(
-        'assets/icons/gcash.png',
-        width: size,
-        height: size,
-        errorBuilder: (_, __, ___) =>
-            Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/icons/gcash.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+        ),
       );
     case WalletType.maya:
-      return Image.asset(
-        'assets/icons/maya.jpg',
-        width: size,
-        height: size,
-        errorBuilder: (_, __, ___) =>
-            Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/icons/maya.jpg',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+        ),
       );
     case WalletType.bpi:
-      return Image.asset(
-        'assets/icons/bpi.png',
-        width: size,
-        height: size,
-        errorBuilder: (_, __, ___) =>
-            Icon(Ionicons.business_outline, color: Colors.white, size: size),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/icons/bpi.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              Icon(Ionicons.business_outline, color: Colors.white, size: size),
+        ),
       );
     case WalletType.unionbank:
-      return Image.asset(
-        'assets/icons/unionbank.png',
-        width: size,
-        height: size,
-        errorBuilder: (_, __, ___) =>
-            Icon(Ionicons.business_outline, color: Colors.white, size: size),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/icons/unionbank.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              Icon(Ionicons.business_outline, color: Colors.white, size: size),
+        ),
       );
     case WalletType.security_bank:
-      return Image.asset(
-        'assets/icons/securitybank.png',
-        width: size,
-        height: size,
-        errorBuilder: (_, __, ___) =>
-            Icon(Ionicons.shield_outline, color: Colors.white, size: size),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/icons/securitybank.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) =>
+              Icon(Ionicons.shield_outline, color: Colors.white, size: size),
+        ),
       );
     case WalletType.other:
       return Icon(Ionicons.wallet_outline, color: Colors.white, size: size);

@@ -36,6 +36,8 @@ export function checkThresholdCrossing(
   }
 
   const afterPercentageUsed = ((after.budgetAmount - after.remainingAmount) / after.budgetAmount) * 100;
+  // Cap at 100 so we never report "160% used"
+  const clampedPercentage = Math.min(100, Math.round(afterPercentageUsed));
 
   // Check 80% threshold crossing
   // Before: remaining/budget > 0.2 (usage < 80%)
@@ -47,7 +49,7 @@ export function checkThresholdCrossing(
     results.push({
       thresholdCrossed: true,
       level: 80,
-      percentage: Math.round(afterPercentageUsed),
+      percentage: clampedPercentage,
       envelopeName: after.name,
     });
   }
@@ -59,7 +61,7 @@ export function checkThresholdCrossing(
     results.push({
       thresholdCrossed: true,
       level: 100,
-      percentage: Math.round(afterPercentageUsed),
+      percentage: clampedPercentage,
       envelopeName: after.name,
     });
   }
@@ -168,7 +170,7 @@ export const dailyBillReminder = onSchedule("every day 09:00", async () => {
         token,
         notification: {
           title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} (PHP ${bill.amount}) is due tomorrow. Don't forget to pay!`,
+          body: `${bill.name} is due tomorrow. Don't forget to pay!`,
         },
       });
 
@@ -176,7 +178,7 @@ export const dailyBillReminder = onSchedule("every day 09:00", async () => {
         .collection("users").doc(userDoc.id)
         .collection("notifications").add({
           title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} (PHP ${bill.amount}) is due tomorrow. Don't forget to pay!`,
+          body: `${bill.name} is due tomorrow. Don't forget to pay!`,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           isRead: false,
         });
@@ -264,3 +266,75 @@ export const onEnvelopeUpdated = onDocumentUpdated(
     }
   }
 );
+
+/**
+ * Runs every day at 8:00 PM (20:00) UTC+8 (12:00 UTC).
+ * For each user who has NOT logged any transactions today,
+ * sends a push notification reminding them to log their expenses.
+ */
+export const dailyExpenseReminder = onSchedule("every day 12:00", async () => {
+  const now = new Date();
+
+  // Start of today in UTC (approximates UTC+8 day boundary)
+  const startOfToday = new Date(now);
+  startOfToday.setUTCHours(0, 0, 0, 0);
+
+  const usersSnap = await admin.firestore().collection("users").get();
+
+  const messages = [
+    "Did you spend anything today? Log it now to stay on budget! 💸",
+    "Quick check-in: have you tracked your expenses today? 📊",
+    "Don't forget to log today's spending before you forget! 🧾",
+    "Staying on budget starts with tracking. Log your expenses now! ✅",
+    "A few seconds to log your expenses goes a long way. Do it now! 💡",
+  ];
+
+  for (const userDoc of usersSnap.docs) {
+    const userData = userDoc.data();
+    const token = userData.fcmToken as string | undefined;
+    if (!token) continue;
+
+    // Check notification settings
+    const settingsSnap = await admin.firestore()
+      .collection("users").doc(userDoc.id)
+      .collection("settings").doc("notifications").get();
+    const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
+    const expenseReminders = settingsSnap.data()?.expenseReminders ?? true;
+    if (!pushEnabled || !expenseReminders) continue;
+
+    // Check if user has logged any transactions today
+    const txSnap = await admin.firestore()
+      .collection("users").doc(userDoc.id)
+      .collection("transactions")
+      .where("timestamp", ">=", admin.firestore.Timestamp.fromDate(startOfToday))
+      .limit(1)
+      .get();
+
+    // If they already logged something today, skip them
+    if (!txSnap.empty) continue;
+
+    // Pick a random reminder message
+    const body = messages[Math.floor(Math.random() * messages.length)];
+    const title = "Time to Log Your Expenses 📝";
+
+    try {
+      await admin.messaging().send({
+        token,
+        notification: { title, body },
+      });
+
+      await admin.firestore()
+        .collection("users").doc(userDoc.id)
+        .collection("notifications").add({
+          title,
+          body,
+          isRead: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
+      console.log(`Expense reminder sent to ${userDoc.id}`);
+    } catch (err) {
+      console.error(`Failed to send expense reminder to ${userDoc.id}:`, err);
+    }
+  }
+});

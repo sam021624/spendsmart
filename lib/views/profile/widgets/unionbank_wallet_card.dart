@@ -41,10 +41,16 @@ class UnionBankWalletCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(
-                  Ionicons.business_outline,
-                  color: Colors.white,
-                  size: 24.sp,
+                Image.asset(
+                  'assets/icons/unionbank.png',
+                  width: 32.w,
+                  height: 32.w,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => Icon(
+                    Ionicons.business_outline,
+                    color: Colors.white,
+                    size: 24.sp,
+                  ),
                 ),
                 if (hasError)
                   Icon(

@@ -46,8 +46,12 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
   @override
   void dispose() {
-    for (final c in _controllers) c.dispose();
-    for (final f in _focusNodes) f.dispose();
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    for (final f in _focusNodes) {
+      f.dispose();
+    }
     super.dispose();
   }
 
@@ -116,7 +120,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     try {
       final send = FirebaseFunctions.instance.httpsCallable('sendOtp');
       await send.call({'email': widget.email});
-      for (final c in _controllers) c.clear();
+      for (final c in _controllers) {
+        c.clear();
+      }
       _focusNodes[0].requestFocus();
       if (mounted) {
         ScaffoldMessenger.of(

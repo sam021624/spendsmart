@@ -416,7 +416,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                       Switch(
                         value: _enableSavings,
                         onChanged: (val) => setState(() => _enableSavings = val),
-                        activeColor: AppColors.primary,
+                        activeThumbColor: AppColors.primary,
                       ),
                     ],
                   ),
