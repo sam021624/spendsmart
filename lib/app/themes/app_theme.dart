@@ -3,7 +3,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 
 class AppTheme {
   static TextTheme _baseTextTheme(Color color) {
-    const style = TextStyle(fontFamilyFallback: ['Roboto', 'sans-serif']);
+    const style = TextStyle(fontFamilyFallback: ['NotoSans', 'Roboto', 'sans-serif']);
     return TextTheme(
       bodyLarge: style.copyWith(color: color),
       bodyMedium: style.copyWith(color: color),
