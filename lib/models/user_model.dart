@@ -57,6 +57,9 @@ class UserModel {
   final String? ubpBankName;
   final DateTime? ubpLinkedAt;
   final DateTime? ubpLastSyncedAt;
+  /// Whether UBP transactions participate in envelope budgeting.
+  /// false (default) = record-only; true = categorizing deducts from envelopes.
+  final bool ubpIncludeInBudget;
 
   final bool onboardingCompleted;
 
@@ -86,6 +89,7 @@ class UserModel {
     this.ubpBankName,
     this.ubpLinkedAt,
     this.ubpLastSyncedAt,
+    this.ubpIncludeInBudget = false,
     this.onboardingCompleted = false,
   });
 
@@ -162,6 +166,7 @@ class UserModel {
       'ubpBankName': ubpBankName,
       'ubpLinkedAt': ubpLinkedAt,
       'ubpLastSyncedAt': ubpLastSyncedAt,
+      'ubpIncludeInBudget': ubpIncludeInBudget,
       'onboardingCompleted': onboardingCompleted,
     };
   }
@@ -215,6 +220,7 @@ class UserModel {
       ubpLastSyncedAt: map['ubpLastSyncedAt'] != null
           ? (map['ubpLastSyncedAt'] as Timestamp).toDate()
           : null,
+      ubpIncludeInBudget: map['ubpIncludeInBudget'] ?? false,
       onboardingCompleted: map['onboardingCompleted'] ?? true,
     );
   }
@@ -244,6 +250,7 @@ class UserModel {
     String? ubpBankName,
     DateTime? ubpLinkedAt,
     DateTime? ubpLastSyncedAt,
+    bool? ubpIncludeInBudget,
     bool? onboardingCompleted,
   }) {
     return UserModel(
@@ -276,6 +283,7 @@ class UserModel {
       ubpBankName: ubpBankName ?? this.ubpBankName,
       ubpLinkedAt: ubpLinkedAt ?? this.ubpLinkedAt,
       ubpLastSyncedAt: ubpLastSyncedAt ?? this.ubpLastSyncedAt,
+      ubpIncludeInBudget: ubpIncludeInBudget ?? this.ubpIncludeInBudget,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }

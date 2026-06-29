@@ -97,10 +97,10 @@ class _UnionBankLinkingScreenState
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(height: 40.h),
-            Icon(
-              Ionicons.business_outline,
-              size: 64.sp,
-              color: const Color(0xFF0D47A1),
+            Image.asset(
+              'assets/icons/unionbank.png',
+              width: 80.w,
+              height: 80.w,
             ),
             SizedBox(height: 24.h),
             WidgetText(
