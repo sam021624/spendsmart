@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:intl/intl.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -225,7 +226,7 @@ class _UnionBankDashboardScreenState
                             }
                           },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0D47A1),
+                      backgroundColor: const Color(0xFFF37021),
                       padding: EdgeInsets.symmetric(vertical: 14.h),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                     ),
@@ -377,13 +378,13 @@ class _UnionBankDashboardScreenState
         width: 36.w, height: 36.w,
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF0D47A1).withValues(alpha: 0.15)
+              ? const Color(0xFFF37021).withValues(alpha: 0.15)
               : Colors.grey.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(8.r),
         ),
         child: Icon(
           isSelected ? Ionicons.checkmark_circle : Ionicons.wallet_outline,
-          color: isSelected ? const Color(0xFF0D47A1) : Colors.grey,
+          color: isSelected ? const Color(0xFFF37021) : Colors.grey,
           size: 18.sp,
         ),
       ),
@@ -491,7 +492,7 @@ class _UnionBankDashboardScreenState
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
-                    activeColor: const Color(0xFF0D47A1),
+                    activeColor: const Color(0xFFF37021),
                   ),
                 ),
                 SizedBox(height: 12.h),
@@ -723,7 +724,6 @@ class _UnionBankDashboardScreenState
     final accountNumber = userData?.ubpAccountNumber ?? '****';
     final includeInBudget = userData?.ubpIncludeInBudget ?? false;
     final transactions = ref.watch(ubpTransactionsStreamProvider).value ?? [];
-
     final uncategorized = transactions
         .where((tx) => tx.isDebit && !tx.isCategorized)
         .toList();
@@ -731,11 +731,6 @@ class _UnionBankDashboardScreenState
         .where((tx) => tx.isDebit && tx.isCategorized)
         .toList();
     final credits = transactions.where((tx) => !tx.isDebit).toList();
-
-    // "Ready to Assign" = bank balance minus total uncategorized debit amount
-    final totalUncategorized =
-        uncategorized.fold(0.0, (sum, tx) => sum + tx.amount);
-    final readyToAssign = (_balance ?? 0) - totalUncategorized;
 
     return Scaffold(
       appBar: AppBar(
@@ -766,8 +761,6 @@ class _UnionBankDashboardScreenState
                 padding: EdgeInsets.all(16.w),
                 children: [
                   _buildBalanceCard(accountNumber),
-                  SizedBox(height: 16.h),
-                  _buildReadyToAssignCard(readyToAssign, uncategorized.length, includeInBudget),
                   SizedBox(height: 20.h),
                   _buildSendButton(),
                   SizedBox(height: 24.h),
@@ -776,7 +769,7 @@ class _UnionBankDashboardScreenState
                       'Uncategorized',
                       uncategorized.length,
                       icon: Ionicons.alert_circle_outline,
-                      iconColor: Colors.orange,
+                      iconColor: AppColors.orange,
                     ),
                     SizedBox(height: 8.h),
                     ...uncategorized.map((tx) => _buildTransactionTile(tx)),
@@ -787,7 +780,7 @@ class _UnionBankDashboardScreenState
                       'Categorized',
                       categorized.length,
                       icon: Ionicons.checkmark_circle_outline,
-                      iconColor: Colors.green,
+                      iconColor: AppColors.primary,
                     ),
                     SizedBox(height: 8.h),
                     ...categorized.map((tx) => _buildTransactionTile(tx)),
@@ -798,7 +791,7 @@ class _UnionBankDashboardScreenState
                       'Incoming',
                       credits.length,
                       icon: Ionicons.arrow_down_circle_outline,
-                      iconColor: Colors.blue,
+                      iconColor: AppColors.primary,
                     ),
                     SizedBox(height: 8.h),
                     ...credits.map((tx) => _buildTransactionTile(tx)),
@@ -822,8 +815,16 @@ class _UnionBankDashboardScreenState
       width: double.infinity,
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D47A1),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1A3D2B), Color(0xFF1F4D34)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: const Color(0xFF00A859).withValues(alpha: 0.3),
+          width: 1.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -842,7 +843,7 @@ class _UnionBankDashboardScreenState
                 width: 28.w,
                 height: 28.w,
                 errorBuilder: (_, __, ___) =>
-                    Icon(Ionicons.business_outline, color: Colors.white, size: 24.sp),
+                    Icon(Ionicons.business_outline, color: const Color(0xFFF37021), size: 24.sp),
               ),
             ],
           ),
@@ -850,13 +851,13 @@ class _UnionBankDashboardScreenState
           WidgetText(
             text: '••••$accountNumber',
             fontSize: 13.sp,
-            textColor: Colors.white70,
+            textColor: Colors.white54,
           ),
-          SizedBox(height: 16.h),
+          SizedBox(height: 20.h),
           WidgetText(
             text: 'Available Balance',
             fontSize: 12.sp,
-            textColor: Colors.white60,
+            textColor: Colors.white54,
           ),
           SizedBox(height: 4.h),
           WidgetText(
@@ -870,89 +871,7 @@ class _UnionBankDashboardScreenState
             WidgetText(
               text: 'Last synced: ${DateFormat('MMM d, h:mm a').format(_lastSynced!)}',
               fontSize: 11.sp,
-              textColor: Colors.white54,
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReadyToAssignCard(double readyToAssign, int uncategorizedCount, bool includeInBudget) {
-    final isNegative = readyToAssign < 0;
-    // When not in budget mode, label it differently
-    final label = includeInBudget ? 'Ready to Assign' : 'Recorded Transactions';
-    final sublabel = includeInBudget
-        ? null
-        : 'Enable "Include in Budget" to track against envelopes';
-
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: includeInBudget
-            ? (isNegative
-                ? Colors.orange.withValues(alpha: 0.1)
-                : Colors.green.withValues(alpha: 0.08))
-            : Colors.grey.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(
-          color: includeInBudget
-              ? (isNegative
-                  ? Colors.orange.withValues(alpha: 0.3)
-                  : Colors.green.withValues(alpha: 0.3))
-              : Colors.grey.withValues(alpha: 0.2),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            includeInBudget
-                ? (isNegative ? Ionicons.warning_outline : Ionicons.checkmark_done_outline)
-                : Ionicons.file_tray_outline,
-            color: includeInBudget
-                ? (isNegative ? Colors.orange : Colors.green)
-                : Colors.grey,
-            size: 24.sp,
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetText(
-                  text: label,
-                  fontSize: 12.sp,
-                  textColor: Colors.grey,
-                ),
-                SizedBox(height: 2.h),
-                if (includeInBudget)
-                  WidgetText(
-                    text: formatPeso(readyToAssign.abs()),
-                    fontSize: 20.sp,
-                    fontWeight: FontWeight.bold,
-                    textColor: isNegative ? Colors.orange : Colors.green,
-                  )
-                else if (sublabel != null)
-                  WidgetText(
-                    text: sublabel,
-                    fontSize: 11.sp,
-                    textColor: Colors.grey,
-                  ),
-              ],
-            ),
-          ),
-          if (uncategorizedCount > 0 && includeInBudget)
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8.r),
-              ),
-              child: WidgetText(
-                text: '$uncategorizedCount to assign',
-                fontSize: 11.sp,
-                textColor: Colors.orange,
-                fontWeight: FontWeight.w600,
-              ),
+              textColor: Colors.white38,
             ),
         ],
       ),
@@ -972,7 +891,7 @@ class _UnionBankDashboardScreenState
           textColor: Colors.white,
         ),
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF0D47A1),
+          backgroundColor: const Color(0xFFF37021),
           padding: EdgeInsets.symmetric(vertical: 14.h),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12.r),
@@ -1052,7 +971,7 @@ class _UnionBankDashboardScreenState
           borderRadius: BorderRadius.circular(12.r),
           border: Border.all(
             color: tx.isCategorized
-                ? Colors.green.withValues(alpha: 0.25)
+                ? AppColors.primary.withValues(alpha: 0.3)
                 : Theme.of(context).dividerColor.withValues(alpha: 0.3),
           ),
         ),
@@ -1062,13 +981,13 @@ class _UnionBankDashboardScreenState
               width: 36.w, height: 36.w,
               decoration: BoxDecoration(
                 color: isDebit
-                    ? Colors.red.withValues(alpha: 0.1)
-                    : Colors.green.withValues(alpha: 0.1),
+                    ? AppColors.red.withValues(alpha: 0.1)
+                    : AppColors.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8.r),
               ),
               child: Icon(
                 isDebit ? Ionicons.arrow_up_outline : Ionicons.arrow_down_outline,
-                color: isDebit ? Colors.red : Colors.green,
+                color: isDebit ? AppColors.red : AppColors.primary,
                 size: 18.sp,
               ),
             ),
@@ -1095,12 +1014,12 @@ class _UnionBankDashboardScreenState
                         ),
                       if (tx.isCategorized && tx.envelopeName != null) ...[
                         WidgetText(text: ' · ', fontSize: 11.sp, textColor: Colors.grey),
-                        Icon(Ionicons.pricetag_outline, size: 10.sp, color: Colors.green),
+                        Icon(Ionicons.pricetag_outline, size: 10.sp, color: AppColors.primary),
                         SizedBox(width: 2.w),
                         WidgetText(
                           text: tx.envelopeName!,
                           fontSize: 11.sp,
-                          textColor: Colors.green,
+                          textColor: AppColors.primary,
                           fontWeight: FontWeight.w500,
                         ),
                       ],
@@ -1116,7 +1035,7 @@ class _UnionBankDashboardScreenState
                   text: '${isDebit ? '-' : '+'}${formatPeso(tx.amount)}',
                   fontSize: 13.sp,
                   fontWeight: FontWeight.w600,
-                  textColor: isDebit ? Colors.red : Colors.green,
+                  textColor: isDebit ? AppColors.red : AppColors.primary,
                 ),
                 if (isDebit)
                   Padding(
@@ -1126,7 +1045,7 @@ class _UnionBankDashboardScreenState
                           ? Ionicons.checkmark_circle
                           : Ionicons.ellipse_outline,
                       size: 12.sp,
-                      color: tx.isCategorized ? Colors.green : Colors.orange,
+                      color: tx.isCategorized ? AppColors.primary : AppColors.orange,
                     ),
                   ),
               ],

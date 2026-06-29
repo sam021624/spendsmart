@@ -529,7 +529,6 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _interestRateController = TextEditingController();
-  AccountClassification _selectedClassification = AccountClassification.debit;
   bool _isSubmitting = false;
 
   @override
@@ -553,7 +552,7 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
 
       await ref.read(walletNotifierProvider.notifier).createWallet(
             type: WalletType.other,
-            accountClassification: _selectedClassification,
+            accountClassification: AccountClassification.debit,
             name: _nameController.text.trim(),
             interestRate: interestRate,
           );
@@ -623,33 +622,6 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
               },
             ),
             SizedBox(height: 12.h),
-
-            // Account Type (Debit / Credit)
-            WidgetText(
-              text: 'Account Type',
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w500,
-            ),
-            SizedBox(height: 8.h),
-            SegmentedButton<AccountClassification>(
-              segments: const [
-                ButtonSegment(
-                  value: AccountClassification.debit,
-                  label: Text('Debit'),
-                  icon: Icon(Ionicons.card_outline),
-                ),
-                ButtonSegment(
-                  value: AccountClassification.credit,
-                  label: Text('Credit'),
-                  icon: Icon(Ionicons.card_outline),
-                ),
-              ],
-              selected: {_selectedClassification},
-              onSelectionChanged: (selection) {
-                setState(() => _selectedClassification = selection.first);
-              },
-            ),
-            SizedBox(height: 16.h),
 
             // Interest Rate (optional)
             TextFormField(

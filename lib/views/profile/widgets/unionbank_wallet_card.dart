@@ -31,25 +31,28 @@ class UnionBankWalletCard extends ConsumerWidget {
         width: 200.w,
         padding: EdgeInsets.all(14.w),
         decoration: BoxDecoration(
-          color: const Color(0xFF0D47A1), // UnionBank blue
+          color: const Color(0xFF1A3D2B), // matches other wallet cards
           borderRadius: BorderRadius.circular(16.r),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top row: bank icon + warning indicator if error
+            // Top row: bank logo + warning indicator if error
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Image.asset(
-                  'assets/icons/unionbank.png',
-                  width: 32.w,
-                  height: 32.w,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) => Icon(
-                    Ionicons.business_outline,
-                    color: Colors.white,
-                    size: 24.sp,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6.r),
+                  child: Image.asset(
+                    'assets/icons/unionbank.png',
+                    width: 28.w,
+                    height: 28.w,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Ionicons.business_outline,
+                      color: Colors.white,
+                      size: 24.sp,
+                    ),
                   ),
                 ),
                 if (hasError)
