@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -10,7 +9,7 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/onboarding_step_provider.dart';
 import 'package:spendsmart/providers/wallet_setup_provider.dart';
-import 'package:spendsmart/views/home/navigation_screen.dart';
+import 'package:spendsmart/views/onboarding/envelope_setup_screen.dart';
 
 class WalletSetupScreen extends ConsumerStatefulWidget {
   const WalletSetupScreen({super.key});
@@ -51,16 +50,14 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
     // Validate all balances before proceeding
     if (!notifier.validateAll()) return;
 
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-
     // Build wallets map: selected wallets with their balance (default 0.0)
     final Map<WalletType, double> walletsMap = {};
     for (final entry in walletState.selectedWallets.entries) {
       walletsMap[entry.key] = entry.value ?? 0.0;
     }
 
-    ref.read(onboardingStepProvider.notifier).completeOnboarding(uid, walletsMap);
+    ref.read(onboardingStepProvider.notifier).nextStep();
+    context.navigateTo(EnvelopeSetupScreen(wallets: walletsMap));
   }
 
   @override
@@ -68,11 +65,9 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
     final walletState = ref.watch(walletSetupProvider);
     final onboardingState = ref.watch(onboardingStepProvider);
 
-    // Listen for completion to navigate to Dashboard
+    // Listen for errors
     ref.listen<OnboardingStepState>(onboardingStepProvider, (prev, next) {
-      if (next.isCompleted) {
-        context.pushAndClear(const NavigationScreen());
-      } else if (next.error != null && prev?.error != next.error) {
+      if (next.error != null && prev?.error != next.error) {
         WidgetSnackbar.showError(
           context: context,
           message: next.error!,

@@ -15,7 +15,7 @@ class OnboardingStepState {
 
   const OnboardingStepState({
     this.currentStep = 0,
-    this.totalSteps = 2,
+    this.totalSteps = 3,
     this.isCompleting = false,
     this.isCompleted = false,
     this.error,
@@ -69,18 +69,20 @@ class OnboardingStepNotifier extends StateNotifier<OnboardingStepState> {
     }
   }
 
-  /// Completes the onboarding flow by persisting wallets and marking
-  /// onboarding as completed in a single Firestore batch write.
+  /// Completes the onboarding flow by persisting wallets, envelopes,
+  /// and marking onboarding as completed in a single Firestore batch write.
   ///
   /// [uid] — the authenticated user's ID.
   /// [wallets] — a map of selected wallet types to their starting balances.
+  /// [envelopeTemplates] — list of envelope template maps to create.
   ///
   /// On success, sets [isCompleted] to true (signals navigation to Dashboard).
   /// On failure, sets [error] with a message and allows retry.
   Future<void> completeOnboarding(
     String uid,
-    Map<WalletType, double> wallets,
-  ) async {
+    Map<WalletType, double> wallets, {
+    List<Map<String, dynamic>> envelopeTemplates = const [],
+  }) async {
     state = state.copyWith(isCompleting: true, clearError: true);
 
     try {
@@ -101,6 +103,25 @@ class OnboardingStepNotifier extends StateNotifier<OnboardingStepState> {
           'name': walletType.label,
           'balance': balance,
           'includeInBudget': true,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      // Create envelope documents
+      final envelopesCollection =
+          _firestore.collection('users').doc(uid).collection('envelopes');
+
+      for (final template in envelopeTemplates) {
+        final docRef = envelopesCollection.doc();
+        batch.set(docRef, {
+          'name': template['name'] as String,
+          'budgetAmount': 0.0,
+          'remainingAmount': 0.0,
+          'type': 'spending',
+          'category': template['category'] as String? ?? 'Needs',
+          'classification': (template['category'] as String? ?? 'needs').toLowerCase() == 'wants' ? 'wants' : 'needs',
+          'resetPeriod': 'monthly',
+          'isPaid': false,
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
