@@ -349,6 +349,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           controller: emailController,
           hintText: 'Enter email',
           validator: Validators.validateEmail,
+          maxLength: 50,
         ),
         SizedBox(height: 8.h),
         WidgetTextField(

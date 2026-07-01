@@ -16,7 +16,7 @@ class Validators {
 
   static String? validateEmail(String? value) {
     if (value == null || value.isEmpty) return 'Please enter your email.';
-    if (value.length > 50) return 'Email must not exceed 50 characters.';
+    if (value.length > 254) return 'Email must not exceed 254 characters.';
     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
       return 'Enter a valid email address.';
     }

@@ -134,6 +134,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           controller: emailController,
           hintText: 'Enter email',
           validator: Validators.validateEmail,
+          maxLength: 50,
         ),
         WidgetTextField(
           controller: phoneNumberController,

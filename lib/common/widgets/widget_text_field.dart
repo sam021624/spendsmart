@@ -77,7 +77,7 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
               widget.keyboardType ==
                   const TextInputType.numberWithOptions(signed: true)
           ? null
-          : widget.maxLength ?? 30,
+          : widget.maxLength,
       onChanged: widget.onChanged,
       inputFormatters: [
         ...?widget.inputFormatters,
