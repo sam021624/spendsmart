@@ -247,14 +247,41 @@ class ProfileService {
     if (uid == null) return;
 
     final db = FirebaseFirestore.instance;
-    final batch = db.batch();
 
     try {
+      // Delete wallet transactions sub-collections first
+      final walletDocs = await db
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .get();
+      for (var walletDoc in walletDocs.docs) {
+        final txSnap = await walletDoc.reference.collection('transactions').get();
+        for (var tx in txSnap.docs) {
+          await tx.reference.delete();
+        }
+      }
+
+      // Delete goal contributions sub-collections
+      final goalDocs = await db
+          .collection('users')
+          .doc(uid)
+          .collection('goals')
+          .get();
+      for (var goalDoc in goalDocs.docs) {
+        final contribSnap = await goalDoc.reference.collection('contributions').get();
+        for (var contrib in contribSnap.docs) {
+          await contrib.reference.delete();
+        }
+      }
+
+      // Delete top-level collections
       final collections = [
         'envelopes',
         'bills',
         'transactions',
         'goals',
+        'wallets',
         'chatHistory',
         'activityLog',
       ];
@@ -266,16 +293,15 @@ class ProfileService {
             .collection(coll)
             .get();
         for (var doc in snapshots.docs) {
-          batch.delete(doc.reference);
+          await doc.reference.delete();
         }
       }
 
-      batch.update(db.collection('users').doc(uid), {
+      // Reset user-level fields
+      await db.collection('users').doc(uid).update({
         'monthlyIncome': 0.0,
         'totalSavings': 0.0,
       });
-
-      await batch.commit();
 
       if (context.mounted) {
         WidgetSnackbar.showSuccess(
