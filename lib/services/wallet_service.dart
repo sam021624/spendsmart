@@ -28,16 +28,18 @@ class WalletService {
         );
   }
 
-  /// Creates a new wallet with an initial balance of 0.00.
+  /// Creates a new wallet with an initial balance of 0.00 (or optional starting balance).
   ///
   /// Validates:
   /// - [name] must be non-empty and at most 50 characters.
   /// - [interestRate] if provided must be between 0 and 100.
+  /// - [initialBalance] if provided must be >= 0.
   Future<void> createWallet({
     required WalletType type,
     required AccountClassification accountClassification,
     required String name,
     double? interestRate,
+    double? initialBalance,
   }) async {
     if (name.trim().isEmpty) {
       throw ArgumentError('Wallet name must not be empty.');
@@ -48,6 +50,9 @@ class WalletService {
     if (interestRate != null && (interestRate < 0 || interestRate > 100)) {
       throw ArgumentError('Interest rate must be between 0% and 100%.');
     }
+    if (initialBalance != null && initialBalance < 0) {
+      throw ArgumentError('Starting balance cannot be negative.');
+    }
 
     final docRef = _firestore
         .collection('users')
@@ -55,11 +60,13 @@ class WalletService {
         .collection('wallets')
         .doc();
 
+    final startingBalance = initialBalance ?? 0.0;
+
     final data = <String, dynamic>{
       'type': type.name,
       'accountClassification': accountClassification.name,
       'name': name,
-      'balance': 0.0,
+      'balance': startingBalance,
       'createdAt': FieldValue.serverTimestamp(),
     };
 
@@ -68,6 +75,17 @@ class WalletService {
     }
 
     await docRef.set(data);
+
+    // If initial balance > 0, record it as an income transaction
+    if (startingBalance > 0) {
+      await docRef.collection('transactions').doc().set({
+        'type': WalletTransactionType.income.name,
+        'amount': startingBalance,
+        'description': 'Starting balance',
+        'date': Timestamp.fromDate(DateTime.now()),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
   }
 
   /// Updates the display name of an existing wallet.

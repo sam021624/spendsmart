@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -529,12 +530,14 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _interestRateController = TextEditingController();
+  final _balanceController = TextEditingController();
   bool _isSubmitting = false;
 
   @override
   void dispose() {
     _nameController.dispose();
     _interestRateController.dispose();
+    _balanceController.dispose();
     super.dispose();
   }
 
@@ -550,11 +553,20 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
         interestRate = double.tryParse(rateText);
       }
 
+      // Parse optional initial balance
+      double? initialBalance;
+      final balanceText = _balanceController.text.trim();
+      if (balanceText.isNotEmpty) {
+        initialBalance = CurrencyInputFormatter.parse(balanceText);
+        if (initialBalance == 0.0) initialBalance = null;
+      }
+
       await ref.read(walletNotifierProvider.notifier).createWallet(
             type: WalletType.other,
             accountClassification: AccountClassification.debit,
             name: _nameController.text.trim(),
             interestRate: interestRate,
+            initialBalance: initialBalance,
           );
       if (mounted) {
         Navigator.pop(context);
@@ -645,6 +657,35 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
                 }
                 if (parsed < 0 || parsed > 100) {
                   return 'Must be between 0 and 100.';
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: 12.h),
+
+            // Starting Balance (optional)
+            TextFormField(
+              controller: _balanceController,
+              decoration: InputDecoration(
+                labelText: 'Starting Balance',
+                hintText: 'e.g. 1,000',
+                prefixText: '₱ ',
+                helperText: 'Optional — will be recorded as income',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+              ),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [CurrencyInputFormatter()],
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) return null;
+                final parsed = CurrencyInputFormatter.parse(value);
+                if (parsed <= 0 && value.trim().isNotEmpty) {
+                  return 'Enter a valid number.';
+                }
+                if (parsed < 0) {
+                  return 'Balance cannot be negative.';
                 }
                 return null;
               },

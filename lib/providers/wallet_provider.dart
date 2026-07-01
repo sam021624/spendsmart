@@ -175,6 +175,7 @@ class WalletNotifier extends Notifier<WalletState> {
     required AccountClassification accountClassification,
     required String name,
     double? interestRate,
+    double? initialBalance,
   }) async {
     final service = ref.read(walletServiceProvider);
     if (service == null) return;
@@ -183,6 +184,7 @@ class WalletNotifier extends Notifier<WalletState> {
       accountClassification: accountClassification,
       name: name,
       interestRate: interestRate,
+      initialBalance: initialBalance,
     );
 
     // Log walletCreated activity
@@ -194,6 +196,7 @@ class WalletNotifier extends Notifier<WalletState> {
         'walletType': type.name,
         'accountClassification': accountClassification.name,
         if (interestRate != null) 'interestRate': interestRate,
+        if (initialBalance != null) 'initialBalance': initialBalance,
       },
     );
   }
