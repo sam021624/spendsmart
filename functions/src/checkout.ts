@@ -43,6 +43,21 @@ export const createCheckout = onCall(
         { headers: { "Content-Type": "application/json", Authorization: authHeader } }
       );
 
+      // Write a pending transaction record so the webhook can update it
+      await admin.firestore()
+        .collection("users").doc(userId)
+        .collection("paymentTransactions").doc(txId)
+        .set({
+          txId,
+          plan,
+          planName,
+          billingPeriod: isAnnual ? "year" : "month",
+          amount: isAnnual ? 999 : 99,
+          currency: "PHP",
+          status: "pending",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
       console.log(`[createCheckout] Generated txId=${txId} for userId=${userId}`);
       return { checkoutUrl: response.data.data.attributes.checkout_url, txId };
     } catch (error: any) {
@@ -102,6 +117,7 @@ export const paymongoWebhook = onRequest(async (req, res) => {
         batch.update(txRef, {
           status: "paid",
           paymongoPaymentId,
+          billingPeriod: plan === "annual" ? "year" : "month",
           paidAt: admin.firestore.FieldValue.serverTimestamp(),
           subscriptionExpiry: expiry,
         });
@@ -112,7 +128,8 @@ export const paymongoWebhook = onRequest(async (req, res) => {
           txId,
           plan,
           planName: plan === "annual" ? "SpendSmart Premium (Annual)" : "SpendSmart Premium (Monthly)",
-          amount: plan === "annual" ? 799 : 79,
+          billingPeriod: plan === "annual" ? "year" : "month",
+          amount: plan === "annual" ? 999 : 99,
           currency: "PHP",
           status: "paid",
           paymongoPaymentId,
