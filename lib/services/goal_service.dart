@@ -267,7 +267,75 @@ class GoalService {
             }).toList());
   }
 
-  /// Deletes a goal and all its contribution records.
+  /// Removes a specific contribution from a goal.
+  /// Reverts the goal's currentAmount and refunds the wallet balance.
+  Future<void> removeContribution({
+    required String goalId,
+    required String contributionId,
+    required double amount,
+    required String? walletId,
+  }) async {
+    final goalRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goalId);
+
+    final contribRef = goalRef.collection('contributions').doc(contributionId);
+
+    if (walletId != null) {
+      final walletRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .doc(walletId);
+      final txRef = walletRef.collection('transactions').doc();
+
+      await _firestore.runTransaction((transaction) async {
+        // All reads first
+        final goalSnap = await transaction.get(goalRef);
+        final walletSnap = await transaction.get(walletRef);
+
+        if (!goalSnap.exists) throw Exception('Goal not found.');
+
+        final currentAmount =
+            (goalSnap.data()?['currentAmount'] ?? 0.0).toDouble();
+        final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
+
+        // All writes after reads
+        transaction.update(goalRef, {'currentAmount': newAmount});
+        transaction.delete(contribRef);
+
+        if (walletSnap.exists) {
+          final walletBalance =
+              (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+          transaction.update(walletRef, {'balance': walletBalance + amount});
+          transaction.set(txRef, {
+            'type': 'income',
+            'amount': amount,
+            'description': 'Refund: goal contribution removed',
+            'date': Timestamp.fromDate(DateTime.now()),
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+    } else {
+      // No wallet to refund — just update goal and delete contribution
+      await _firestore.runTransaction((transaction) async {
+        final goalSnap = await transaction.get(goalRef);
+        if (!goalSnap.exists) throw Exception('Goal not found.');
+
+        final currentAmount =
+            (goalSnap.data()?['currentAmount'] ?? 0.0).toDouble();
+        final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
+
+        transaction.update(goalRef, {'currentAmount': newAmount});
+        transaction.delete(contribRef);
+      });
+    }
+  }
+
+  /// Deletes a goal and reverts all contribution balances back to wallets.
   Future<void> deleteGoal(String goalId) async {
     final goalRef = _firestore
         .collection('users')
@@ -275,14 +343,47 @@ class GoalService {
         .collection('goals')
         .doc(goalId);
 
-    // Delete contributions sub-collection
+    // Get all contributions to revert wallet balances
     final contributions = await goalRef.collection('contributions').get();
+
+    final batch = _firestore.batch();
+
     for (final doc in contributions.docs) {
-      await doc.reference.delete();
+      final data = doc.data();
+      final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
+      final walletId = data['walletId'] as String?;
+
+      if (walletId != null && amount > 0) {
+        final walletRef = _firestore
+            .collection('users')
+            .doc(uid)
+            .collection('wallets')
+            .doc(walletId);
+
+        // We can't read inside a batch, so we'll use FieldValue.increment
+        batch.update(walletRef, {
+          'balance': FieldValue.increment(amount),
+        });
+
+        // Add a refund transaction to the wallet
+        final txRef = walletRef.collection('transactions').doc();
+        batch.set(txRef, {
+          'type': 'income',
+          'amount': amount,
+          'description': 'Refund: goal deleted',
+          'date': Timestamp.fromDate(DateTime.now()),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      // Delete the contribution document
+      batch.delete(doc.reference);
     }
 
     // Delete the goal itself
-    await goalRef.delete();
+    batch.delete(goalRef);
+
+    await batch.commit();
   }
 }
 

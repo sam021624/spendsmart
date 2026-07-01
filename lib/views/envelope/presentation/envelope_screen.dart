@@ -67,7 +67,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
 
   void _showCreateEnvelopeModal() {
     String? selectedCategory;
-    String selectedResetPeriod = 'monthly';
     String selectedClassification = 'needs';
     String selectedEnvelopeType = 'spending';
     amountController.clear();
@@ -372,45 +371,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       onChanged: (_) => setModalState(() {}),
                       maxValue: 999999999,
                     ),
-                    SizedBox(height: 16.h),
-
-                    // Reset period (only for spending envelopes)
-                    if (selectedEnvelopeType == 'spending') ...[
-                    const WidgetText(
-                      text: "Resets Every",
-                      fontWeight: FontWeight.bold,
-                    ),
-                    SizedBox(height: 8.h),
-                    Row(
-                      children: ['daily', 'weekly', 'bi-weekly', 'monthly'].map((period) {
-                        final isSelected = selectedResetPeriod == period;
-                        final label = period == 'bi-weekly' ? 'Bi-weekly' : '${period[0].toUpperCase()}${period.substring(1)}';
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(() => selectedResetPeriod = period),
-                            child: Container(
-                              margin: EdgeInsets.symmetric(horizontal: 3.w),
-                              padding: EdgeInsets.symmetric(vertical: 10.h),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              alignment: Alignment.center,
-                              child: WidgetText(
-                                text: label,
-                                textColor: isSelected ? Colors.white : null,
-                                fontSize: 11.sp,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
                     SizedBox(height: 20.h),
-                    ],
 
                     // Save button
                     WidgetButton(
@@ -444,9 +405,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                   type: selectedEnvelopeType,
                                   category: selectedCategory!,
                                   classification: selectedClassification,
-                                  resetPeriod: selectedEnvelopeType == 'spending'
-                                      ? selectedResetPeriod
-                                      : 'monthly',
+                                  resetPeriod: 'monthly',
                                 );
                                 amountController.clear();
                                 customNameController.clear();

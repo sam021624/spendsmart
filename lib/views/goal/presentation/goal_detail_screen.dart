@@ -102,7 +102,7 @@ class GoalDetailScreen extends ConsumerWidget {
                 // Contribution list
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
-                  sliver: _buildContributionList(goalService, goalColor),
+                  sliver: _buildContributionList(goalService, goalColor, ref),
                 ),
               ],
             ),
@@ -204,7 +204,7 @@ class GoalDetailScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildContributionList(GoalService goalService, Color goalColor) {
+  Widget _buildContributionList(GoalService goalService, Color goalColor, WidgetRef ref) {
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: goalService.getContributions(goal.id),
       builder: (context, snapshot) {
@@ -246,6 +246,8 @@ class GoalDetailScreen extends ConsumerWidget {
                   (contribution['amount'] as num?)?.toDouble() ?? 0.0;
               final walletName =
                   contribution['walletName'] as String? ?? 'Unknown';
+              final walletId = contribution['walletId'] as String?;
+              final contributionId = contribution['id'] as String? ?? '';
               final date =
                   (contribution['date'] as Timestamp?)?.toDate();
               final dateStr = date != null
@@ -292,6 +294,15 @@ class GoalDetailScreen extends ConsumerWidget {
                         ),
                     ],
                   ),
+                  onTap: () => _showContributionOptions(
+                    context,
+                    ref,
+                    contributionId: contributionId,
+                    amount: amount,
+                    walletId: walletId,
+                    walletName: walletName,
+                    dateStr: dateStr,
+                  ),
                 ),
               );
             },
@@ -311,7 +322,7 @@ class GoalDetailScreen extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: const Text('Delete Goal'),
         content: Text(
-          'Delete "${goal.title}"? This will remove the goal and all contribution history. This action cannot be undone.',
+          'Delete "${goal.title}"? This will remove the goal and refund all contributions back to their wallets. This action cannot be undone.',
         ),
         actions: [
           TextButton(
@@ -337,13 +348,159 @@ class GoalDetailScreen extends ConsumerWidget {
       if (context.mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Goal deleted')),
+          const SnackBar(content: Text('Goal deleted and contributions refunded')),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to delete: $e')),
+        );
+      }
+    }
+  }
+
+  void _showContributionOptions(
+    BuildContext context,
+    WidgetRef ref, {
+    required String contributionId,
+    required double amount,
+    required String? walletId,
+    required String walletName,
+    required String dateStr,
+  }) {
+    final parentContext = context;
+    showModalBottomSheet(
+      context: context,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(20.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WidgetText(
+                text: 'Contribution Details',
+                fontSize: 18.sp,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 16.h),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const WidgetText(text: 'Amount', textColor: Colors.grey),
+                  WidgetText(
+                    text: formatPeso(amount),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ],
+              ),
+              SizedBox(height: 8.h),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const WidgetText(text: 'From', textColor: Colors.grey),
+                  WidgetText(text: walletName, fontWeight: FontWeight.w500),
+                ],
+              ),
+              if (dateStr.isNotEmpty) ...[
+                SizedBox(height: 8.h),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const WidgetText(text: 'Date', textColor: Colors.grey),
+                    WidgetText(text: dateStr, fontSize: 12.sp),
+                  ],
+                ),
+              ],
+              SizedBox(height: 24.h),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _confirmRemoveContribution(
+                      parentContext,
+                      ref,
+                      contributionId: contributionId,
+                      amount: amount,
+                      walletId: walletId,
+                      walletName: walletName,
+                    );
+                  },
+                  icon: const Icon(Ionicons.trash_outline, size: 18),
+                  label: const Text('Remove Contribution'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red,
+                    foregroundColor: Colors.white,
+                    padding: EdgeInsets.symmetric(vertical: 14.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: 8.h),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmRemoveContribution(
+    BuildContext context,
+    WidgetRef ref, {
+    required String contributionId,
+    required double amount,
+    required String? walletId,
+    required String walletName,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove Contribution'),
+        content: Text(
+          'Remove ${formatPeso(amount)} from this goal? The balance will be refunded to $walletName.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    final goalService = ref.read(goalServiceProvider);
+    if (goalService == null) return;
+
+    try {
+      await goalService.removeContribution(
+        goalId: goal.id,
+        contributionId: contributionId,
+        amount: amount,
+        walletId: walletId,
+      );
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Contribution removed and balance refunded')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to remove: $e')),
         );
       }
     }
