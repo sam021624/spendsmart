@@ -35,10 +35,25 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   @override
   void initState() {
     super.initState();
-    // Trigger background bank balance refresh on app open
+    // Trigger background bank balance refresh once user data is ready
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(walletNotifierProvider.notifier).refresh();
+      _refreshBankBalanceWhenReady();
     });
+  }
+
+  Future<void> _refreshBankBalanceWhenReady() async {
+    // Wait for user data to be loaded before refreshing bank balances
+    final userData = ref.read(userDataProvider).value;
+    if (userData != null) {
+      ref.read(walletNotifierProvider.notifier).refresh();
+    } else {
+      // Listen for user data to become available, then refresh
+      ref.listenManual(userDataProvider, (prev, next) {
+        if (next.value != null && (prev?.value == null)) {
+          ref.read(walletNotifierProvider.notifier).refresh();
+        }
+      });
+    }
   }
 
   void _onItemTapped(int index) {
