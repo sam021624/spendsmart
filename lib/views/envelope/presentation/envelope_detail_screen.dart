@@ -396,6 +396,15 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         TextEditingController(text: tx.amount.toStringAsFixed(2));
     bool isEditing = false;
 
+    // Look up wallet name from the wallets list
+    final wallets = ref.read(walletsStreamProvider).value ?? [];
+    final walletName = tx.walletId != null
+        ? wallets
+            .where((w) => w.id == tx.walletId)
+            .map((w) => w.name)
+            .firstOrNull ?? 'Unknown'
+        : null;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -586,6 +595,24 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         text: widget.envelope.name,
                         fontSize: 14.sp,
                       ),
+                      SizedBox(height: 16.h),
+
+                      // Wallet
+                      if (walletName != null) ...[
+                        WidgetText(
+                          text: 'Deducted from',
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w500,
+                          textColor: Colors.grey,
+                        ),
+                        SizedBox(height: 6.h),
+                        WidgetText(
+                          text: walletName,
+                          fontSize: 14.sp,
+                        ),
+                        SizedBox(height: 16.h),
+                      ],
+
                       SizedBox(height: 24.h),
 
                       // Action buttons
