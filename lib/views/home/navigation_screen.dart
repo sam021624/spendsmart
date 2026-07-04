@@ -7,10 +7,10 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
-import 'package:spendsmart/views/goal/presentation/goal_screen.dart';
 import 'package:spendsmart/views/home/trial_expired_gate.dart';
 import 'package:spendsmart/views/home/widgets/transaction_selector_sheet.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
+import 'package:spendsmart/views/plan/presentation/plan_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 
 import 'package:spendsmart/providers/wallet_provider.dart';
@@ -28,7 +28,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   final List<Widget> _pages = [
     const WalletScreen(),
     const EnvelopeScreen(),
-    const GoalsScreen(),
+    const PlanScreen(),
     const InsightsScreen(),
   ];
 
@@ -127,7 +127,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
             children: [
               _navItem(Ionicons.home_outline, Ionicons.home, "Home", 0),
               _navItem(Ionicons.wallet_outline, Ionicons.wallet, "Budget", 1),
-              _navItem(Ionicons.flag_outline, Ionicons.flag, "Goals", 2),
+              _navItem(Ionicons.grid_outline, Ionicons.grid, "Plan", 2),
               _navItem(Ionicons.time_outline, Ionicons.time, "History", 3),
               _buildAddButton(),
             ],
