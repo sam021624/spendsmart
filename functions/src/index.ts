@@ -8,7 +8,6 @@ export * from "./notifications";
 export * from "./otp";
 export * from "./budget_tip";
 export * from "./account_deletion";
-export * from "./finverse";
 export * from "./envelope_reset";
 export * from "./spending_prediction";
 export * from "./recurring_expenses";

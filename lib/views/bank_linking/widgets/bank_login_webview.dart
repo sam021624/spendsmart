@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-/// WebView that hosts the Finverse Link UI.
-/// When Finverse redirects back to the callback URL, it extracts the
+/// WebView that hosts the bank login UI.
+/// When the bank redirects back to the callback URL, it extracts the
 /// authorization `code` query param and pops with it.
-/// The parent screen is responsible for calling completeBankLinking(code).
+/// The parent screen is responsible for calling the completion handler with the code.
 class BankLoginWebView extends StatefulWidget {
   final String loginUrl;
   final String referenceId;
@@ -98,7 +98,7 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
   }
 
   void _checkForCallback(String url) {
-    // Finverse redirects to our callback URL with ?code=xxx after auth
+    // Check if the URL is a callback/redirect URL with auth code
     // UnionBank redirects to their redirect URL with ?code=xxx
     if (!url.contains('bank-callback') &&
         !url.contains('partners/sb/v1/redirect') &&

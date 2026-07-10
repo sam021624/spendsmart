@@ -3,7 +3,6 @@ import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
-import 'package:spendsmart/services/bank_linking_service.dart';
 import 'package:spendsmart/services/unionbank_service.dart';
 import 'package:spendsmart/services/wallet_service.dart';
 
@@ -51,14 +50,12 @@ enum WalletTabFilter { all, assets, liabilities }
 
 class WalletState {
   final AsyncValue<List<WalletModel>> wallets;
-  final AsyncValue<double?> finverseBalance;
   final AsyncValue<double?> unionBankBalance;
   final WalletTabFilter activeTab;
   final bool isRefreshing;
 
   const WalletState({
     this.wallets = const AsyncValue.loading(),
-    this.finverseBalance = const AsyncValue.data(null),
     this.unionBankBalance = const AsyncValue.data(null),
     this.activeTab = WalletTabFilter.all,
     this.isRefreshing = false,
@@ -66,14 +63,12 @@ class WalletState {
 
   WalletState copyWith({
     AsyncValue<List<WalletModel>>? wallets,
-    AsyncValue<double?>? finverseBalance,
     AsyncValue<double?>? unionBankBalance,
     WalletTabFilter? activeTab,
     bool? isRefreshing,
   }) =>
       WalletState(
         wallets: wallets ?? this.wallets,
-        finverseBalance: finverseBalance ?? this.finverseBalance,
         unionBankBalance: unionBankBalance ?? this.unionBankBalance,
         activeTab: activeTab ?? this.activeTab,
         isRefreshing: isRefreshing ?? this.isRefreshing,
@@ -96,9 +91,6 @@ class WalletNotifier extends Notifier<WalletState> {
     // Seed initial wallet state from the current stream value
     final walletsAsync = ref.read(walletsStreamProvider);
     final initialState = WalletState(wallets: walletsAsync);
-
-    // Fetch Finverse balance on init
-    _fetchFinverseBalance();
 
     // Fetch UnionBank balance on init
     _fetchUnionBankBalance();
@@ -129,18 +121,12 @@ class WalletNotifier extends Notifier<WalletState> {
   }
 
   /// Computes net worth:
-  /// Σ(debitWallet.balance) - Σ(creditWallet.balance) + finverseBalance? + unionBankBalance?
+  /// Σ(debitWallet.balance) - Σ(creditWallet.balance) + unionBankBalance?
   double get netWorth {
     final walletList = state.wallets.value ?? [];
     double total = 0.0;
     for (final wallet in walletList) {
       total += wallet.netWorthContribution;
-    }
-
-    // Include Finverse balance when available
-    final finBalance = state.finverseBalance.value;
-    if (finBalance != null) {
-      total += finBalance;
     }
 
     // Include UnionBank balance when available
@@ -156,10 +142,9 @@ class WalletNotifier extends Notifier<WalletState> {
   // Actions
   // ---------------------------------------------------------------------------
 
-  /// Refreshes wallet data and re-fetches Finverse & UnionBank balances.
+  /// Refreshes wallet data and re-fetches UnionBank balance.
   Future<void> refresh() async {
     state = state.copyWith(isRefreshing: true);
-    await _fetchFinverseBalance();
     await _fetchUnionBankBalance();
     state = state.copyWith(isRefreshing: false);
   }
@@ -263,25 +248,6 @@ class WalletNotifier extends Notifier<WalletState> {
   // ---------------------------------------------------------------------------
   // Private helpers
   // ---------------------------------------------------------------------------
-
-  /// Fetches the Finverse bank balance if the user has a linked bank account.
-  Future<void> _fetchFinverseBalance() async {
-    final userData = ref.read(userDataProvider).value;
-    if (userData == null || !userData.isFinverseLinked) {
-      state = state.copyWith(finverseBalance: const AsyncValue.data(null));
-      return;
-    }
-
-    state = state.copyWith(finverseBalance: const AsyncValue.loading());
-    try {
-      final bankService = ref.read(bankLinkingServiceProvider);
-      final data = await bankService.getBankData();
-      final balance = (data['balance'] as num?)?.toDouble();
-      state = state.copyWith(finverseBalance: AsyncValue.data(balance));
-    } catch (e, st) {
-      state = state.copyWith(finverseBalance: AsyncValue.error(e, st));
-    }
-  }
 
   /// Fetches the UnionBank balance if the user has a linked UBP account.
   Future<void> _fetchUnionBankBalance() async {

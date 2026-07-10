@@ -451,7 +451,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text("Error: $err")),
         data: (envelopes) {
-          if (envelopes.isEmpty) {
+          final spendingEnvelopes = envelopes.where((e) => e.type != 'bill').toList();
+          if (spendingEnvelopes.isEmpty) {
             return _buildEmptyState();
           }
           return RefreshIndicator(
@@ -472,14 +473,14 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   _buildEnvelopeSection(
                     title: 'Needs',
                     envelopes: envelopes
-                        .where((e) => e.classification == 'needs')
+                        .where((e) => e.classification == 'needs' && e.type != 'bill')
                         .toList(),
                   ),
                   SizedBox(height: 20.h),
                   _buildEnvelopeSection(
                     title: 'Wants',
                     envelopes: envelopes
-                        .where((e) => e.classification == 'wants')
+                        .where((e) => e.classification == 'wants' && e.type != 'bill')
                         .toList(),
                   ),
                   SizedBox(height: 16.h),
@@ -559,33 +560,40 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 32.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Ionicons.pie_chart_outline,
-              size: 80.sp,
-              color: Colors.grey.shade400,
-            ),
-            SizedBox(height: 16.h),
-            WidgetText(
-              text: 'No envelopes yet',
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w600,
-            ),
-            SizedBox(height: 8.h),
-            WidgetText(
-              text: 'Create envelopes for categories like Food, Transport, or Shopping to allocate your budget.',
-              fontSize: 13.sp,
-              textColor: Colors.grey,
-              textAlign: TextAlign.center,
-            ),
-          ],
+    return ListView(
+      padding: EdgeInsets.all(16.w),
+      children: [
+        _buildReadyToAssignCard(),
+        SizedBox(height: 80.h),
+        Center(
+          child: Column(
+            children: [
+              Icon(
+                Ionicons.pie_chart_outline,
+                size: 80.sp,
+                color: Colors.grey.shade400,
+              ),
+              SizedBox(height: 16.h),
+              WidgetText(
+                text: 'No envelopes yet',
+                fontSize: 18.sp,
+                fontWeight: FontWeight.w600,
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: 8.h),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w),
+                child: WidgetText(
+                  text: 'Create envelopes for categories like Food, Transport, or Shopping to allocate your budget.',
+                  fontSize: 13.sp,
+                  textColor: Colors.grey,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 

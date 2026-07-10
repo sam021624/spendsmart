@@ -10,6 +10,8 @@ class EnvelopeModel {
   final DateTime? dueDate;
   final bool isPaid;
   final String? fundedFromWalletId; // wallet that funded this envelope
+  final String? paidFromWalletId; // wallet used to pay this bill
+  final String? paidWalletTransactionId; // transaction ID in that wallet
 
   EnvelopeModel({
     required this.id,
@@ -23,6 +25,8 @@ class EnvelopeModel {
     this.dueDate,
     this.isPaid = false,
     this.fundedFromWalletId,
+    this.paidFromWalletId,
+    this.paidWalletTransactionId,
   });
 
   Map<String, dynamic> toMap() => {
@@ -37,6 +41,8 @@ class EnvelopeModel {
     'dueDate': dueDate?.toIso8601String(),
     'isPaid': isPaid,
     'fundedFromWalletId': fundedFromWalletId,
+    'paidFromWalletId': paidFromWalletId,
+    'paidWalletTransactionId': paidWalletTransactionId,
   };
 
   factory EnvelopeModel.fromMap(Map<String, dynamic> map) => EnvelopeModel(
@@ -51,6 +57,8 @@ class EnvelopeModel {
     isPaid: map['isPaid'] ?? false,
     dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate']) : null,
     fundedFromWalletId: map['fundedFromWalletId'],
+    paidFromWalletId: map['paidFromWalletId'],
+    paidWalletTransactionId: map['paidWalletTransactionId'],
   );
 
   @override

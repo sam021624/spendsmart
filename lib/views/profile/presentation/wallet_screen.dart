@@ -10,12 +10,10 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
-import 'package:spendsmart/views/bank_linking/bank_linking_screen.dart';
 import 'package:spendsmart/views/bank_linking/unionbank_linking_screen.dart';
-import 'package:spendsmart/views/bank_linking/bank_dashboard_screen.dart';
+import 'package:spendsmart/views/bank_linking/unionbank_dashboard_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
-import 'package:spendsmart/views/profile/widgets/finverse_wallet_card.dart';
 import 'package:spendsmart/views/profile/widgets/unionbank_wallet_card.dart';
 import 'package:spendsmart/views/profile/widgets/net_worth_card.dart';
 import 'package:spendsmart/views/profile/widgets/wallet_account_card.dart';
@@ -70,7 +68,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               WidgetText(
-                text: 'Choose Banking Provider',
+                text: 'Link Bank Account',
                 fontSize: 18.sp,
                 fontWeight: FontWeight.w600,
               ),
@@ -81,25 +79,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 textColor: Colors.grey,
               ),
               SizedBox(height: 20.h),
-              // Finverse option
-              ListTile(
-                leading: Icon(Ionicons.globe_outline, size: 28.sp),
-                title: const WidgetText(
-                  text: 'Finverse',
-                  fontWeight: FontWeight.w600,
-                ),
-                subtitle: const WidgetText(
-                  text: 'Connect via open banking (multiple banks)',
-                  fontSize: 12,
-                  textColor: Colors.grey,
-                ),
-                trailing: const Icon(Ionicons.chevron_forward),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  context.navigateTo(const BankLinkingScreen());
-                },
-              ),
-              Divider(height: 1.h),
               // UnionBank option
               ListTile(
                 leading: ClipRRect(
@@ -380,7 +359,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             childAspectRatio: 0.85,
           ),
           itemCount: filteredWallets.length +
-              (userData?.isFinverseLinked == true ? 1 : 0) +
               (userData?.isUnionBankLinked == true ? 1 : 0),
           itemBuilder: (context, index) {
             // Wallet cards first
@@ -396,23 +374,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             );
             }
 
-            // Bank cards appended after wallet cards
-            final bankCardIndex = index - filteredWallets.length;
-
-            // Finverse card (if linked)
-            if (userData?.isFinverseLinked == true && bankCardIndex == 0) {
-              return FinverseWalletCard(
-                bankName: userData?.finverseBankName ?? 'Bank',
-                accountNumber: userData?.finverseAccountNumber ?? '****',
-                finverseBalance: walletState.finverseBalance,
-                lastSyncedAt: userData?.finverseLastSyncedAt,
-              );
-            }
-
             // UnionBank card (if linked)
-            final ubpOffset = (userData?.isFinverseLinked == true) ? 1 : 0;
-            if (userData?.isUnionBankLinked == true &&
-                bankCardIndex == ubpOffset) {
+            if (userData?.isUnionBankLinked == true) {
               return UnionBankWalletCard(
                 accountNumber: userData?.ubpAccountNumber ?? '****',
                 unionBankBalance: walletState.unionBankBalance,
@@ -433,7 +396,6 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   /// Returns a human-readable label for the linked bank account.
-  /// Shows "UnionBank ••••XXXX" if UnionBank is linked, otherwise the Finverse account number.
   String _linkedBankLabel(dynamic userData) {
     if (userData?.isUnionBankLinked == true) {
       final acct = userData?.ubpAccountNumber as String?;
@@ -442,21 +404,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       }
       return 'UnionBank';
     }
-    if (userData?.isFinverseLinked == true) {
-      final acct = userData?.finverseAccountNumber as String?;
-      final bank = userData?.finverseBankName as String?;
-      if (bank != null && bank.isNotEmpty) {
-        return acct != null && acct.isNotEmpty ? '$bank ••••$acct' : bank;
-      }
-      return acct ?? 'Linked';
-    }
     return 'Linked';
   }
 
   Widget _buildLinkBankTile(bool isBankLinked, dynamic userData) {    return InkWell(
       onTap: () {
         if (isBankLinked) {
-          context.navigateTo(const BankDashboardScreen());
+          context.navigateTo(const UnionBankDashboardScreen());
         } else {
           _showBankProviderChoice();
         }

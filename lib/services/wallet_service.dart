@@ -402,7 +402,7 @@ class WalletService {
   /// - Write the transaction sub-document under
   ///   `users/{uid}/wallets/{walletId}/transactions/{transactionId}`.
   /// - Update the wallet `balance` field (Req 3.2, 3.3, 3.10).
-  Future<void> addTransaction({
+  Future<String> addTransaction({
     required String walletId,
     required WalletTransactionType type,
     required double amount,
@@ -456,6 +456,8 @@ class WalletService {
         'createdAt': FieldValue.serverTimestamp(),
       });
     });
+
+    return txRef.id;
   }
 
   /// Deletes a transaction and reverts the wallet balance atomically.
@@ -492,4 +494,5 @@ class WalletService {
       transaction.delete(txRef);
     });
   }
+
 }

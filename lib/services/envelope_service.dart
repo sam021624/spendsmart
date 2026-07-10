@@ -408,6 +408,27 @@ class EnvelopeService {
     }
   }
 
+  /// Marks a bill-type envelope as paid and stores payment reference info
+  /// so it can be reverted on deletion.
+  Future<void> markBillEnvelopeAsPaid({
+    required String envelopeId,
+    required double paidAmount,
+    required String paidFromWalletId,
+    String? paidWalletTransactionId,
+  }) async {
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId)
+        .update({
+      'budgetAmount': paidAmount,
+      'remainingAmount': 0.0,
+      'paidFromWalletId': paidFromWalletId,
+      'paidWalletTransactionId': paidWalletTransactionId,
+    });
+  }
+
   Future<void> updateEnvelopeDetails({
     required String id,
     required String name,

@@ -45,9 +45,31 @@ class RecurringExpensesScreen extends ConsumerWidget {
           }
           return ListView.builder(
             padding: EdgeInsets.all(16.w),
-            itemCount: expenses.length,
-            itemBuilder: (context, index) =>
-                _buildExpenseCard(context, ref, expenses[index]),
+            itemCount: expenses.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Padding(
+                  padding: EdgeInsets.only(bottom: 12.h),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Ionicons.swap_horizontal_outline,
+                        size: 14.sp,
+                        color: Colors.grey,
+                      ),
+                      SizedBox(width: 6.w),
+                      WidgetText(
+                        text: "Swipe left to delete, right to edit",
+                        fontSize: 11.sp,
+                        textColor: Colors.grey,
+                      ),
+                    ],
+                  ),
+                );
+              }
+              return _buildExpenseCard(context, ref, expenses[index - 1]);
+            },
           );
         },
       ),

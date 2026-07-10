@@ -5,23 +5,464 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
-import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
-import 'package:spendsmart/models/bill_model.dart';
 import 'package:spendsmart/models/envelope_model.dart';
-import 'package:spendsmart/providers/bill_provider.dart';
+import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/models/wallet_transaction_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
-import 'package:spendsmart/views/envelope/widgets/edit_bill_modal.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
 
-class PlanBillsScreen extends ConsumerWidget {
+class PlanBillsScreen extends ConsumerStatefulWidget {
   const PlanBillsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final billsAsync = ref.watch(allBillsStreamProvider);
+  ConsumerState<PlanBillsScreen> createState() => _PlanBillsScreenState();
+}
+
+class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _showCreateBillEnvelopeModal() {
+    final amountController = TextEditingController();
+    final nameController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final unallocated = ref.watch(unallocatedBalanceProvider);
+
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20.w,
+                right: 20.w,
+                top: 20.h,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WidgetText(
+                      text: "Add Bill",
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 4.h),
+                    WidgetText(
+                      text:
+                          "Set a budget for this bill. When paid, any remaining amount goes back to Ready to Assign.",
+                      fontSize: 12.sp,
+                      textColor: Colors.grey,
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Ready to Assign balance
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(
+                          horizontal: 12.w, vertical: 10.h),
+                      decoration: BoxDecoration(
+                        color: unallocated > 0
+                            ? AppColors.primary.withValues(alpha: 0.08)
+                            : Colors.red.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: unallocated > 0
+                              ? AppColors.primary.withValues(alpha: 0.3)
+                              : Colors.red.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.wallet_outline,
+                            size: 18.sp,
+                            color: unallocated > 0
+                                ? AppColors.primary
+                                : Colors.red,
+                          ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                WidgetText(
+                                  text: 'Ready to Assign',
+                                  fontSize: 11.sp,
+                                  textColor: Colors.grey,
+                                ),
+                                WidgetText(
+                                  text: formatPeso(unallocated),
+                                  fontSize: 15.sp,
+                                  fontWeight: FontWeight.bold,
+                                  textColor: unallocated > 0
+                                      ? AppColors.primary
+                                      : Colors.red,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Name field
+                    WidgetTextField(
+                      controller: nameController,
+                      hintText: 'Bill name (e.g. Water, Electric, Internet)',
+                      iconData: Ionicons.receipt_outline,
+                      onChanged: (_) => setModalState(() {}),
+                    ),
+                    SizedBox(height: 12.h),
+
+                    // Amount field
+                    WidgetTextField(
+                      controller: amountController,
+                      hintText: 'Estimated budget (e.g. 1500)',
+                      prefixText: "₱ ",
+                      inputFormatters: [CurrencyInputFormatter()],
+                      keyboardType: TextInputType.number,
+                      iconData: Ionicons.cash_outline,
+                      onChanged: (_) => setModalState(() {}),
+                      maxValue: 999999999,
+                    ),
+                    SizedBox(height: 20.h),
+
+                    // Save button
+                    WidgetButton(
+                      text: 'Create Bill',
+                      onPressed: (nameController.text.trim().isEmpty ||
+                              amountController.text.isEmpty)
+                          ? null
+                          : () async {
+                              final amount = CurrencyInputFormatter.parse(
+                                  amountController.text);
+                              if (amount <= 0) return;
+
+                              if (amount > unallocated) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                        'Insufficient Ready to Assign balance.'),
+                                  ),
+                                );
+                                return;
+                              }
+
+                              final name = nameController.text.trim();
+                              final service = ref.read(envelopeServiceProvider);
+                              if (service != null) {
+                                await service.addEnvelopeFromReadyToAssign(
+                                  name: name,
+                                  amount: amount,
+                                  type: 'bill',
+                                  category: 'Bills',
+                                  classification: 'needs',
+                                  resetPeriod: 'monthly',
+                                );
+                                if (context.mounted) Navigator.pop(context);
+                              }
+                            },
+                    ),
+                    SizedBox(height: 8.h),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showMarkAsPaidModal(EnvelopeModel envelope) {
+    final amountController = TextEditingController();
+    WalletModel? selectedWallet;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
+      ),
+      builder: (context) {
+        final walletsAsync = ref.watch(walletsStreamProvider);
+
+        return StatefulBuilder(
+          builder: (context, setModalState) => Padding(
+            padding: EdgeInsets.only(
+              left: 20.w,
+              right: 20.w,
+              top: 20.h,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Pay ${envelope.name}",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  SizedBox(height: 4.h),
+                  WidgetText(
+                    text:
+                        "Enter the actual amount and choose which wallet to deduct from.",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                  SizedBox(height: 12.h),
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        WidgetText(
+                          text: 'Budgeted',
+                          fontSize: 12.sp,
+                          textColor: Colors.grey,
+                        ),
+                        WidgetText(
+                          text: formatPeso(envelope.budgetAmount),
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.bold,
+                          textColor: AppColors.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                  WidgetTextField(
+                    controller: amountController,
+                    hintText: 'Actual amount paid',
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    keyboardType: TextInputType.number,
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  SizedBox(height: 16.h),
+
+                  // Wallet selection
+                  const WidgetText(
+                    text: "Deduct from",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  walletsAsync.when(
+                    data: (wallets) => Wrap(
+                      spacing: 8.w,
+                      runSpacing: 8.h,
+                      children: wallets.map((wallet) {
+                        final isSelected = selectedWallet?.id == wallet.id;
+                        return GestureDetector(
+                          onTap: () =>
+                              setModalState(() => selectedWallet = wallet),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 12.w, vertical: 8.h),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppColors.primary.withValues(alpha: 0.15)
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Ionicons.wallet_outline,
+                                  size: 18.sp,
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : Colors.grey,
+                                ),
+                                SizedBox(width: 6.w),
+                                WidgetText(
+                                  text: wallet.name,
+                                  fontSize: 12.sp,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  textColor:
+                                      isSelected ? AppColors.primary : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    loading: () => const CircularProgressIndicator(),
+                    error: (_, __) =>
+                        const WidgetText(text: 'Failed to load wallets'),
+                  ),
+                  SizedBox(height: 20.h),
+                  WidgetButton(
+                    text: 'Confirm Payment',
+                    onPressed:
+                        (selectedWallet == null || amountController.text.isEmpty)
+                            ? null
+                            : () async {
+                                final paidAmount =
+                                    CurrencyInputFormatter.parse(
+                                        amountController.text);
+                                if (paidAmount <= 0) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content:
+                                            Text('Enter a valid amount.')),
+                                  );
+                                  return;
+                                }
+
+                                if (paidAmount > envelope.budgetAmount) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text(
+                                            'Amount exceeds the budgeted amount.')),
+                                  );
+                                  return;
+                                }
+
+                                final envelopeService =
+                                    ref.read(envelopeServiceProvider);
+                                final walletService =
+                                    ref.read(walletServiceProvider);
+                                if (envelopeService == null ||
+                                    walletService == null) return;
+
+                                // 1. Deduct from the selected wallet and get the transaction ID
+                                final txId = await walletService.addTransaction(
+                                  walletId: selectedWallet!.id,
+                                  type: WalletTransactionType.expense,
+                                  amount: paidAmount,
+                                  description: 'Bill: ${envelope.name}',
+                                  date: DateTime.now(),
+                                  currentBalance: selectedWallet!.balance,
+                                );
+
+                                // 2. Mark the bill envelope as paid and store payment reference
+                                await envelopeService.markBillEnvelopeAsPaid(
+                                  envelopeId: envelope.id,
+                                  paidAmount: paidAmount,
+                                  paidFromWalletId: selectedWallet!.id,
+                                  paidWalletTransactionId: txId,
+                                );
+
+                                if (context.mounted) Navigator.pop(context);
+                              },
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _confirmDelete(EnvelopeModel envelope) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        title: const WidgetText(
+          text: 'Delete Bill',
+          fontWeight: FontWeight.bold,
+        ),
+        content: WidgetText(
+          text: envelope.remainingAmount <= 0
+              ? 'Delete "${envelope.name}"? The payment will be reversed and the amount refunded to your wallet.'
+              : 'Delete "${envelope.name}"? The remaining budget will return to Ready to Assign.',
+          fontSize: 13.sp,
+          textColor: Colors.grey,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              Navigator.pop(context);
+
+              final envelopeService = ref.read(envelopeServiceProvider);
+              final walletService = ref.read(walletServiceProvider);
+              if (envelopeService == null) return;
+
+              // If this was a paid bill, revert the wallet transaction
+              if (envelope.paidFromWalletId != null &&
+                  envelope.paidWalletTransactionId != null &&
+                  walletService != null) {
+                await walletService.deleteTransaction(
+                  walletId: envelope.paidFromWalletId!,
+                  transactionId: envelope.paidWalletTransactionId!,
+                  type: WalletTransactionType.expense,
+                  amount: envelope.budgetAmount,
+                );
+              }
+
+              // Delete the envelope
+              await envelopeService.deleteEnvelope(envelope.id);
+            },
+            child: const WidgetText(
+              text: 'Delete',
+              textColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
+    final unallocated = ref.watch(unallocatedBalanceProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -30,55 +471,137 @@ class PlanBillsScreen extends ConsumerWidget {
           text: 'Bills',
           fontWeight: FontWeight.bold,
         ),
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: AppColors.primary,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: Colors.grey,
+          labelStyle: TextStyle(
+            fontSize: 14.sp,
+            fontWeight: FontWeight.w600,
+          ),
+          unselectedLabelStyle: TextStyle(
+            fontSize: 14.sp,
+            fontWeight: FontWeight.normal,
+          ),
+          tabs: const [
+            Tab(text: 'Pending'),
+            Tab(text: 'Completed'),
+          ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showCreateBillModal(context, ref),
+        onPressed: _showCreateBillEnvelopeModal,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Ionicons.add, size: 18),
         label: const Text('Add Bill'),
       ),
-      body: billsAsync.when(
+      body: envelopesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
-        data: (bills) {
-          if (bills.isEmpty) {
+        data: (envelopes) {
+          final billEnvelopes =
+              envelopes.where((e) => e.type == 'bill').toList();
+
+          if (billEnvelopes.isEmpty) {
             return _buildEmptyState();
           }
 
-          final unpaid = bills.where((b) => !b.isPaid).toList()
-            ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
-          final paid = bills.where((b) => b.isPaid).toList();
+          // Pending: still has remaining budget (not yet paid)
+          final pendingBills = billEnvelopes
+              .where((e) => e.remainingAmount > 0)
+              .toList();
 
-          final envelopes = envelopesAsync.value ?? [];
+          // Completed: fully paid (remaining == 0 and budget was used)
+          final completedBills = billEnvelopes
+              .where((e) => e.remainingAmount <= 0 && e.budgetAmount > 0)
+              .toList();
 
-          return ListView(
-            padding: EdgeInsets.all(16.w),
+          return Column(
             children: [
-              if (unpaid.isNotEmpty) ...[
-                WidgetText(
-                  text: 'Upcoming',
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
-                  textColor: Colors.grey,
+              // Ready to Assign summary
+              Container(
+                margin: EdgeInsets.fromLTRB(16.w, 16.w, 16.w, 8.w),
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                decoration: BoxDecoration(
+                  color: unallocated > 0
+                      ? AppColors.primary.withValues(alpha: 0.08)
+                      : Colors.red.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(
+                    color: unallocated > 0
+                        ? AppColors.primary.withValues(alpha: 0.3)
+                        : Colors.red.withValues(alpha: 0.3),
+                  ),
                 ),
-                SizedBox(height: 8.h),
-                ...unpaid.map((bill) => _buildBillCard(
-                      context, ref, bill, envelopes)),
-                SizedBox(height: 20.h),
-              ],
-              if (paid.isNotEmpty) ...[
-                WidgetText(
-                  text: 'Paid',
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w600,
-                  textColor: Colors.grey,
+                child: Row(
+                  children: [
+                    Icon(
+                      Ionicons.wallet_outline,
+                      size: 20.sp,
+                      color: unallocated > 0 ? AppColors.primary : Colors.red,
+                    ),
+                    SizedBox(width: 10.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          WidgetText(
+                            text: 'Ready to Assign',
+                            fontSize: 11.sp,
+                            textColor: Colors.grey,
+                          ),
+                          WidgetText(
+                            text: formatPeso(unallocated),
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.bold,
+                            textColor:
+                                unallocated > 0 ? AppColors.primary : Colors.red,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: 8.h),
-                ...paid.map((bill) => _buildBillCard(
-                      context, ref, bill, envelopes)),
-              ],
-              SizedBox(height: 80.h),
+              ),
+              // Tab content
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    // Pending tab
+                    pendingBills.isEmpty
+                        ? _buildTabEmptyState(
+                            icon: Ionicons.receipt_outline,
+                            title: 'No pending bills',
+                            subtitle: 'All bills are paid this month!',
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.all(16.w),
+                            itemCount: pendingBills.length,
+                            itemBuilder: (context, index) =>
+                                _buildBillCard(pendingBills[index],
+                                    isPending: true),
+                          ),
+                    // Completed tab
+                    completedBills.isEmpty
+                        ? _buildTabEmptyState(
+                            icon: Ionicons.checkmark_done_circle_outline,
+                            title: 'No completed bills',
+                            subtitle:
+                                'Bills will appear here once you mark them as paid.',
+                          )
+                        : ListView.builder(
+                            padding: EdgeInsets.all(16.w),
+                            itemCount: completedBills.length,
+                            itemBuilder: (context, index) =>
+                                _buildBillCard(completedBills[index],
+                                    isPending: false),
+                          ),
+                  ],
+                ),
+              ),
             ],
           );
         },
@@ -88,377 +611,200 @@ class PlanBillsScreen extends ConsumerWidget {
 
   Widget _buildEmptyState() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Ionicons.receipt_outline, size: 64.sp, color: Colors.grey.shade400),
-          SizedBox(height: 16.h),
-          WidgetText(
-            text: 'No bills yet',
-            fontSize: 18.sp,
-            fontWeight: FontWeight.w600,
-          ),
-          SizedBox(height: 8.h),
-          WidgetText(
-            text: 'Add your recurring bills to track\nwhat you owe each month.',
-            fontSize: 13.sp,
-            textColor: Colors.grey,
-            textAlign: TextAlign.center,
-          ),
-        ],
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Ionicons.receipt_outline,
+              size: 80.sp,
+              color: Colors.grey.shade400,
+            ),
+            SizedBox(height: 16.h),
+            WidgetText(
+              text: 'No bills yet',
+              fontSize: 18.sp,
+              fontWeight: FontWeight.w600,
+            ),
+            SizedBox(height: 8.h),
+            WidgetText(
+              text:
+                  'Add your monthly bills like Water, Electric, or Internet. Set a budget and mark them as paid when due.',
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildBillCard(
-    BuildContext context,
-    WidgetRef ref,
-    BillModel bill,
-    List<EnvelopeModel> envelopes,
-  ) {
-    final envelope = envelopes
-        .where((e) => e.id == bill.envelopeId)
-        .firstOrNull;
-    final canAfford = envelope != null && envelope.remainingAmount >= bill.amount;
+  Widget _buildTabEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 32.w),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 64.sp, color: Colors.grey.shade400),
+            SizedBox(height: 16.h),
+            WidgetText(
+              text: title,
+              fontSize: 18.sp,
+              fontWeight: FontWeight.w600,
+            ),
+            SizedBox(height: 8.h),
+            WidgetText(
+              text: subtitle,
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBillCard(EnvelopeModel envelope, {required bool isPending}) {
+    final progress = envelope.budgetAmount > 0
+        ? ((envelope.budgetAmount - envelope.remainingAmount) /
+                envelope.budgetAmount)
+            .clamp(0.0, 1.0)
+        : 0.0;
 
     return Container(
-      margin: EdgeInsets.only(bottom: 10.h),
+      margin: EdgeInsets.only(bottom: 12.h),
+      padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: bill.isPaid
-            ? Colors.green.withValues(alpha: 0.05)
-            : Theme.of(context).cardColor,
+        color: isPending
+            ? Theme.of(context).cardColor
+            : Colors.green.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16.r),
         border: Border.all(
-          color: bill.isPaid
-              ? Colors.green.withValues(alpha: 0.15)
-              : Theme.of(context).colorScheme.outlineVariant,
+          color: isPending
+              ? Theme.of(context).colorScheme.outlineVariant
+              : Colors.green.withValues(alpha: 0.2),
         ),
       ),
-      child: ListTile(
-        contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-        leading: CircleAvatar(
-          backgroundColor: bill.isPaid
-              ? Colors.green.withValues(alpha: 0.1)
-              : Colors.orange.withValues(alpha: 0.1),
-          child: Icon(
-            bill.isPaid ? Ionicons.checkmark_done : Ionicons.calendar_outline,
-            color: bill.isPaid ? Colors.green : Colors.orange,
-            size: 20,
-          ),
-        ),
-        title: WidgetText(
-          text: bill.name,
-          fontWeight: FontWeight.bold,
-          textColor: bill.isPaid ? Colors.grey : null,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 4.h),
-            if (bill.amount > 0)
-              WidgetText(
-                text: formatPeso(bill.isPaid ? bill.paidAmount : bill.amount),
-                fontSize: 12.sp,
-                textColor: bill.isPaid ? Colors.grey : null,
-              ),
-            WidgetText(
-              text: bill.isPaid
-                  ? 'Paid'
-                  : 'Due: ${formatDate(bill.dueDate)}',
-              textColor: bill.isPaid ? Colors.green : Colors.orange,
-              fontSize: 11.sp,
-            ),
-            if (envelope != null && !bill.isPaid)
-              WidgetText(
-                text: 'From: ${envelope.name}',
-                fontSize: 10.sp,
-                textColor: Colors.grey,
-              ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!bill.isPaid)
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: canAfford
-                      ? AppColors.primary.withValues(alpha: 0.1)
-                      : Colors.grey.withValues(alpha: 0.1),
-                  padding: EdgeInsets.symmetric(horizontal: 12.w),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8.r),
-                  ),
-                ),
-                onPressed: canAfford
-                    ? () => _confirmPayment(context, ref, bill)
-                    : null,
-                child: WidgetText(
-                  text: 'Pay',
-                  fontSize: 10.sp,
-                  textColor: canAfford ? AppColors.primary : Colors.grey,
-                  fontWeight: FontWeight.bold,
-                ),
-              )
-            else
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header row
+          Row(
+            children: [
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                padding: EdgeInsets.all(10.w),
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(20.r),
+                  color: isPending
+                      ? AppColors.primary.withValues(alpha: 0.1)
+                      : Colors.green.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
                 ),
-                child: WidgetText(
-                  text: 'PAID',
-                  fontSize: 9.sp,
-                  fontWeight: FontWeight.bold,
-                  textColor: Colors.green,
+                child: Icon(
+                  isPending
+                      ? Ionicons.receipt_outline
+                      : Ionicons.checkmark_done,
+                  color: isPending ? AppColors.primary : Colors.green,
+                  size: 20.sp,
                 ),
               ),
-            PopupMenuButton<String>(
-              icon: const Icon(Ionicons.ellipsis_vertical, size: 18, color: Colors.grey),
-              onSelected: (value) {
-                if (value == 'edit') showEditBillModal(context, ref, bill);
-                if (value == 'delete') _confirmDelete(context, ref, bill);
-              },
-              itemBuilder: (context) => [
-                if (!bill.isPaid)
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Text('Edit'),
-                  ),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Text('Delete', style: TextStyle(color: Colors.red)),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WidgetText(
+                      text: envelope.name,
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 2.h),
+                    WidgetText(
+                      text: isPending
+                          ? 'Budget: ${formatPeso(envelope.budgetAmount)}'
+                          : 'Paid: ${formatPeso(envelope.budgetAmount)}',
+                      fontSize: 12.sp,
+                      textColor: isPending ? Colors.grey : Colors.green,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showCreateBillModal(BuildContext context, WidgetRef ref) async {
-    final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-    // Filter to bill-type envelopes or show all
-    final billEnvelopes = envelopes.where((e) => e.type == 'bill').toList();
-    final availableEnvelopes = billEnvelopes.isNotEmpty ? billEnvelopes : envelopes;
-
-    if (availableEnvelopes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Create a bill envelope first in Category Budgets.'),
-        ),
-      );
-      return;
-    }
-
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2030),
-      helpText: 'Select Bill Due Date',
-    );
-
-    if (pickedDate == null || !context.mounted) return;
-
-    final nameController = TextEditingController();
-    final amountController = TextEditingController();
-    EnvelopeModel? selectedEnvelope =
-        availableEnvelopes.length == 1 ? availableEnvelopes.first : null;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
-      ),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20.w,
-            right: 20.w,
-            top: 20.h,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+              ),
+              // Delete button
+              IconButton(
+                onPressed: () => _confirmDelete(envelope),
+                icon: Icon(
+                  Ionicons.trash_outline,
+                  size: 18.sp,
+                  color: Colors.grey,
+                ),
+                tooltip: 'Delete',
+              ),
+            ],
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          SizedBox(height: 12.h),
+
+          // Progress bar
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6.r),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6.h,
+              backgroundColor: Colors.grey.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                isPending ? AppColors.primary : Colors.green,
+              ),
+            ),
+          ),
+          SizedBox(height: 8.h),
+
+          // Budget info
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              WidgetText(
+                text: isPending
+                    ? '${formatPeso(envelope.remainingAmount)} remaining'
+                    : 'Completed',
+                fontSize: 12.sp,
+                textColor: isPending ? AppColors.primary : Colors.green,
+                fontWeight: FontWeight.w500,
+              ),
+              if (!isPending)
                 WidgetText(
-                  text: 'New Bill',
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                SizedBox(height: 4.h),
-                WidgetText(
-                  text: 'Due on: ${formatDate(pickedDate)}',
-                  textColor: Colors.blue,
+                  text: formatPeso(envelope.budgetAmount),
                   fontSize: 12.sp,
+                  textColor: Colors.grey,
                 ),
-                SizedBox(height: 16.h),
-                WidgetTextField(
-                  controller: nameController,
-                  hintText: 'Bill name (e.g. Electricity)',
-                  iconData: Ionicons.receipt_outline,
-                ),
-                SizedBox(height: 12.h),
-                WidgetTextField(
-                  controller: amountController,
-                  hintText: 'Estimated amount (optional)',
-                  prefixText: '₱ ',
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  iconData: Ionicons.cash_outline,
-                ),
-                SizedBox(height: 12.h),
-
-                // Envelope selection
-                const WidgetText(text: 'Deduct from envelope', fontWeight: FontWeight.w500),
-                SizedBox(height: 8.h),
-                Wrap(
-                  spacing: 8.w,
-                  runSpacing: 8.h,
-                  children: availableEnvelopes.map((env) {
-                    final isSelected = selectedEnvelope?.id == env.id;
-                    return GestureDetector(
-                      onTap: () => setModalState(() => selectedEnvelope = env),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary.withValues(alpha: 0.15)
-                              : Theme.of(context).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12.r),
-                          border: Border.all(
-                            color: isSelected ? AppColors.primary : Colors.transparent,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: WidgetText(
-                          text: env.name,
-                          fontSize: 12.sp,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          textColor: isSelected ? AppColors.primary : null,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-                SizedBox(height: 20.h),
-                WidgetButton(
-                  text: 'Save Bill',
-                  onPressed: (nameController.text.trim().isEmpty || selectedEnvelope == null)
-                      ? null
-                      : () async {
-                          final name = nameController.text.trim();
-                          final amount = CurrencyInputFormatter.parse(amountController.text);
-                          final service = ref.read(billServiceProvider);
-                          if (service != null) {
-                            await service.addBill(
-                              name: name,
-                              dueDate: pickedDate,
-                              envelopeId: selectedEnvelope!.id,
-                              amount: amount,
-                            );
-                            if (context.mounted) Navigator.pop(context);
-                          }
-                        },
-                ),
-              ],
-            ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
 
-  void _confirmPayment(BuildContext context, WidgetRef ref, BillModel bill) {
-    final amountController = TextEditingController(
-      text: bill.amount > 0 ? bill.amount.toStringAsFixed(2) : '',
-    );
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
-        title: WidgetText(
-          text: 'Pay ${bill.name}',
-          fontWeight: FontWeight.bold,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            WidgetText(
-              text: 'Enter the actual amount paid:',
-              fontSize: 12.sp,
-              textColor: Colors.grey,
-            ),
+          // Mark as Paid button (only for pending)
+          if (isPending) ...[
             SizedBox(height: 12.h),
-            WidgetTextField(
-              controller: amountController,
-              hintText: '0.00',
-              prefixText: '₱ ',
-              inputFormatters: [CurrencyInputFormatter()],
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              iconData: Ionicons.cash_outline,
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _showMarkAsPaidModal(envelope),
+                icon: Icon(Ionicons.checkmark_circle_outline, size: 18.sp),
+                label: const Text('Mark as Paid'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+              ),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () async {
-              final amount = CurrencyInputFormatter.parse(amountController.text);
-              if (amount <= 0) return;
-              Navigator.pop(context);
-              final service = ref.read(billServiceProvider);
-              if (service != null) {
-                await service.payBill(bill: bill, actualAmount: amount);
-              }
-            },
-            child: const WidgetText(text: 'Confirm', textColor: Colors.white),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, WidgetRef ref, BillModel bill) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Bill'),
-        content: Text('Delete "${bill.name}"? This cannot be undone.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              final service = ref.read(billServiceProvider);
-              if (service != null) {
-                await service.deleteBill(
-                  billId: bill.id,
-                  envelopeId: bill.envelopeId,
-                  amount: bill.paidAmount,
-                  isPaid: bill.isPaid,
-                );
-              }
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
         ],
       ),
     );
