@@ -87,13 +87,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
         error: (err, stack) => _buildBody(null),
         data: (data) => _buildBody(data),
       ),
-      floatingActionButton: _buildButton(context),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 
   Widget _buildBody(OnboardingModel? data) {
     return SingleChildScrollView(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+      ),
       child: SafeArea(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
@@ -105,6 +106,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                 _buildImage(data?.imageUrl ?? IconRoutes.forgotPasswordIcon),
                 _buildHeader(data),
                 _buildForms(),
+                _buildButton(context),
               ],
             ),
           ),
@@ -148,14 +150,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   }
 
   Widget _buildButton(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: AppSizes.defaultPaddingh),
-      child: WidgetButton(
-        text: _isLoading ? 'Submitting...' : 'Submit',
-        textColor: Colors.white,
-        onPressed: _isLoading ? () {} : _handlePasswordReset,
-        color: _isLoading ? Colors.grey : AppColors.primary,
-      ),
+    return WidgetButton(
+      text: _isLoading ? 'Submitting...' : 'Submit',
+      textColor: Colors.white,
+      onPressed: _isLoading ? () {} : _handlePasswordReset,
+      color: _isLoading ? Colors.grey : AppColors.primary,
     );
   }
 }
