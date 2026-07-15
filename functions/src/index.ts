@@ -12,3 +12,4 @@ export * from "./envelope_reset";
 export * from "./spending_prediction";
 export * from "./recurring_expenses";
 export * from "./unionbank";
+export * from "./account_lock";

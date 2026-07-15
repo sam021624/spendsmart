@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -42,6 +43,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       await ref
           .read(authServiceProvider)
           .sendPasswordReset(emailController.text.trim());
+
+      // Unlock account via cloud function
+      final email = emailController.text.trim();
+      try {
+        final callable = FirebaseFunctions.instance.httpsCallable('unlockAccountByEmail');
+        await callable.call({'email': email});
+      } catch (e) {
+        debugPrint('[ForgotPassword] Failed to unlock account: $e');
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

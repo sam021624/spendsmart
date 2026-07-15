@@ -1,5 +1,4 @@
-import 'dart:async';
-
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -40,122 +39,22 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _rememberMe = false;
   bool _biometricsEnabled = false;
 
-  // Cooldown state
   int _failedAttempts = 0;
-  bool _isLockedOut = false;
-  Duration _cooldownRemaining = Duration.zero;
-  Timer? _cooldownTimer;
 
   static const String _rememberMeKey = 'rememberMe';
   static const String _emailKey = 'savedEmail';
   static const String _passwordKey = 'savedPassword';
-
-  // Cooldown persistence keys
-  static const String _failedAttemptsKey = 'failedLoginAttempts';
-  static const String _lockoutEndKey = 'loginLockoutEnd';
 
   @override
   void initState() {
     super.initState();
     _loadSavedCredentials();
     _checkBiometrics();
-    _restoreCooldownState();
   }
 
   @override
   void dispose() {
-    _cooldownTimer?.cancel();
     super.dispose();
-  }
-
-  /// Returns the cooldown duration based on how many times the user
-  /// has been locked out. First lockout (after 3 fails) = 2 min,
-  /// second lockout (after next fail) = 5 min, then keeps doubling.
-  Duration _getCooldownDuration() {
-    // Number of times the user has hit a lockout threshold
-    // First lockout triggers at 3 attempts, subsequent at each additional fail
-    if (_failedAttempts <= 3) return const Duration(minutes: 2);
-    if (_failedAttempts == 4) return const Duration(minutes: 5);
-    // Escalate: 10, 20, 40... minutes for continued failures
-    final escalation = _failedAttempts - 4;
-    return Duration(minutes: 10 * (1 << (escalation - 1)).clamp(1, 64));
-  }
-
-  Future<void> _restoreCooldownState() async {
-    final prefs = await SharedPreferences.getInstance();
-    _failedAttempts = prefs.getInt(_failedAttemptsKey) ?? 0;
-    final lockoutEndMs = prefs.getInt(_lockoutEndKey) ?? 0;
-
-    if (lockoutEndMs > 0) {
-      final lockoutEnd = DateTime.fromMillisecondsSinceEpoch(lockoutEndMs);
-      final now = DateTime.now();
-      if (now.isBefore(lockoutEnd)) {
-        _startCooldownTimer(lockoutEnd.difference(now));
-      } else {
-        // Lockout expired, clear persisted lockout time
-        await prefs.remove(_lockoutEndKey);
-      }
-    }
-  }
-
-  Future<void> _persistCooldownState(Duration cooldown) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_failedAttemptsKey, _failedAttempts);
-    final lockoutEnd = DateTime.now().add(cooldown);
-    await prefs.setInt(_lockoutEndKey, lockoutEnd.millisecondsSinceEpoch);
-  }
-
-  Future<void> _clearCooldownState() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_failedAttemptsKey);
-    await prefs.remove(_lockoutEndKey);
-  }
-
-  void _startCooldownTimer(Duration duration) {
-    setState(() {
-      _isLockedOut = true;
-      _cooldownRemaining = duration;
-    });
-
-    _cooldownTimer?.cancel();
-    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      setState(() {
-        _cooldownRemaining -= const Duration(seconds: 1);
-        if (_cooldownRemaining.inSeconds <= 0) {
-          _isLockedOut = false;
-          _cooldownRemaining = Duration.zero;
-          timer.cancel();
-        }
-      });
-    });
-  }
-
-  void _handleFailedAttempt() {
-    _failedAttempts++;
-    if (_failedAttempts >= 3) {
-      final cooldown = _getCooldownDuration();
-      _persistCooldownState(cooldown);
-      _startCooldownTimer(cooldown);
-    } else {
-      // Just persist the attempt count
-      SharedPreferences.getInstance().then((prefs) {
-        prefs.setInt(_failedAttemptsKey, _failedAttempts);
-      });
-    }
-  }
-
-  void _resetFailedAttempts() {
-    _failedAttempts = 0;
-    _cooldownTimer?.cancel();
-    _isLockedOut = false;
-    _cooldownRemaining = Duration.zero;
-    _clearCooldownState();
-  }
-
-  String _formatCooldown(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
   Future<void> _checkBiometrics() async {
@@ -218,17 +117,50 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> submitLogin(BuildContext context) async {
-    if (_isLockedOut) return;
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _isLoading = true);
 
+      final email = emailController.text.trim();
+
+      // Check if account is locked via cloud function
+      try {
+        final checkCallable =
+            FirebaseFunctions.instance.httpsCallable('checkAccountStatus');
+        final checkResult = await checkCallable.call({'email': email});
+        final isLocked = checkResult.data['isLocked'] as bool? ?? false;
+
+        if (isLocked) {
+          setState(() => _isLoading = false);
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Account Locked",
+              message:
+                  "Your account has been locked due to too many failed attempts. Please reset your password to unlock.",
+            );
+          }
+          return;
+        }
+      } catch (e) {
+        // If check fails, allow login attempt
+        debugPrint('[SignIn] Account status check failed: $e');
+      }
+
       final user = await AuthService().login(
-        emailController.text.trim(),
+        email,
         passwordController.text.trim(),
       );
 
       if (user != null) {
-        _resetFailedAttempts();
+        _failedAttempts = 0;
+        // Reactivate account via cloud function
+        try {
+          final callable =
+              FirebaseFunctions.instance.httpsCallable('unlockAccount');
+          await callable.call();
+        } catch (e) {
+          debugPrint('[SignIn] Failed to unlock account: $e');
+        }
         await _saveOrClearCredentials();
         if (mounted) {
           WidgetSnackbar.showSuccess(
@@ -239,16 +171,36 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           context.pushAndClear(const NavigationScreen());
         }
       } else {
-        _handleFailedAttempt();
+        _failedAttempts++;
         setState(() => _isLoading = false);
-        if (mounted) {
-          WidgetSnackbar.showError(
-            context: context,
-            title: "Login Failed",
-            message: _isLockedOut
-                ? "Too many failed attempts. Try again in ${_formatCooldown(_cooldownRemaining)}."
-                : "Please check your credentials and try again. (${3 - _failedAttempts} attempt${3 - _failedAttempts == 1 ? '' : 's'} remaining)",
-          );
+
+        if (_failedAttempts >= 3) {
+          // Lock the account via cloud function
+          try {
+            final callable =
+                FirebaseFunctions.instance.httpsCallable('lockAccount');
+            await callable.call({'email': email});
+          } catch (e) {
+            debugPrint('[SignIn] Failed to lock account: $e');
+          }
+
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Account Locked",
+              message:
+                  "Account locked due to too many failed attempts. Please reset your password to unlock.",
+            );
+          }
+        } else {
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Login Failed",
+              message:
+                  "Please check your credentials and try again. (${3 - _failedAttempts} attempt${3 - _failedAttempts == 1 ? '' : 's'} remaining)",
+            );
+          }
         }
       }
     }
@@ -265,6 +217,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (!mounted) return;
 
       if (user != null) {
+        // Reactivate account on successful OAuth login
+        _failedAttempts = 0;
+        try {
+          final callable = FirebaseFunctions.instance.httpsCallable('unlockAccount');
+          await callable.call();
+        } catch (e) {
+          debugPrint('[SignIn] Failed to unlock account: $e');
+        }
+
         if (isNewUser) {
           context.pushAndClear(
             CompleteProfileScreen(
@@ -386,18 +347,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Widget _buildButtons() {
-    final bool loginDisabled = _isLoading || _isLockedOut;
-
     return Column(
       children: [
         WidgetButton(
-          text: _isLockedOut
-              ? 'Try again in ${_formatCooldown(_cooldownRemaining)}'
-              : _isLoading
-                  ? 'Signing In...'
-                  : 'Sign In',
-          onPressed: loginDisabled ? null : () => submitLogin(context),
-          color: _isLockedOut ? AppColors.grey : AppColors.primary,
+          text: _isLoading ? 'Signing In...' : 'Sign In',
+          onPressed: _isLoading ? null : () => submitLogin(context),
+          color: AppColors.primary,
           textColor: Colors.white,
         ),
         SizedBox(height: 16.h),
