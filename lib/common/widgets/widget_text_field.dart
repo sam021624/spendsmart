@@ -21,6 +21,7 @@ class WidgetTextField extends StatefulWidget {
     this.prefixText,
     this.focusNode,
     this.maxValue,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
@@ -37,6 +38,7 @@ class WidgetTextField extends StatefulWidget {
   final String? prefixText;
   final FocusNode? focusNode;
   final double? maxValue;
+  final bool enabled;
 
   @override
   State<WidgetTextField> createState() => _WidgetTextFieldState();
@@ -70,6 +72,7 @@ class _WidgetTextFieldState extends State<WidgetTextField> {
       focusNode: widget.focusNode,
       keyboardType: widget.keyboardType,
       obscureText: _isObscure,
+      enabled: widget.enabled,
       maxLength:
           widget.keyboardType == TextInputType.number ||
               widget.keyboardType ==

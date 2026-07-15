@@ -72,10 +72,16 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
   }
 
   bool _isCallbackUrl(String url) {
-    return url.contains('bank-callback') ||
-        url.contains('partners/sb/v1/redirect') ||
-        url.contains('ubp/uat/v1/redirect') ||
-        url.contains('getpostman.com/oauth2/callback');
+    // Only match the redirect URL when it's the actual path, not when it
+    // appears as an encoded query parameter in the authorization URL.
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+
+    final path = uri.path;
+    return path.contains('bank-callback') ||
+        path.contains('partners/sb/v1/redirect') ||
+        path.contains('ubp/uat/v1/redirect') ||
+        path.contains('getpostman.com/oauth2/callback');
   }
 
   void _handleCallback(String url) {
@@ -100,15 +106,16 @@ class _BankLoginWebViewState extends State<BankLoginWebView> {
   void _checkForCallback(String url) {
     // Check if the URL is a callback/redirect URL with auth code
     // UnionBank redirects to their redirect URL with ?code=xxx
-    if (!url.contains('bank-callback') &&
-        !url.contains('partners/sb/v1/redirect') &&
-        !url.contains('ubp/uat/v1/redirect') &&
-        !url.contains('getpostman.com/oauth2/callback')) {
-      return;
-    }
-
     final uri = Uri.tryParse(url);
     if (uri == null) return;
+
+    final path = uri.path;
+    if (!path.contains('bank-callback') &&
+        !path.contains('partners/sb/v1/redirect') &&
+        !path.contains('ubp/uat/v1/redirect') &&
+        !path.contains('getpostman.com/oauth2/callback')) {
+      return;
+    }
 
     final code = uri.queryParameters['code'];
     final error = uri.queryParameters['error'];

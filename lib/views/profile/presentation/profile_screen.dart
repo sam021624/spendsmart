@@ -21,7 +21,7 @@ import 'package:spendsmart/views/profile/presentation/appearance_settings_screen
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
-import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/contact_support_screen.dart';
 import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
@@ -140,13 +140,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
 
               SizedBox(height: 4.h),
-              const Align(
-                alignment: Alignment.topLeft,
-                child: WidgetText(
-                  text: "Preferences",
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
               _buildPreferencesTab(
                 context,
                 ref,
@@ -177,7 +170,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final trialDaysLeft = user?.trialDaysLeft ?? 0;
 
     return Column(
-      spacing: 8.h,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Deletion scheduled warning banner
         if (isDeletionScheduled)
@@ -228,6 +221,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           ),
+
+        if (isDeletionScheduled) SizedBox(height: 12.h),
+
+        // --- Preferences Section ---
+        _buildSectionHeader("Preferences"),
         _buildSettingsTile(
           icon: Ionicons.notifications_outline,
           title: "Notifications",
@@ -246,30 +244,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: "Dark Mode & Themes",
           onTap: () => context.navigateTo(const AppearanceSettingsScreen()),
         ),
-        _buildSettingsTile(
-          icon: Ionicons.help_circle_outline,
-          title: "Support",
-          subtitle: "Chat with us",
-          onTap: () => context.navigateTo(const SupportSettingsScreen()),
-        ),
-        _buildSettingsTile(
-          icon: Ionicons.time_outline,
-          title: "Activity Log",
-          subtitle: "View your recent actions",
-          onTap: () => context.navigateTo(const ActivityLogScreen()),
-        ),
-        _buildSettingsTile(
-          icon: Ionicons.receipt_outline,
-          title: "Payment History",
-          subtitle: "View your subscription transactions",
-          onTap: () => context.navigateTo(const PaymentHistoryScreen()),
-        ),
-        _buildSettingsTile(
-          icon: Ionicons.document_text_outline,
-          title: "Terms & Conditions",
-          subtitle: "Terms of Service and Privacy Policy",
-          onTap: () => showTermsAndConditionsModal(context),
-        ),
+
+        SizedBox(height: 20.h),
+
+        // --- Subscription Section ---
+        _buildSectionHeader("Subscription"),
         _buildSettingsTile(
           icon: isPremium ? Ionicons.star : Ionicons.star_outline,
           iconColor: Colors.amber,
@@ -282,6 +261,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               : "Unlock all features",
           onTap: isPremium ? null : () => handleGoPremium(context),
         ),
+        _buildSettingsTile(
+          icon: Ionicons.receipt_outline,
+          title: "Payment History",
+          subtitle: "View your subscription transactions",
+          onTap: () => context.navigateTo(const PaymentHistoryScreen()),
+        ),
+
+        SizedBox(height: 20.h),
+
+        // --- More Info & Support Section ---
+        _buildSectionHeader("More Info & Support"),
+        _buildSettingsTile(
+          icon: Ionicons.help_circle_outline,
+          title: "Support",
+          subtitle: "Chat with us",
+          onTap: () => context.navigateTo(const ContactSupportScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.time_outline,
+          title: "Activity Log",
+          subtitle: "View your recent actions",
+          onTap: () => context.navigateTo(const ActivityLogScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.document_text_outline,
+          title: "Terms & Conditions",
+          subtitle: "Terms of Service and Privacy Policy",
+          onTap: () => showTermsAndConditionsModal(context),
+        ),
+
+        SizedBox(height: 20.h),
+
+        // --- Danger Zone Section ---
+        _buildSectionHeader("Account"),
         _buildSettingsTile(
           icon: Ionicons.refresh_outline,
           iconColor: Colors.orange,
@@ -318,6 +331,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => _showLogoutDialog(context, ref),
         ),
       ],
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 4.h),
+      child: WidgetText(
+        text: title,
+        fontSize: 14.sp,
+        fontWeight: FontWeight.bold,
+        textColor: Colors.grey,
+      ),
     );
   }
 
@@ -440,17 +465,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     VoidCallback? onTap,
   }) {
     final defaultColor = Theme.of(context).colorScheme.onSurface;
-    return ListTile(
-      leading: Icon(icon, color: iconColor ?? defaultColor),
-      title: WidgetText(
-        text: title,
-        fontSize: 12.sp,
-        fontWeight: FontWeight.bold,
-        textColor: titleColor ?? defaultColor,
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: ListTile(
+        leading: Icon(icon, color: iconColor ?? defaultColor),
+        title: WidgetText(
+          text: title,
+          fontSize: 12.sp,
+          fontWeight: FontWeight.bold,
+          textColor: titleColor ?? defaultColor,
+        ),
+        subtitle: WidgetText(text: subtitle, fontSize: 10.sp),
+        trailing: const Icon(Icons.chevron_right, size: 20),
+        onTap: onTap,
       ),
-      subtitle: WidgetText(text: subtitle, fontSize: 10.sp),
-      trailing: const Icon(Icons.chevron_right, size: 20),
-      onTap: onTap,
     );
   }
 }
