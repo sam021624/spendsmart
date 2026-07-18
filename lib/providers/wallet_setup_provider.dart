@@ -29,7 +29,10 @@ class WalletSetupState {
 // ---------------------------------------------------------------------------
 
 class WalletSetupNotifier extends StateNotifier<WalletSetupState> {
-  WalletSetupNotifier() : super(const WalletSetupState());
+  WalletSetupNotifier()
+      : super(const WalletSetupState(
+          selectedWallets: {WalletType.cash: null},
+        ));
 
   /// Toggles a wallet template selection on/off.
   /// Adding sets balance to null; removing clears the balance and any error.

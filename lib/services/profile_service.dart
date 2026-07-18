@@ -24,19 +24,13 @@ class ProfileService {
     final db = FirebaseFirestore.instance;
 
     try {
-      // Re-authenticate before scheduling (required by Firebase for sensitive ops)
+      // Re-authenticate for email/password users only.
+      // Google users are already authenticated via OAuth session.
       final providers = firebaseUser.providerData
           .map((p) => p.providerId)
           .toList();
 
-      if (providers.contains('google.com')) {
-        final googleUser = await GoogleSignIn.instance.authenticate();
-        final googleAuth = googleUser.authentication;
-        final credential = GoogleAuthProvider.credential(
-          idToken: googleAuth.idToken,
-        );
-        await firebaseUser.reauthenticateWithCredential(credential);
-      } else if (providers.contains('password') && password != null) {
+      if (providers.contains('password') && password != null) {
         final credential = EmailAuthProvider.credential(
           email: firebaseUser.email!,
           password: password,
@@ -68,10 +62,11 @@ class ProfileService {
         WidgetSnackbar.showError(context: context, message: msg);
       }
     } catch (e) {
+      debugPrint('[ProfileService] scheduleAccountDeletion error: $e');
       if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: "Something went wrong. Please try again.",
+          message: "Something went wrong: $e",
         );
       }
     }
