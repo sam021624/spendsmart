@@ -8,6 +8,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
@@ -217,21 +218,21 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               envelopesAsync.when(
                 data: (envelopes) {
                   final user = ref.watch(userDataProvider).value;
-                  final income = user?.monthlyIncome ?? 0.0;
+                  final totalBalance = ref.watch(totalAvailableProvider);
                   final savings = user?.totalSavings ?? 0.0;
-                  if (income <= 0 && envelopes.isEmpty) {
+                  if (totalBalance <= 0 && envelopes.isEmpty) {
                     return _buildEmptyState(
-                      "No budget data yet. Set your monthly income and add envelopes to see allocation.",
+                      "No budget data yet. Add a wallet and create envelopes to see allocation.",
                     );
                   }
-                  if (income <= 0) {
+                  if (envelopes.isEmpty) {
                     return _buildEmptyState(
-                      "Set your monthly income in the Profile screen to see budget allocation.",
+                      "Create envelopes to see how your budget is allocated.",
                     );
                   }
                   return _buildBudgetAllocationChart(
                     envelopes,
-                    income,
+                    totalBalance,
                     savings,
                   );
                 },
