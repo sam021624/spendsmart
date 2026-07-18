@@ -179,8 +179,8 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
                   ),
                   child: onboardingState.isCompleting
                       ? SizedBox(
-                          width: 20.w,
-                          height: 20.h,
+                          width: 18,
+                          height: 18,
                           child: const CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,

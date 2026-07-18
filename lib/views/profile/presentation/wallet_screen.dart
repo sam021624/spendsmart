@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
@@ -138,6 +139,19 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   // ---------------------------------------------------------------------------
 
   void _showDeleteConfirmation(WalletModel wallet) {
+    final allWallets = ref.read(walletsStreamProvider).value ?? [];
+    final otherWallets = allWallets.where((w) => w.id != wallet.id).toList();
+    final hasBalance = wallet.balance > 0;
+
+    // If wallet has balance and there are other wallets, show transfer option
+    if (hasBalance && otherWallets.isNotEmpty) {
+      _showDeleteWithTransferModal(wallet, otherWallets);
+    } else {
+      _showSimpleDeleteDialog(wallet);
+    }
+  }
+
+  void _showSimpleDeleteDialog(WalletModel wallet) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -157,24 +171,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
-              try {
-                await ref
-                    .read(walletNotifierProvider.notifier)
-                    .deleteWallet(wallet.id);
-                if (mounted) {
-                  WidgetSnackbar.showSuccess(
-                    context: this.context,
-                    message: '"${wallet.name}" deleted.',
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  WidgetSnackbar.showError(
-                    context: this.context,
-                    message: 'Failed to delete wallet.',
-                  );
-                }
-              }
+              await _performDelete(wallet);
             },
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             child: WidgetText(
@@ -186,6 +183,213 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ],
       ),
     );
+  }
+
+  void _showDeleteWithTransferModal(
+    WalletModel wallet,
+    List<WalletModel> otherWallets,
+  ) {
+    WalletModel? selectedWallet;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) => Padding(
+            padding: EdgeInsets.only(
+              left: 20.w,
+              right: 20.w,
+              top: 20.h,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetText(
+                  text: 'Delete "${wallet.name}"',
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 8.h),
+                WidgetText(
+                  text:
+                      'This wallet has a balance of ${formatPeso(wallet.balance)}. Would you like to transfer it to another wallet before deleting?',
+                  fontSize: 13.sp,
+                  textColor: Colors.grey,
+                ),
+                SizedBox(height: 16.h),
+
+                // Transfer destination
+                WidgetText(
+                  text: 'Transfer balance to:',
+                  fontSize: 13.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+                SizedBox(height: 8.h),
+                Wrap(
+                  spacing: 8.w,
+                  runSpacing: 8.h,
+                  children: otherWallets.map((w) {
+                    final isSelected = selectedWallet?.id == w.id;
+                    return GestureDetector(
+                      onTap: () =>
+                          setModalState(() => selectedWallet = w),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary.withValues(alpha: 0.15)
+                              : Theme.of(this.context)
+                                  .colorScheme
+                                  .surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.transparent,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Ionicons.wallet_outline,
+                              size: 16.sp,
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : Colors.grey,
+                            ),
+                            SizedBox(width: 6.w),
+                            WidgetText(
+                              text: w.name,
+                              fontSize: 12.sp,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              textColor:
+                                  isSelected ? AppColors.primary : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                SizedBox(height: 20.h),
+
+                // Transfer & Delete button
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: selectedWallet == null
+                        ? null
+                        : () async {
+                            Navigator.pop(context);
+                            await _transferAndDelete(
+                                wallet, selectedWallet!);
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: WidgetText(
+                      text: 'Transfer & Delete',
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w600,
+                      textColor: Colors.white,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                // Delete without transferring
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: () async {
+                      Navigator.pop(context);
+                      await _performDelete(wallet);
+                    },
+                    child: WidgetText(
+                      text: 'Delete without transferring',
+                      fontSize: 13.sp,
+                      textColor: Colors.red,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _transferAndDelete(
+      WalletModel source, WalletModel destination) async {
+    try {
+      final walletService = ref.read(walletServiceProvider);
+      if (walletService == null) return;
+
+      // Transfer balance to destination wallet
+      await walletService.transferBetweenWallets(
+        fromWalletId: source.id,
+        toWalletId: destination.id,
+        amount: source.balance,
+        fee: 0,
+        description: '${source.name} Transfer',
+        date: DateTime.now(),
+        fromCurrentBalance: source.balance,
+      );
+
+      // Delete the wallet
+      await ref.read(walletNotifierProvider.notifier).deleteWallet(source.id);
+
+      if (mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message:
+              '${formatPeso(source.balance)} transferred to ${destination.name}. "${source.name}" deleted.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Failed: $e',
+        );
+      }
+    }
+  }
+
+  Future<void> _performDelete(WalletModel wallet) async {
+    try {
+      await ref.read(walletNotifierProvider.notifier).deleteWallet(wallet.id);
+      if (mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: '"${wallet.name}" deleted.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Failed to delete wallet.',
+        );
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -688,8 +892,8 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
                 ),
                 child: _isSubmitting
                     ? SizedBox(
-                        width: 20.w,
-                        height: 20.h,
+                        width: 18,
+                        height: 18,
                         child: const CircularProgressIndicator(
                           strokeWidth: 2,
                           color: Colors.white,
@@ -904,8 +1108,8 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
                 ),
                 child: _isSubmitting
                     ? SizedBox(
-                        width: 20.w,
-                        height: 20.h,
+                        width: 18,
+                        height: 18,
                         child: const CircularProgressIndicator(
                           strokeWidth: 2,
                           color: Colors.white,

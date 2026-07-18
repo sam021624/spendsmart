@@ -231,9 +231,9 @@ class _UnionBankDashboardScreenState
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.r)),
                     ),
                     child: isSubmitting
-                        ? SizedBox(
-                            width: 20.w, height: 20.h,
-                            child: const CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        ? const SizedBox(
+                            width: 18, height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
                         : WidgetText(
                             text: 'Send Transfer',

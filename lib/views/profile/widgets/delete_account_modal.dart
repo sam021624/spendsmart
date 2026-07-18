@@ -174,8 +174,8 @@ void _showPasswordScheduleDialog(BuildContext context, WidgetRef ref) {
                   },
             child: isLoading
                 ? SizedBox(
-                    width: 16.w,
-                    height: 16.h,
+                    width: 18,
+                    height: 18,
                     child: const CircularProgressIndicator(
                       strokeWidth: 2,
                       color: Colors.white,
