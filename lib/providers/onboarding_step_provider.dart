@@ -114,6 +114,7 @@ class OnboardingStepNotifier extends StateNotifier<OnboardingStepState> {
       for (final template in envelopeTemplates) {
         final docRef = envelopesCollection.doc();
         batch.set(docRef, {
+          'id': docRef.id,
           'name': template['name'] as String,
           'budgetAmount': 0.0,
           'remainingAmount': 0.0,

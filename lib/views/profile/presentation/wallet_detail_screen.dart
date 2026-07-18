@@ -181,64 +181,39 @@ class WalletDetailScreen extends ConsumerWidget {
     final iconColor = isIncome ? Colors.green : Colors.red;
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: 12.h),
-      child: Row(
-        children: [
-          // Type icon
-          Container(
-            width: 36.w,
-            height: 36.h,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child: Icon(icon, size: 18.sp, color: iconColor),
-          ),
-          SizedBox(width: 12.w),
-
-          // Description and date
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetText(
-                  text: transaction.description.isNotEmpty
-                      ? transaction.description
-                      : (isIncome ? 'Income' : 'Expense'),
-                  fontSize: 14.sp,
-                  fontWeight: FontWeight.w500,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                SizedBox(height: 2.h),
-                WidgetText(
-                  text: DateFormat('MMM d, yyyy').format(transaction.date),
-                  fontSize: 11.sp,
-                  textColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-
-          // Formatted amount
-          WidgetText(
-            text: _formatTransactionAmount(transaction),
-            fontSize: 14.sp,
-            fontWeight: FontWeight.w600,
-            textColor: _amountColor(transaction),
-          ),
-          SizedBox(width: 8.w),
-
-          // Delete icon
-          GestureDetector(
-            onTap: () => _confirmAndDeleteTransaction(context, ref, transaction),
-            child: Icon(
-              Ionicons.trash_outline,
-              size: 18.sp,
-              color: Colors.grey.shade400,
-            ),
-          ),
-        ],
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: ListTile(
+        onLongPress: () => _confirmAndDeleteTransaction(context, ref, transaction),
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: 12.w,
+          vertical: 4.h,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        tileColor: Theme.of(context).cardColor,
+        leading: CircleAvatar(
+          backgroundColor: iconColor.withValues(alpha: 0.1),
+          child: Icon(icon, color: iconColor, size: 20),
+        ),
+        title: WidgetText(
+          text: transaction.description.isNotEmpty
+              ? transaction.description
+              : (isIncome ? 'Income' : 'Expense'),
+          fontWeight: FontWeight.w600,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: WidgetText(
+          text: DateFormat('MMM d, yyyy').format(transaction.date),
+          fontSize: 12.sp,
+          textColor: Colors.grey,
+        ),
+        trailing: WidgetText(
+          text: _formatTransactionAmount(transaction),
+          textColor: _amountColor(transaction),
+          fontWeight: FontWeight.bold,
+        ),
       ),
     );
   }

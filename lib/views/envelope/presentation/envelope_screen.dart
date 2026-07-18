@@ -16,7 +16,6 @@ import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
 import 'package:spendsmart/views/notifications/notifications_screen.dart';
-import 'package:spendsmart/views/recurring_expenses/recurring_expenses_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/envelope_transfer_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/fund_envelope_modal.dart';
@@ -371,6 +370,17 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       onChanged: (_) => setModalState(() {}),
                       maxValue: 999999999,
                     ),
+                    // Inline error when amount exceeds balance
+                    if (amountController.text.isNotEmpty &&
+                        CurrencyInputFormatter.parse(amountController.text) > unallocated)
+                      Padding(
+                        padding: EdgeInsets.only(top: 6.h),
+                        child: WidgetText(
+                          text: 'Exceeds Ready to Assign (${formatPeso(unallocated)} available)',
+                          fontSize: 11.sp,
+                          textColor: Colors.red,
+                        ),
+                      ),
                     SizedBox(height: 20.h),
 
                     // Save button
@@ -378,20 +388,12 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       text: 'Create Envelope',
                       onPressed: (selectedCategory == null ||
                               amountController.text.isEmpty ||
-                              (selectedCategory == 'Other' && customNameController.text.trim().isEmpty))
+                              (selectedCategory == 'Other' && customNameController.text.trim().isEmpty) ||
+                              CurrencyInputFormatter.parse(amountController.text) <= 0 ||
+                              CurrencyInputFormatter.parse(amountController.text) > unallocated)
                           ? null
                           : () async {
                               final amount = CurrencyInputFormatter.parse(amountController.text);
-                              if (amount <= 0) return;
-
-                              if (amount > unallocated) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Insufficient Ready to Assign balance.'),
-                                  ),
-                                );
-                                return;
-                              }
 
                               final name = selectedCategory == 'Other'
                                   ? customNameController.text.trim()
@@ -483,8 +485,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                         .where((e) => e.classification == 'wants' && e.type != 'bill')
                         .toList(),
                   ),
-                  SizedBox(height: 16.h),
-                  _buildRecurringExpensesEntry(),
                   SizedBox(height: 16.h),
                   _buildAITip(ref),
                 ],
@@ -640,7 +640,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     final progress = envelope.budgetAmount > 0
         ? (spentAmount / envelope.budgetAmount).clamp(0.0, 1.0)
         : 0.0;
-    final remaining = envelope.remainingAmount.clamp(0.0, double.infinity);
+    final remaining = envelope.remainingAmount;
+    final isOverspent = remaining < 0;
 
     return InkWell(
       onTap: () {
@@ -734,8 +735,10 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 8.h,
-                backgroundColor: Colors.blue.withValues(alpha: 0.2),
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                backgroundColor: (isOverspent ? Colors.red : Colors.blue).withValues(alpha: 0.2),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  isOverspent ? Colors.red : Colors.blue,
+                ),
               ),
             ),
             SizedBox(height: 8.h),
@@ -744,71 +747,12 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: WidgetText(
-                text: "${formatPeso(remaining)} left",
+                text: isOverspent
+                    ? "Overspent by ${formatPeso(remaining.abs())}"
+                    : "${formatPeso(remaining)} left",
                 fontSize: 12.sp,
-                textColor: Colors.grey,
+                textColor: isOverspent ? Colors.red : Colors.grey,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRecurringExpensesEntry() {
-    return InkWell(
-      onTap: () => context.navigateTo(const RecurringExpensesScreen()),
-      borderRadius: BorderRadius.circular(16.r),
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16.r),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40.w,
-              height: 40.w,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12.r),
-              ),
-              child: Icon(
-                Ionicons.repeat_outline,
-                size: 20.sp,
-                color: AppColors.primary,
-              ),
-            ),
-            SizedBox(width: 12.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  WidgetText(
-                    text: "Recurring Expenses",
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  SizedBox(height: 2.h),
-                  WidgetText(
-                    text: "Manage auto-deducting subscriptions & bills",
-                    fontSize: 11.sp,
-                    textColor: Colors.grey,
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Ionicons.chevron_forward_outline,
-              size: 18.sp,
-              color: Colors.grey,
             ),
           ],
         ),

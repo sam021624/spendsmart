@@ -27,7 +27,11 @@ class EnvelopeService {
 
           return snapshot.docs.map((doc) {
             debugPrint("DEBUG: Doc Data: ${doc.data()}");
-            return EnvelopeModel.fromMap(doc.data());
+            final data = doc.data();
+            if ((data['id'] as String? ?? '').isEmpty) {
+              data['id'] = doc.id;
+            }
+            return EnvelopeModel.fromMap(data);
           }).toList();
         });
   }

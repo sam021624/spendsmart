@@ -34,7 +34,7 @@ final unallocatedBalanceProvider = Provider<double>((ref) {
       .fold(0.0, (sum, w) => sum + w.balance);
 
   final totalEnvelopeRemaining =
-      envelopes.fold(0.0, (sum, e) => sum + e.remainingAmount);
+      envelopes.fold(0.0, (sum, e) => sum + e.remainingAmount.clamp(0.0, double.infinity));
   final totalGoals = goals.fold(0.0, (sum, g) => sum + g.currentAmount);
   final vault = user?.totalSavings ?? 0.0;
 
