@@ -5,6 +5,7 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
+import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -41,6 +42,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
   void _showCreateBillEnvelopeModal() {
     final amountController = TextEditingController();
     final nameController = TextEditingController();
+    DateTime? selectedDueDate;
 
     showModalBottomSheet(
       context: context,
@@ -150,6 +152,58 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       onChanged: (_) => setModalState(() {}),
                       maxValue: 999999999,
                     ),
+                    SizedBox(height: 16.h),
+
+                    // Due date picker
+                    GestureDetector(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: selectedDueDate ?? DateTime.now(),
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime(2030),
+                          helpText: 'Select Due Date',
+                        );
+                        if (picked != null) {
+                          setModalState(() => selectedDueDate = picked);
+                        }
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 14.w, vertical: 14.h),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(
+                            color: Theme.of(context).brightness ==
+                                    Brightness.dark
+                                ? Colors.grey.shade600
+                                : Colors.grey.shade400,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Ionicons.calendar_outline,
+                              size: 20.sp,
+                              color: selectedDueDate != null
+                                  ? AppColors.primary
+                                  : Colors.grey,
+                            ),
+                            SizedBox(width: 12.w),
+                            WidgetText(
+                              text: selectedDueDate != null
+                                  ? 'Due: ${formatDate(selectedDueDate!)}'
+                                  : 'Set due date (optional)',
+                              fontSize: 14.sp,
+                              textColor: selectedDueDate != null
+                                  ? null
+                                  : Colors.grey,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     SizedBox(height: 20.h),
 
                     // Save button
@@ -183,6 +237,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                                   category: 'Bills',
                                   classification: 'needs',
                                   resetPeriod: 'monthly',
+                                  dueDate: selectedDueDate,
                                 );
                                 if (context.mounted) Navigator.pop(context);
                               }
@@ -733,6 +788,32 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       fontSize: 12.sp,
                       textColor: isPending ? Colors.grey : Colors.green,
                     ),
+                    if (isPending && envelope.dueDate != null) ...[
+                      SizedBox(height: 2.h),
+                      WidgetText(
+                        text: 'Due: ${formatDate(envelope.dueDate!)}',
+                        fontSize: 11.sp,
+                        textColor: Colors.orange,
+                      ),
+                    ],
+                    if (!isPending) ...[
+                      if (envelope.paidAt != null) ...[
+                        SizedBox(height: 2.h),
+                        WidgetText(
+                          text: 'Paid on: ${formatDate(envelope.paidAt!)}',
+                          fontSize: 11.sp,
+                          textColor: Colors.green,
+                        ),
+                      ],
+                      if (envelope.dueDate != null) ...[
+                        SizedBox(height: 2.h),
+                        WidgetText(
+                          text: 'Due: ${formatDate(envelope.dueDate!)}',
+                          fontSize: 11.sp,
+                          textColor: Colors.grey,
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),

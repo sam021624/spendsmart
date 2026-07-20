@@ -430,6 +430,7 @@ class EnvelopeService {
       'remainingAmount': 0.0,
       'paidFromWalletId': paidFromWalletId,
       'paidWalletTransactionId': paidWalletTransactionId,
+      'paidAt': DateTime.now().toIso8601String(),
     });
   }
 
