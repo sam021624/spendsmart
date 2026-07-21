@@ -17,6 +17,7 @@ import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
 import 'package:spendsmart/views/profile/presentation/edit_profile_screen.dart';
+import 'package:spendsmart/views/profile/presentation/guides_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
@@ -272,6 +273,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
         // --- More Info & Support Section ---
         _buildSectionHeader("More Info & Support"),
+        _buildSettingsTile(
+          icon: Ionicons.book_outline,
+          title: "Guides",
+          subtitle: "Tips and tutorials for budgeting",
+          onTap: () => context.navigateTo(const GuidesScreen()),
+        ),
         _buildSettingsTile(
           icon: Ionicons.help_circle_outline,
           title: "Support",

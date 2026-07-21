@@ -27,6 +27,9 @@ const DEFAULT_USER_PROMPT_TEMPLATE = `Here is my current financial snapshot:
 📅 TIME CONTEXT
   • Day {{day}} of {{daysInMonth}} ({{monthProgress}}% through the month, {{daysLeft}} days remaining)
 
+💰 WALLET BALANCES (Total available: ₱{{totalBalance}})
+{{walletLines}}
+
 💼 ENVELOPE BUDGETS
 {{envelopeLines}}
 
@@ -100,6 +103,15 @@ export const getBudgetTip = onCall(
       amount: d.data().amount ?? 0,
     }));
 
+    // Fetch wallets
+    const walletsSnap = await admin.firestore().collection("users").doc(uid).collection("wallets").get();
+    const wallets = walletsSnap.docs.map(d => ({
+      name: d.data().name ?? "Unnamed",
+      balance: d.data().balance ?? 0,
+      type: d.data().accountClassification ?? "debit",
+      includeInBudget: d.data().includeInBudget ?? true,
+    }));
+
     // Build prompt sections
     const today = new Date();
     const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
@@ -160,6 +172,12 @@ export const getBudgetTip = onCall(
     const topSpendingLines = topSpending.map(([name, amt]) => `  • ${name}: ₱${amt.toFixed(2)}`).join("\n") || "  • No recent spending.";
     const txLines = transactions.slice(0, 10).map(t => `  • ₱${t.amount.toFixed(2)} — ${t.productName}`).join("\n") || "  • No recent transactions.";
 
+    // Wallet lines
+    const totalBalance = wallets.filter(w => w.type === "debit" && w.includeInBudget).reduce((s, w) => s + w.balance, 0);
+    const walletLines = wallets.length === 0
+      ? "  • No wallets set up."
+      : wallets.map(w => `  • ${w.name}: ₱${w.balance.toFixed(2)} (${w.type}${w.includeInBudget ? "" : ", excluded from budget"})`).join("\n");
+
     const userPrompt = userPromptTemplate
       .replace("{{day}}", String(today.getDate()))
       .replace("{{daysInMonth}}", String(daysInMonth))
@@ -170,7 +188,9 @@ export const getBudgetTip = onCall(
       .replace("{{billLines}}", billLines)
       .replace("{{goalLines}}", goalLines)
       .replace("{{topSpendingLines}}", topSpendingLines)
-      .replace("{{txLines}}", txLines);
+      .replace("{{txLines}}", txLines)
+      .replace("{{walletLines}}", walletLines)
+      .replace("{{totalBalance}}", totalBalance.toFixed(2));
 
     const model = isPremium ? "openai/gpt-5-mini" : "openai/gpt-4o-mini";
     // const model = isPremium ? "google/gemini-2.0-flash-001" : "openai/gpt-4o-mini";
