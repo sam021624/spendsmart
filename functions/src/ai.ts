@@ -133,6 +133,18 @@ export const parseExpenseChat = onCall(
     const totalEnvelopeRemaining = envelopes.reduce((sum, e) => sum + e.remainingAmount, 0);
     const unallocated = totalWalletBalance - totalEnvelopeRemaining - totalGoals - totalSavings;
 
+    // Fetch beginner guides from CMS for budget-related questions
+    const cmsDoc = await admin.firestore().collection("cms").doc("main_content").get();
+    const landingContent = cmsDoc.data()?.landingContent as Record<string, any> | undefined;
+    const guides = (landingContent?.guides as any[] | undefined) ?? [];
+    const guidesSummary = guides.map((g: any) => `- ${g.title}: ${(g.content || "").replace(/<[^>]*>/g, "").substring(0, 200)}`).join("\n") || "No guides available.";
+
+    // Wallet info for context
+    const walletList = walletsSnap.docs.map((d) => {
+      const data = d.data();
+      return `- ${data.name}: ₱${(data.balance ?? 0).toFixed(2)} (${data.accountClassification ?? "debit"})`;
+    }).join("\n") || "No wallets.";
+
     const apiKey = process.env.OPENROUTER_API_KEY;
     const response = await axios.post(
       "https://openrouter.ai/api/v1/chat/completions",
@@ -147,13 +159,33 @@ export const parseExpenseChat = onCall(
             role: "system",
             content: `You are SpendSmart's friendly AI financial assistant. You help users log expenses and manage their envelope budgets.
 
+APP FEATURES (SpendSmart):
+- Envelope Budgeting: Create spending envelopes (Food, Transport, Shopping, etc.) with budgets allocated from "Ready to Assign" balance
+- Bills Management: Create bill envelopes with due dates, mark as paid with wallet deduction, remaining returns to Ready to Assign
+- Wallet Tracking: Multiple wallets (Cash, GCash, Maya, bank accounts), transfer between wallets, track balances
+- Savings Goals: Set savings targets with optional deadlines, contribute from wallets
+- Recurring Expenses: Auto-deducting scheduled expenses (daily, weekly, bi-weekly, monthly)
+- AI Expense Logger: Log expenses via natural language chat (this conversation)
+- AI Budget Tips & Smart Suggestions: Personalized financial insights based on spending data
+- Transaction History: Export to CSV, filter by period
+- 50/30/20 Budget Allocation: Auto-distribute income across Needs, Wants, and Savings
+- Ready to Assign: Unallocated balance = total wallet balance - envelope budgets - goals - savings vault
+- UnionBank Integration: Link bank account for balance sync and transfers
+- Dark/Light Mode, Notifications, Activity Log, Guides & Tips
+
+BEGINNER GUIDES (for budget/finance questions):
+${guidesSummary}
+
+User's wallets:
+${walletList}
+
 User's spending envelopes:
 ${envelopeList || "No envelopes yet."}
 
 Recent transactions:
 ${txList}
 
-Unallocated balance: ₱${unallocated}
+Unallocated balance (Ready to Assign): ₱${unallocated.toFixed(2)}
 
 You must ALWAYS respond with valid JSON only. Choose the correct type:
 
@@ -166,7 +198,7 @@ You must ALWAYS respond with valid JSON only. Choose the correct type:
 3. User explicitly asks to create an envelope (e.g. "create a Food envelope", "add a Travel envelope"):
 {"type":"create_envelope","envelopeName":"string","reply":"string"}
 
-4. General conversation (greetings, questions, thanks, budget advice, etc.):
+4. General conversation (greetings, questions, thanks, budget advice, app features, etc.):
 {"type":"chat","reply":"string"}
 
 Rules:
@@ -178,7 +210,7 @@ Rules:
 - NEVER match to a "Miscellaneous" or generic catch-all envelope unless the user explicitly mentions it — always prefer a specific category match or return "no_match" so a proper envelope can be created
 - Use "create_envelope" ONLY when the user explicitly asks to create or add an envelope — not when logging an expense
 - reply should be warm, short, and friendly
-- For "chat", answer naturally based on the user's financial data above
+- For "chat", answer naturally based on the user's financial data above. If the user asks about app features, explain them clearly from the APP FEATURES list. If they ask about budgeting tips, reference the BEGINNER GUIDES content.
 - Never return plain text, always return JSON`,
           },
           { role: "user", content: message },
