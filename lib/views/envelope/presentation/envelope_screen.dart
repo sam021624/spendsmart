@@ -754,6 +754,23 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 textColor: isOverspent ? Colors.red : Colors.grey,
               ),
             ),
+            // Rollover indicator
+            if (envelope.lastRolloverAmount != null && envelope.lastRolloverAmount != 0)
+              Padding(
+                padding: EdgeInsets.only(top: 4.h),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: WidgetText(
+                    text: envelope.lastRolloverAmount! > 0
+                        ? '+${formatPeso(envelope.lastRolloverAmount!)} rolled over'
+                        : '${formatPeso(envelope.lastRolloverAmount!)} debt carried',
+                    fontSize: 10.sp,
+                    textColor: envelope.lastRolloverAmount! > 0
+                        ? Colors.green
+                        : Colors.orange,
+                  ),
+                ),
+              ),
           ],
         ),
       ),

@@ -660,6 +660,7 @@ class EnvelopeService {
     bool isBill = false,
     String? billId,
     String? walletId,
+    String? walletName,
   }) async {
     final envelopeDoc = _firestore
         .collection('users')
@@ -698,6 +699,7 @@ class EnvelopeService {
         'amount': amount,
         'productName': productName,
         'walletId': walletId,
+        'walletName': walletName,
         'timestamp': FieldValue.serverTimestamp(),
       });
     });

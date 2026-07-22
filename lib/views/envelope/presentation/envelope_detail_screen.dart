@@ -27,6 +27,8 @@ class EnvelopeDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
+  DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+
   void _showLogExpenseModal() {
     final nameController = TextEditingController();
     final amountController = TextEditingController();
@@ -159,6 +161,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                               amount: amount,
                               productName: name,
                               walletId: selectedWallet!.id,
+                              walletName: selectedWallet!.name,
                             );
 
                             // Deduct from wallet
@@ -249,7 +252,14 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             fontSize: 12.sp,
           ),
         ),
-        data: (transactions) => CustomScrollView(
+        data: (transactions) {
+          // Filter by selected month
+          final filtered = transactions.where((tx) {
+            return tx.date.year == _selectedMonth.year &&
+                tx.date.month == _selectedMonth.month;
+          }).toList();
+
+          return CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
@@ -259,22 +269,28 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                   spacing: 12.h,
                   children: [
                     _buildHeaderCard(isDark),
-                    const WidgetText(
-                      text: "Transaction History",
-                      fontWeight: FontWeight.bold,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const WidgetText(
+                          text: "Transaction History",
+                          fontWeight: FontWeight.bold,
+                        ),
+                        _buildMonthSelector(),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
-            if (transactions.isEmpty)
+            if (filtered.isEmpty)
               SliverFillRemaining(child: _buildEmptyState())
             else
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
                 sliver: SliverList(
                   delegate: SliverChildBuilderDelegate((context, index) {
-                    final tx = transactions[index];
+                    final tx = filtered[index];
                     return Padding(
                       padding: EdgeInsets.only(bottom: 8.h),
                       child: ListTile(
@@ -311,9 +327,51 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         ),
                       ),
                     );
-                  }, childCount: transactions.length),
+                  }, childCount: filtered.length),
                 ),
               ),
+          ],
+        );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMonthSelector() {
+    return GestureDetector(
+      onTap: () async {
+        final now = DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: _selectedMonth,
+          firstDate: DateTime(2024),
+          lastDate: now,
+          initialEntryMode: DatePickerEntryMode.calendarOnly,
+          helpText: 'Select Month',
+        );
+        if (picked != null) {
+          setState(() {
+            _selectedMonth = DateTime(picked.year, picked.month);
+          });
+        }
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8.r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Ionicons.calendar_outline, size: 14.sp, color: AppColors.primary),
+            SizedBox(width: 6.w),
+            WidgetText(
+              text: DateFormat('MMM yyyy').format(_selectedMonth),
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              textColor: AppColors.primary,
+            ),
           ],
         ),
       ),
@@ -402,7 +460,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         ? wallets
             .where((w) => w.id == tx.walletId)
             .map((w) => w.name)
-            .firstOrNull ?? 'Unknown'
+            .firstOrNull ?? (tx.walletName != null ? '${tx.walletName} (Deleted)' : 'Unknown')
         : null;
 
     showModalBottomSheet(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
+import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -13,13 +14,22 @@ import 'package:spendsmart/providers/wallet_provider.dart';
 /// Displays wallet name, current balance, and a chronological list of
 /// wallet transactions ordered by date descending.
 /// Reactively updates when new transactions arrive via the stream.
-class WalletDetailScreen extends ConsumerWidget {
+class WalletDetailScreen extends ConsumerStatefulWidget {
   const WalletDetailScreen({super.key, required this.wallet});
 
   final WalletModel wallet;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WalletDetailScreen> createState() => _WalletDetailScreenState();
+}
+
+class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
+  DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+
+  WalletModel get wallet => widget.wallet;
+
+  @override
+  Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(walletTransactionsProvider(wallet.id));
 
     return Scaffold(
@@ -52,21 +62,56 @@ class WalletDetailScreen extends ConsumerWidget {
                   return _buildEmptyState();
                 }
 
-                // Sort by date descending
-                final sorted = List<WalletTransactionModel>.from(transactions)
-                  ..sort((a, b) => b.date.compareTo(a.date));
+                // Filter by selected month
+                final filtered = transactions.where((tx) {
+                  return tx.date.year == _selectedMonth.year &&
+                      tx.date.month == _selectedMonth.month;
+                }).toList();
 
-                return ListView.separated(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 16.w,
-                    vertical: 12.h,
-                  ),
-                  itemCount: sorted.length,
-                  separatorBuilder: (_, __) => Divider(height: 1.h),
-                  itemBuilder: (context, index) {
-                    final tx = sorted[index];
-                    return _buildTransactionRow(context, ref, tx);
-                  },
+                // Sort by date descending
+                filtered.sort((a, b) => b.date.compareTo(a.date));
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Month selector
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          WidgetText(
+                            text: 'Transactions',
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          _buildMonthSelector(),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: filtered.isEmpty
+                          ? Center(
+                              child: WidgetText(
+                                text: 'No transactions for ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
+                                fontSize: 13.sp,
+                                textColor: Colors.grey,
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16.w,
+                                vertical: 4.h,
+                              ),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => SizedBox(height: 4.h),
+                              itemBuilder: (context, index) {
+                                final tx = filtered[index];
+                                return _buildTransactionRow(context, ref, tx);
+                              },
+                            ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -77,6 +122,47 @@ class WalletDetailScreen extends ConsumerWidget {
   }
 
   // ─── Balance Header ──────────────────────────────────────────────────────
+
+  Widget _buildMonthSelector() {
+    return GestureDetector(
+      onTap: () async {
+        final now = DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: _selectedMonth,
+          firstDate: DateTime(2024),
+          lastDate: now,
+          initialEntryMode: DatePickerEntryMode.calendarOnly,
+          helpText: 'Select Month',
+        );
+        if (picked != null) {
+          setState(() {
+            _selectedMonth = DateTime(picked.year, picked.month);
+          });
+        }
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8.r),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Ionicons.calendar_outline, size: 14.sp, color: AppColors.primary),
+            SizedBox(width: 6.w),
+            WidgetText(
+              text: DateFormat('MMM yyyy').format(_selectedMonth),
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              textColor: AppColors.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildBalanceHeader(BuildContext context) {
     return Container(

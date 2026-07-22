@@ -13,6 +13,7 @@ class EnvelopeModel {
   final String? paidFromWalletId; // wallet used to pay this bill
   final String? paidWalletTransactionId; // transaction ID in that wallet
   final DateTime? paidAt; // when this bill was paid
+  final double? lastRolloverAmount; // amount carried from previous period
 
   EnvelopeModel({
     required this.id,
@@ -29,6 +30,7 @@ class EnvelopeModel {
     this.paidFromWalletId,
     this.paidWalletTransactionId,
     this.paidAt,
+    this.lastRolloverAmount,
   });
 
   Map<String, dynamic> toMap() => {
@@ -46,6 +48,7 @@ class EnvelopeModel {
     'paidFromWalletId': paidFromWalletId,
     'paidWalletTransactionId': paidWalletTransactionId,
     'paidAt': paidAt?.toIso8601String(),
+    'lastRolloverAmount': lastRolloverAmount,
   };
 
   factory EnvelopeModel.fromMap(Map<String, dynamic> map) => EnvelopeModel(
@@ -63,6 +66,7 @@ class EnvelopeModel {
     paidFromWalletId: map['paidFromWalletId'],
     paidWalletTransactionId: map['paidWalletTransactionId'],
     paidAt: map['paidAt'] != null ? DateTime.parse(map['paidAt']) : null,
+    lastRolloverAmount: (map['lastRolloverAmount'] as num?)?.toDouble(),
   );
 
   @override

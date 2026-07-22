@@ -476,6 +476,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             amount: amount,
             productName: productName,
             walletId: selectedWallet.id,
+            walletName: selectedWallet.name,
           );
 
           // Deduct from wallet
@@ -582,6 +583,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 amount: amount,
                 productName: productName,
                 walletId: selectedWallet.id,
+                walletName: selectedWallet.name,
               );
 
               // Deduct from wallet

@@ -158,7 +158,7 @@ export const recurringExpenseScheduler = onSchedule(
               remainingAmount: envelopeRemaining - amount,
             });
 
-            // Create transaction record
+            // Create envelope transaction record
             const transactionRef = db
               .collection("users")
               .doc(userId)
@@ -167,16 +167,24 @@ export const recurringExpenseScheduler = onSchedule(
 
             transaction.set(transactionRef, {
               id: transactionRef.id,
-              name: expenseName,
+              productName: expenseName,
               amount: amount,
               walletId: walletId,
-              walletName: walletName,
               envelopeId: envelopeId,
-              envelopeName: expense.envelopeName ?? "",
-              type: "expense",
-              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              timestamp: admin.firestore.FieldValue.serverTimestamp(),
               isAutoExecuted: true,
               recurringExpenseId: expenseId,
+            });
+
+            // Create wallet transaction record
+            const walletTxRef = walletRef.collection("transactions").doc();
+
+            transaction.set(walletTxRef, {
+              type: "expense",
+              amount: amount,
+              description: expenseName,
+              date: admin.firestore.Timestamp.fromDate(new Date()),
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
             });
           });
 
