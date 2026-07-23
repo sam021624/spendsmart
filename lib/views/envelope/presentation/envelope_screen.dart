@@ -17,6 +17,7 @@ import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
 import 'package:spendsmart/views/notifications/notifications_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
+import 'package:spendsmart/views/envelope/widgets/delete_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/envelope_transfer_modal.dart';
 import 'package:spendsmart/views/envelope/widgets/fund_envelope_modal.dart';
 import '../../../providers/envelop_provider.dart';
@@ -38,7 +39,6 @@ const List<EnvelopeCategory> _categories = [
   EnvelopeCategory(name: 'Food', icon: Ionicons.restaurant_outline, color: Colors.orange),
   EnvelopeCategory(name: 'Transport', icon: Ionicons.bus_outline, color: Colors.blue),
   EnvelopeCategory(name: 'Phone', icon: Ionicons.phone_portrait_outline, color: Colors.indigo),
-  EnvelopeCategory(name: 'Bills', icon: Ionicons.receipt_outline, color: Colors.teal),
   EnvelopeCategory(name: 'Shopping', icon: Ionicons.bag_outline, color: Colors.pink),
   EnvelopeCategory(name: 'Fun', icon: Ionicons.game_controller_outline, color: Colors.purple),
   EnvelopeCategory(name: 'Health', icon: Ionicons.heart_outline, color: Colors.red),
@@ -67,7 +67,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   void _showCreateEnvelopeModal() {
     String? selectedCategory;
     String selectedClassification = 'needs';
-    String selectedEnvelopeType = 'spending';
     amountController.clear();
     customNameController.clear();
 
@@ -106,108 +105,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       textColor: Colors.grey,
                     ),
                     SizedBox(height: 8.h),
-
-                    // Envelope type toggle
-                    const WidgetText(
-                      text: "Envelope Type",
-                      fontWeight: FontWeight.bold,
-                    ),
-                    SizedBox(height: 8.h),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(
-                                () => selectedEnvelopeType = 'spending'),
-                            child: Container(
-                              padding: EdgeInsets.symmetric(vertical: 12.h),
-                              decoration: BoxDecoration(
-                                color: selectedEnvelopeType == 'spending'
-                                    ? AppColors.primary
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              alignment: Alignment.center,
-                              child: Column(
-                                children: [
-                                  Icon(
-                                    Ionicons.wallet_outline,
-                                    size: 20.sp,
-                                    color: selectedEnvelopeType == 'spending'
-                                        ? Colors.white
-                                        : Colors.grey,
-                                  ),
-                                  SizedBox(height: 4.h),
-                                  WidgetText(
-                                    text: 'Spending',
-                                    fontSize: 12.sp,
-                                    fontWeight: selectedEnvelopeType == 'spending'
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    textColor: selectedEnvelopeType == 'spending'
-                                        ? Colors.white
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => setModalState(
-                                () => selectedEnvelopeType = 'bill'),
-                            child: Container(
-                              padding: EdgeInsets.symmetric(vertical: 12.h),
-                              decoration: BoxDecoration(
-                                color: selectedEnvelopeType == 'bill'
-                                    ? AppColors.primary
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                              alignment: Alignment.center,
-                              child: Column(
-                                children: [
-                                  Icon(
-                                    Ionicons.receipt_outline,
-                                    size: 20.sp,
-                                    color: selectedEnvelopeType == 'bill'
-                                        ? Colors.white
-                                        : Colors.grey,
-                                  ),
-                                  SizedBox(height: 4.h),
-                                  WidgetText(
-                                    text: 'Bills',
-                                    fontSize: 12.sp,
-                                    fontWeight: selectedEnvelopeType == 'bill'
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    textColor: selectedEnvelopeType == 'bill'
-                                        ? Colors.white
-                                        : null,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (selectedEnvelopeType == 'bill') ...[
-                      SizedBox(height: 6.h),
-                      WidgetText(
-                        text:
-                            'A bills envelope holds individual bills (e.g. Meralco, PLDT) that you pay each month.',
-                        fontSize: 11.sp,
-                        textColor: Colors.grey,
-                      ),
-                    ],
-                    SizedBox(height: 16.h),
 
                     // Ready to Assign balance indicator
                     Container(
@@ -404,7 +301,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                 await service.addEnvelopeFromReadyToAssign(
                                   name: name,
                                   amount: amount,
-                                  type: selectedEnvelopeType,
+                                  type: 'spending',
                                   category: selectedCategory!,
                                   classification: selectedClassification,
                                   resetPeriod: 'monthly',
@@ -487,6 +384,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   ),
                   SizedBox(height: 32.h),
                   _buildAITip(ref),
+                  SizedBox(height: 80.h),
                 ],
               ),
             ),
@@ -687,6 +585,15 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   onTap: () {
                     Navigator.pop(ctx);
                     showEnvelopeTransferModal(context, ref, envelope);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Ionicons.trash_outline, color: Colors.red),
+                  title: const Text('Delete Envelope', style: TextStyle(color: Colors.red)),
+                  subtitle: const Text('Remove this envelope permanently'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    confirmDeleteEnvelope(context, ref, envelope.id);
                   },
                 ),
               ],

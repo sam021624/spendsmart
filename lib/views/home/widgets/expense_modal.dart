@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -272,8 +273,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}')),
+                    CurrencyInputFormatter(),
                   ],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,

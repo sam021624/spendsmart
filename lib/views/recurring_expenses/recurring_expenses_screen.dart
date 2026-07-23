@@ -216,19 +216,37 @@ class RecurringExpensesScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => _togglePause(ref, expense),
-                    icon: Icon(
-                      isPaused
-                          ? Ionicons.play_circle_outline
-                          : Ionicons.pause_circle_outline,
-                      color: isPaused ? AppColors.primary : Colors.orange,
-                      size: 24.sp,
+                  Transform.scale(
+                    scale: 0.7,
+                    child: Switch(
+                      value: !isPaused,
+                      activeColor: AppColors.primary,
+                      activeTrackColor: AppColors.primary.withValues(alpha: 0.3),
+                      inactiveThumbColor: Colors.grey,
+                      inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
+                      onChanged: (_) => _togglePause(ref, expense),
                     ),
-                    tooltip: isPaused ? "Resume" : "Pause",
                   ),
                 ],
               ),
+              if (isPaused)
+                Padding(
+                  padding: EdgeInsets.only(top: 6.h),
+                  child: WidgetText(
+                    text: "Paused — won't auto-deduct until resumed",
+                    fontSize: 10.sp,
+                    textColor: Colors.orange,
+                  ),
+                )
+              else
+                Padding(
+                  padding: EdgeInsets.only(top: 6.h),
+                  child: WidgetText(
+                    text: "Active — will auto-deduct on schedule",
+                    fontSize: 10.sp,
+                    textColor: AppColors.primary,
+                  ),
+                ),
               SizedBox(height: 10.h),
               Divider(
                 height: 1,

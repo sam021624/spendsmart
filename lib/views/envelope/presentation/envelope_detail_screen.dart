@@ -586,6 +586,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           keyboardType:
                               const TextInputType.numberWithOptions(
                                   decimal: true),
+                          inputFormatters: [CurrencyInputFormatter()],
                           style: TextStyle(
                             color: Theme.of(context)
                                 .colorScheme

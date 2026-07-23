@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -514,6 +516,169 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
     );
   }
 
+  void _showEditBillModal(EnvelopeModel envelope) {
+    final nameController = TextEditingController(text: envelope.name);
+    final amountController = TextEditingController(
+      text: envelope.budgetAmount > 0 ? envelope.budgetAmount.toStringAsFixed(0) : '',
+    );
+    DateTime? selectedDueDate = envelope.dueDate;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28.r)),
+      ),
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setModalState) => Padding(
+            padding: EdgeInsets.only(
+              left: 20.w,
+              right: 20.w,
+              top: 20.h,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Edit Bill",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  SizedBox(height: 16.h),
+
+                  // Name field
+                  WidgetTextField(
+                    controller: nameController,
+                    hintText: 'Bill name',
+                    iconData: Ionicons.receipt_outline,
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Amount field
+                  WidgetTextField(
+                    controller: amountController,
+                    hintText: 'Budget amount',
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    keyboardType: TextInputType.number,
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                    maxValue: 999999999,
+                  ),
+                  SizedBox(height: 16.h),
+
+                  // Due date picker
+                  GestureDetector(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDueDate ?? DateTime.now(),
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime(2030),
+                        helpText: 'Select Due Date',
+                      );
+                      if (picked != null) {
+                        setModalState(() => selectedDueDate = picked);
+                      }
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(
+                          horizontal: 14.w, vertical: 14.h),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: Theme.of(this.context).brightness ==
+                                  Brightness.dark
+                              ? Colors.grey.shade600
+                              : Colors.grey.shade400,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.calendar_outline,
+                            size: 20.sp,
+                            color: selectedDueDate != null
+                                ? AppColors.primary
+                                : Colors.grey,
+                          ),
+                          SizedBox(width: 12.w),
+                          WidgetText(
+                            text: selectedDueDate != null
+                                ? 'Due: ${formatDate(selectedDueDate!)}'
+                                : 'Set due date (optional)',
+                            fontSize: 14.sp,
+                            textColor: selectedDueDate != null
+                                ? null
+                                : Colors.grey,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 20.h),
+
+                  // Save button
+                  WidgetButton(
+                    text: 'Save Changes',
+                    onPressed: nameController.text.trim().isEmpty
+                        ? null
+                        : () async {
+                            final name = nameController.text.trim();
+                            final amount = CurrencyInputFormatter.parse(
+                                amountController.text);
+
+                            final service = ref.read(envelopeServiceProvider);
+                            if (service == null) return;
+
+                            await service.updateEnvelopeDetails(
+                              id: envelope.id,
+                              name: name,
+                              type: 'bill',
+                              classification: 'needs',
+                            );
+
+                            // Update budget if changed
+                            if (amount > 0 && amount != envelope.budgetAmount) {
+                              final diff = amount - envelope.budgetAmount;
+                              await service.updateEnvelopeBudget(
+                                id: envelope.id,
+                                newBudget: amount,
+                                newRemaining: envelope.remainingAmount + diff,
+                              );
+                            }
+
+                            // Update due date
+                            if (selectedDueDate != envelope.dueDate) {
+                              await FirebaseFirestore.instance
+                                  .collection('users')
+                                  .doc(FirebaseAuth.instance.currentUser?.uid)
+                                  .collection('envelopes')
+                                  .doc(envelope.id)
+                                  .update({
+                                'dueDate': selectedDueDate?.toIso8601String(),
+                              });
+                            }
+
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
@@ -817,7 +982,17 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                   ],
                 ),
               ),
-              // Delete button
+              // Edit & Delete buttons
+              if (isPending)
+                IconButton(
+                  onPressed: () => _showEditBillModal(envelope),
+                  icon: Icon(
+                    Ionicons.create_outline,
+                    size: 18.sp,
+                    color: Colors.grey,
+                  ),
+                  tooltip: 'Edit',
+                ),
               IconButton(
                 onPressed: () => _confirmDelete(envelope),
                 icon: Icon(
