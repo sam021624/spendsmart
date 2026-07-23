@@ -485,7 +485,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                         .where((e) => e.classification == 'wants' && e.type != 'bill')
                         .toList(),
                   ),
-                  SizedBox(height: 16.h),
+                  SizedBox(height: 32.h),
                   _buildAITip(ref),
                 ],
               ),

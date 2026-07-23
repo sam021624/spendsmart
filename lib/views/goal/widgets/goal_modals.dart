@@ -12,7 +12,6 @@ import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
-import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 
@@ -324,20 +323,15 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
         builder: (context, setModalState) {
           final amount = CurrencyInputFormatter.parse(amountController.text);
           final remaining = goal.targetAmount - goal.currentAmount;
-          final unallocated = ref.watch(unallocatedBalanceProvider);
           String? error;
 
           if (amountController.text.isNotEmpty) {
             if (amount <= 0) {
               error = 'Enter an amount greater than ₱0';
+            } else if (selectedWallet != null && amount > selectedWallet!.balance) {
+              error = 'Exceeds ${selectedWallet!.name} balance (${formatPeso(selectedWallet!.balance)})';
             } else if (amount > remaining) {
               error = 'Exceeds remaining (${formatPeso(remaining)} left)';
-            } else if (amount > unallocated) {
-              error = 'Exceeds Ready to Assign (${formatPeso(unallocated)} available)';
-            } else if (selectedWallet != null &&
-                selectedWallet!.isDebit &&
-                amount > selectedWallet!.balance) {
-              error = 'Exceeds wallet balance (${formatPeso(selectedWallet!.balance)})';
             }
           }
 
@@ -363,52 +357,6 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                     text: "Still needed: ${formatPeso(remaining)}",
                     fontSize: 12.sp,
                     textColor: Colors.grey,
-                  ),
-                  SizedBox(height: 16.h),
-
-                  // Ready to Assign indicator
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-                    decoration: BoxDecoration(
-                      color: unallocated > 0
-                          ? AppColors.primary.withValues(alpha: 0.08)
-                          : Colors.red.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12.r),
-                      border: Border.all(
-                        color: unallocated > 0
-                            ? AppColors.primary.withValues(alpha: 0.3)
-                            : Colors.red.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Ionicons.wallet_outline,
-                          size: 18.sp,
-                          color: unallocated > 0 ? AppColors.primary : Colors.red,
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              WidgetText(
-                                text: 'Ready to Assign',
-                                fontSize: 11.sp,
-                                textColor: Colors.grey,
-                              ),
-                              WidgetText(
-                                text: formatPeso(unallocated),
-                                fontSize: 15.sp,
-                                fontWeight: FontWeight.bold,
-                                textColor: unallocated > 0 ? AppColors.primary : Colors.red,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                   SizedBox(height: 16.h),
 
@@ -476,6 +424,50 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                     loading: () => const Center(child: CircularProgressIndicator()),
                     error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
                   ),
+
+                  // Wallet balance indicator (shows after selection)
+                  if (selectedWallet != null) ...[
+                    SizedBox(height: 12.h),
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.wallet_outline,
+                            size: 18.sp,
+                            color: AppColors.primary,
+                          ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                WidgetText(
+                                  text: '${selectedWallet!.name} Balance',
+                                  fontSize: 11.sp,
+                                  textColor: Colors.grey,
+                                ),
+                                WidgetText(
+                                  text: formatPeso(selectedWallet!.balance),
+                                  fontSize: 15.sp,
+                                  fontWeight: FontWeight.bold,
+                                  textColor: AppColors.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   SizedBox(height: 20.h),
 
                   // Confirm button
@@ -498,7 +490,7 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                               currentBalance: selectedWallet!.balance,
                             );
 
-                            // Add to goal with wallet info
+                            // Add to goal
                             await goalService.contributeToGoal(
                               goal,
                               amount,

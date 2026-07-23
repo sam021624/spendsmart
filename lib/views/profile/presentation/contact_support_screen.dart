@@ -52,13 +52,19 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
     setState(() => _isSubmitting = true);
 
     try {
-      await FirebaseFirestore.instance.collection('contact_messages').add({
-        'fullName': _nameController.text.trim(),
-        'email': _emailController.text.trim(),
-        'message': _messageController.text.trim(),
-        'recipientEmail': 'support@spendsmart.app',
+      await FirebaseFirestore.instance.collection('support_concerns').add({
+        'userEmail': _emailController.text.trim(),
+        'subject': 'Contact from ${_nameController.text.trim()}',
+        'messages': [
+          {
+            'text': _messageController.text.trim(),
+            'sender': 'user',
+            'timestamp': Timestamp.fromDate(DateTime.now()),
+          }
+        ],
         'status': 'pending',
-        'timestamp': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
       });
 
       if (mounted) {
