@@ -2,41 +2,49 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/services/bank_simulator_service.dart';
 
-/// Sums only debit wallet balances that are included in the budget.
-/// Returns 0.0 when wallets are loading or unavailable.
+/// Total balance across ALL wallets and ALL linked banks (for the "Total Balance" display).
 final totalAvailableProvider = Provider<double>((ref) {
   final wallets = ref.watch(walletsStreamProvider).value ?? [];
-  final debitWallets = wallets.where((w) => w.isDebit && w.includeInBudget);
-  return debitWallets.fold(0.0, (sum, w) => sum + w.balance);
+  final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
+
+  final walletTotal = wallets
+      .where((w) => w.isDebit)
+      .fold(0.0, (sum, w) => sum + w.balance);
+  final linkedTotal =
+      linkedBanks.fold(0.0, (sum, b) => sum + (b.lastBalance ?? 0.0));
+
+  return walletTotal + linkedTotal;
 });
 
-/// Computes unallocated balance as:
-/// totalWalletBalance (included wallets only) - totalEnvelopeRemaining - totalGoals - vault
+/// Computes unallocated (Ready to Assign) balance:
+/// (included wallets + included linked banks) - envelope remaining
 ///
-/// Uses remainingAmount (unspent budget) rather than budgetAmount so that
-/// spending from an envelope doesn't cause Ready to Assign to go negative.
-/// When you spend ₱10 from an envelope, the wallet drops by ₱10 and the
-/// envelope's remaining drops by ₱10 — keeping this value stable.
-///
-/// Allows negative values for over-budget indicator.
-/// Returns 0.0 when streams are loading or unavailable.
+/// Only counts wallets/linked banks with includeInBudget = true.
 final unallocatedBalanceProvider = Provider<double>((ref) {
   final wallets = ref.watch(walletsStreamProvider).value ?? [];
   final envelopes = ref.watch(envelopesStreamProvider).value ?? [];
+  final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
 
   final totalWalletBalance = wallets
       .where((w) => w.isDebit && w.includeInBudget)
       .fold(0.0, (sum, w) => sum + w.balance);
 
-  final totalEnvelopeRemaining =
-      envelopes.fold(0.0, (sum, e) => sum + e.remainingAmount.clamp(0.0, double.infinity));
+  final linkedBankBalance = linkedBanks
+      .where((b) => b.includeInBudget)
+      .fold(0.0, (sum, b) => sum + (b.lastBalance ?? 0.0));
 
-  final result = totalWalletBalance - totalEnvelopeRemaining;
+  final totalEnvelopeRemaining = envelopes.fold(
+      0.0, (sum, e) => sum + e.remainingAmount.clamp(0.0, double.infinity));
+
+  final totalBalance = totalWalletBalance + linkedBankBalance;
+  final result = totalBalance - totalEnvelopeRemaining;
 
   debugPrint("""
   ╔════════ BUDGET MATH LOG ════════╗
   ║ Wallet Total:       PHP ${totalWalletBalance.toStringAsFixed(2)}
+  ║ Linked Banks:       PHP ${linkedBankBalance.toStringAsFixed(2)}
   ║ (-) Env Remaining:  PHP ${totalEnvelopeRemaining.toStringAsFixed(2)}
   ╠═════════════════════════════════╣
   ║ UNALLOCATED:        PHP ${result.toStringAsFixed(2)}

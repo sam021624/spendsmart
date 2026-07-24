@@ -9,13 +9,15 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/models/linked_bank_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
-import 'package:spendsmart/views/bank_linking/unionbank_linking_screen.dart';
+import 'package:spendsmart/services/bank_simulator_service.dart';
 import 'package:spendsmart/views/bank_linking/unionbank_dashboard_screen.dart';
+import 'package:spendsmart/views/bank_linking/widgets/bank_login_webview.dart';
+import 'package:spendsmart/views/bank_linking/linked_bank_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
-import 'package:spendsmart/views/profile/widgets/unionbank_wallet_card.dart';
 import 'package:spendsmart/views/profile/widgets/net_worth_card.dart';
 import 'package:spendsmart/views/profile/widgets/wallet_account_card.dart';
 
@@ -80,7 +82,71 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 textColor: Colors.grey,
               ),
               SizedBox(height: 20.h),
-              // UnionBank option
+              // GCash
+              ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8.r),
+                  child: Image.asset(
+                    'assets/icons/gcash.png',
+                    width: 28.sp,
+                    height: 28.sp,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Ionicons.wallet_outline,
+                      size: 28.sp,
+                      color: const Color(0xFF007DFE),
+                    ),
+                  ),
+                ),
+                title: const WidgetText(
+                  text: 'GCash',
+                  fontWeight: FontWeight.w600,
+                ),
+                subtitle: const WidgetText(
+                  text: 'Connect your GCash account',
+                  fontSize: 12,
+                  textColor: Colors.grey,
+                ),
+                trailing: const Icon(Ionicons.chevron_forward),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _linkBank('gcash');
+                },
+              ),
+              Divider(height: 1.h),
+              // BPI
+              ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8.r),
+                  child: Image.asset(
+                    'assets/icons/bpi.png',
+                    width: 28.sp,
+                    height: 28.sp,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(
+                      Ionicons.business_outline,
+                      size: 28.sp,
+                      color: const Color(0xFFCC0000),
+                    ),
+                  ),
+                ),
+                title: const WidgetText(
+                  text: 'BPI',
+                  fontWeight: FontWeight.w600,
+                ),
+                subtitle: const WidgetText(
+                  text: 'Connect your BPI account',
+                  fontSize: 12,
+                  textColor: Colors.grey,
+                ),
+                trailing: const Icon(Ionicons.chevron_forward),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _linkBank('bpi');
+                },
+              ),
+              Divider(height: 1.h),
+              // UnionBank
               ListTile(
                 leading: ClipRRect(
                   borderRadius: BorderRadius.circular(8.r),
@@ -97,18 +163,18 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   ),
                 ),
                 title: const WidgetText(
-                  text: 'UnionBank Direct',
+                  text: 'UnionBank',
                   fontWeight: FontWeight.w600,
                 ),
                 subtitle: const WidgetText(
-                  text: 'Connect directly to your UnionBank account',
+                  text: 'Connect your UnionBank account',
                   fontSize: 12,
                   textColor: Colors.grey,
                 ),
                 trailing: const Icon(Ionicons.chevron_forward),
                 onTap: () {
                   Navigator.pop(ctx);
-                  context.navigateTo(const UnionBankLinkingScreen());
+                  _linkBank('unionbank');
                 },
               ),
               SizedBox(height: 12.h),
@@ -117,6 +183,52 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Link bank directly via WebView
+  // ---------------------------------------------------------------------------
+
+  Future<void> _linkBank(String bankId) async {
+    final service = ref.read(bankSimulatorServiceProvider);
+    final loginUrl = service.getLoginUrl(bankId);
+
+    if (!mounted) return;
+
+    // Open WebView directly for bank login
+    final callbackCode = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BankLoginWebView(
+          loginUrl: loginUrl,
+          referenceId: 'sim-$bankId',
+        ),
+      ),
+    );
+
+    if (callbackCode == null || callbackCode.isEmpty) return;
+
+    try {
+      final linkedBank =
+          await service.exchangeCodeAndLink(callbackCode, bankId);
+
+      if (mounted) {
+        final maskedAcct = linkedBank.accountNumber.length > 4
+            ? '••••${linkedBank.accountNumber.substring(linkedBank.accountNumber.length - 4)}'
+            : linkedBank.accountNumber;
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: '${linkedBank.bankName} linked! Account: $maskedAcct',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Linking failed: $e',
+        );
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -513,16 +625,18 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     required dynamic userData,
     required WalletState walletState,
   }) {
+    final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
     // Compute total balance sum for the "Accounts" section label
     final totalBalance =
-        filteredWallets.fold<double>(0.0, (sum, w) => sum + w.balance);
+        filteredWallets.fold<double>(0.0, (sum, w) => sum + w.balance) +
+        linkedBanks.fold<double>(0.0, (sum, b) => sum + (b.lastBalance ?? 0.0));
 
     return ListView(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
       children: [
         // Account count badge
         WidgetText(
-          text: '${allWallets.length} ACCOUNT${allWallets.length == 1 ? '' : 'S'}',
+          text: '${allWallets.length + linkedBanks.length} ACCOUNT${(allWallets.length + linkedBanks.length) == 1 ? '' : 'S'}',
           fontSize: 11.sp,
           fontWeight: FontWeight.w600,
           textColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -552,7 +666,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
         SizedBox(height: 12.h),
 
-        // Grid layout of wallet cards
+        // Grid layout of wallet cards + linked bank cards
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -562,8 +676,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             mainAxisSpacing: 10.h,
             childAspectRatio: 0.85,
           ),
-          itemCount: filteredWallets.length +
-              (userData?.isUnionBankLinked == true ? 1 : 0),
+          itemCount: filteredWallets.length + linkedBanks.length,
           itemBuilder: (context, index) {
             // Wallet cards first
             if (index < filteredWallets.length) {
@@ -578,16 +691,10 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             );
             }
 
-            // UnionBank card (if linked)
-            if (userData?.isUnionBankLinked == true) {
-              return UnionBankWalletCard(
-                accountNumber: userData?.ubpAccountNumber ?? '****',
-                unionBankBalance: walletState.unionBankBalance,
-                lastSyncedAt: userData?.ubpLastSyncedAt,
-              );
-            }
-
-            return const SizedBox.shrink();
+            // Linked simulator bank cards
+            final bankIndex = index - filteredWallets.length;
+            final bank = linkedBanks[bankIndex];
+            return _buildLinkedBankCard(bank);
           },
         ),
         SizedBox(height: 16.h),
@@ -665,6 +772,105 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               Icons.chevron_right,
               size: 20.sp,
               color: Colors.grey,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLinkedBankCard(LinkedBankModel bank) {
+    // Mask account number: show last 4 digits only
+    final maskedAccount = bank.accountNumber.length > 4
+        ? '••••${bank.accountNumber.substring(bank.accountNumber.length - 4)}'
+        : bank.accountNumber;
+
+    return GestureDetector(
+      onTap: () => context.navigateTo(LinkedBankDetailScreen(bank: bank)),
+      onLongPress: () {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: WidgetText(
+              text: 'Unlink ${bank.bankName}?',
+              fontWeight: FontWeight.bold,
+            ),
+            content: const WidgetText(
+              text: 'This will remove the linked bank account.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  await ref
+                      .read(bankSimulatorServiceProvider)
+                      .unlinkBank(bank.bankId);
+                  if (mounted) {
+                    WidgetSnackbar.showSuccess(
+                      context: context,
+                      message: '${bank.bankName} unlinked.',
+                    );
+                  }
+                },
+                child: const WidgetText(
+                    text: 'Unlink', textColor: Colors.white),
+              ),
+            ],
+          ),
+        );
+      },
+      child: Container(
+        padding: EdgeInsets.all(14.w),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1B2F),
+          borderRadius: BorderRadius.circular(16.r),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Bank icon
+            Icon(
+              Ionicons.business_outline,
+              color: Colors.white,
+              size: 24.sp,
+            ),
+            const Spacer(),
+            // Bank name
+            WidgetText(
+              text: bank.bankName,
+              fontSize: 14.sp,
+              fontWeight: FontWeight.w600,
+              textColor: Colors.white,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+            ),
+            SizedBox(height: 2.h),
+            WidgetText(
+              text: maskedAccount,
+              fontSize: 11.sp,
+              textColor: Colors.white70,
+            ),
+            SizedBox(height: 8.h),
+            // Balance
+            WidgetText(
+              text: 'BALANCE',
+              fontSize: 10.sp,
+              fontWeight: FontWeight.w500,
+              textColor: Colors.white60,
+            ),
+            SizedBox(height: 2.h),
+            WidgetText(
+              text: bank.lastBalance != null
+                  ? formatPeso(bank.lastBalance!)
+                  : '---',
+              fontSize: 16.sp,
+              fontWeight: FontWeight.bold,
+              textColor: Colors.white,
             ),
           ],
         ),

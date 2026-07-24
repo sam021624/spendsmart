@@ -3,18 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 
-/// A card that displays the user's total balance across all wallets.
+/// A card that displays the user's total balance across all wallets and linked banks.
 class NetWorthCard extends ConsumerWidget {
   const NetWorthCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Watch the state so the widget rebuilds when wallets load
-    ref.watch(walletNotifierProvider);
-    final notifier = ref.read(walletNotifierProvider.notifier);
-    final totalBalance = notifier.netWorth;
+    final totalBalance = ref.watch(totalAvailableProvider);
 
     return Container(
       width: double.infinity,
