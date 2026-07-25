@@ -1,0 +1,481 @@
+import 'dart:convert';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/services/envelope_service.dart';
+
+/// Persists simulator transactions and mirrors categorized debits into envelopes.
+class LinkedBankTransactionService {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  CollectionReference<Map<String, dynamic>> _transactions(String uid) =>
+      _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('linkedBankTransactions');
+
+  Future<void> syncTransactions({
+    required String bankId,
+    required List<Map<String, dynamic>> transactions,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    final collection = _transactions(uid);
+    final batch = _firestore.batch();
+    var hasWrites = false;
+
+    for (final transaction in transactions) {
+      final id = _stableId(bankId, transaction);
+      final reference = collection.doc(id);
+      if ((await reference.get()).exists) continue;
+
+      batch.set(reference, {
+        'id': id,
+        'remoteTransactionId': transaction['id'] as String?,
+        'linkedBankId': bankId,
+        'source': 'simulator',
+        'description': transaction['description'] as String? ?? 'Transaction',
+        'counterparty': transaction['counterparty'] as String? ?? 'Unknown',
+        'amount': (transaction['amount'] as num?)?.toDouble() ?? 0.0,
+        'type': transaction['type'] as String? ?? 'debit',
+        'currency': transaction['currency'] as String? ?? 'PHP',
+        'date': Timestamp.fromDate(_parseDate(transaction['date'])),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      hasWrites = true;
+    }
+
+    if (hasWrites) await batch.commit();
+  }
+
+  Future<List<Map<String, dynamic>>> getDisplayTransactions({
+    required String bankId,
+    required List<Map<String, dynamic>> transactions,
+  }) async {
+    final uid = _uid;
+    if (uid == null) return transactions;
+
+    await syncTransactions(bankId: bankId, transactions: transactions);
+    final metadataSnapshot = await _transactions(
+      uid,
+    ).where('linkedBankId', isEqualTo: bankId).get();
+    final metadataById = {
+      for (final doc in metadataSnapshot.docs) doc.id: doc.data(),
+    };
+
+    return transactions.map((transaction) {
+      final localId = _stableId(bankId, transaction);
+      final metadata = metadataById[localId];
+      return {
+        ...transaction,
+        'localTransactionId': localId,
+        'isCategorized': metadata?['envTransactionId'] != null,
+        'envelopeId': metadata?['envelopeId'],
+        'envelopeName': metadata?['envelopeName'],
+      };
+    }).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> getCachedDisplayTransactions(
+    String bankId,
+  ) async {
+    final uid = _uid;
+    if (uid == null) return [];
+
+    final snapshot = await _transactions(
+      uid,
+    ).where('linkedBankId', isEqualTo: bankId).get();
+    final cachedTransactions = snapshot.docs.map((doc) {
+      final data = doc.data();
+      final localId = data['id'] as String? ?? doc.id;
+      final remoteId =
+          data['remoteTransactionId'] as String? ??
+          localId.replaceFirst('${bankId}_', '');
+      final date = data['date'];
+      return <String, dynamic>{
+        'id': remoteId,
+        'description': data['description'],
+        'counterparty': data['counterparty'],
+        'amount': data['amount'],
+        'type': data['type'],
+        'currency': data['currency'],
+        'date': date is Timestamp ? date.toDate().toIso8601String() : date,
+        'localTransactionId': localId,
+        'isCategorized': data['envTransactionId'] != null,
+        'envelopeId': data['envelopeId'],
+        'envelopeName': data['envelopeName'],
+      };
+    }).toList();
+    cachedTransactions.sort((a, b) {
+      final aDate =
+          DateTime.tryParse(a['date'] as String? ?? '') ?? DateTime(0);
+      final bDate =
+          DateTime.tryParse(b['date'] as String? ?? '') ?? DateTime(0);
+      return bDate.compareTo(aDate);
+    });
+    return cachedTransactions;
+  }
+
+  /// Imports new transactions, then categorizes unmatched debit entries whose
+  /// description category equals an existing spending-envelope category.
+  Future<void> syncAndAutoCategorize({
+    required String bankId,
+    required List<Map<String, dynamic>> transactions,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    await syncTransactions(bankId: bankId, transactions: transactions);
+    final envelopeSnapshot = await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .get();
+    final envelopes = envelopeSnapshot.docs
+        .map((doc) => EnvelopeModel.fromMap({...doc.data(), 'id': doc.id}))
+        .where((envelope) => envelope.type == 'spending')
+        .toList();
+
+    final snapshot = await _transactions(
+      uid,
+    ).where('linkedBankId', isEqualTo: bankId).get();
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      if (data['type'] != 'debit' || data['envTransactionId'] != null) continue;
+
+      final envelope = _findMatchingEnvelope(
+        envelopes,
+        data['description'] as String? ?? '',
+      );
+      if (envelope != null) {
+        await _assignToEnvelope(
+          transactionRef: doc.reference,
+          data: data,
+          envelope: envelope,
+        );
+      }
+    }
+  }
+
+  Future<void> assignTransactionToEnvelope({
+    required String bankId,
+    required Map<String, dynamic> transaction,
+    required EnvelopeModel envelope,
+    required EnvelopeService envelopeService,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    await syncTransactions(bankId: bankId, transactions: [transaction]);
+    final transactionRef = _transactions(
+      uid,
+    ).doc(_stableId(bankId, transaction));
+    final snapshot = await transactionRef.get();
+    if (!snapshot.exists) throw Exception('Bank transaction not found.');
+
+    final data = snapshot.data()!;
+    if (data['type'] != 'debit') {
+      throw ArgumentError(
+        'Only debit transactions can be assigned to envelopes.',
+      );
+    }
+    if (data['envelopeId'] == envelope.id) return;
+
+    await _removeCategorization(
+      transactionRef: transactionRef,
+      data: data,
+      envelopeService: envelopeService,
+    );
+    await _assignToEnvelope(
+      transactionRef: transactionRef,
+      data: data,
+      envelope: envelope,
+    );
+  }
+
+  Future<void> uncategorizeTransaction({
+    required String bankId,
+    required Map<String, dynamic> transaction,
+    required EnvelopeService envelopeService,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    final transactionRef = _transactions(
+      uid,
+    ).doc(_stableId(bankId, transaction));
+    final snapshot = await transactionRef.get();
+    if (!snapshot.exists) return;
+
+    await _removeCategorization(
+      transactionRef: transactionRef,
+      data: snapshot.data()!,
+      envelopeService: envelopeService,
+    );
+  }
+
+  /// Removes only simulator-generated envelope records for this bank and
+  /// restores each affected envelope's remaining amount.
+  Future<void> removeCategorizations({
+    required String bankId,
+    required EnvelopeService envelopeService,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    final snapshot = await _transactions(
+      uid,
+    ).where('linkedBankId', isEqualTo: bankId).get();
+    for (final doc in snapshot.docs) {
+      await _removeCategorization(
+        transactionRef: doc.reference,
+        data: doc.data(),
+        envelopeService: envelopeService,
+      );
+    }
+  }
+
+  Future<void> _removeCategorization({
+    required DocumentReference<Map<String, dynamic>> transactionRef,
+    required Map<String, dynamic> data,
+    required EnvelopeService envelopeService,
+  }) async {
+    final envelopeId = data['envelopeId'] as String?;
+    final envTransactionId = data['envTransactionId'] as String?;
+    if (envelopeId == null || envTransactionId == null) return;
+
+    await envelopeService.deleteTransaction(
+      transactionId: envTransactionId,
+      envelopeId: envelopeId,
+      amount: (data['amount'] as num?)?.toDouble() ?? 0.0,
+    );
+    await transactionRef.update({
+      'envelopeId': FieldValue.delete(),
+      'envelopeName': FieldValue.delete(),
+      'envTransactionId': FieldValue.delete(),
+    });
+  }
+
+  Future<void> _assignToEnvelope({
+    required DocumentReference<Map<String, dynamic>> transactionRef,
+    required Map<String, dynamic> data,
+    required EnvelopeModel envelope,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    final envelopeTransactionRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('transactions')
+        .doc();
+    final envelopeRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelope.id);
+    final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
+
+    await _firestore.runTransaction((transaction) async {
+      final envelopeSnapshot = await transaction.get(envelopeRef);
+      if (!envelopeSnapshot.exists) throw Exception('Envelope not found.');
+      final remaining =
+          (envelopeSnapshot.data()?['remainingAmount'] as num?)?.toDouble() ??
+          0.0;
+
+      transaction.update(envelopeRef, {'remainingAmount': remaining - amount});
+      transaction.set(envelopeTransactionRef, {
+        'id': envelopeTransactionRef.id,
+        'envelopeId': envelope.id,
+        'amount': amount,
+        'productName': data['description'] as String? ?? 'Transaction',
+        'walletId': null,
+        'source': 'bank',
+        'importSource': 'simulator',
+        'linkedBankId': data['linkedBankId'],
+        'linkedBankTransactionId': data['id'],
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+      transaction.update(transactionRef, {
+        'envelopeId': envelope.id,
+        'envelopeName': envelope.name,
+        'envTransactionId': envelopeTransactionRef.id,
+      });
+    });
+  }
+
+  String _stableId(String bankId, Map<String, dynamic> transaction) {
+    final apiId = (transaction['id'] as String? ?? '').trim();
+    if (apiId.isNotEmpty) return '${bankId}_$apiId';
+
+    final raw = [
+      bankId,
+      transaction['date'] ?? '',
+      transaction['description'] ?? '',
+      transaction['amount'] ?? '',
+    ].join('|');
+    return '${bankId}_${base64Url.encode(utf8.encode(raw)).replaceAll('=', '')}';
+  }
+
+  DateTime _parseDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is String) return DateTime.tryParse(value) ?? DateTime.now();
+    return DateTime.now();
+  }
+
+  EnvelopeModel? _findMatchingEnvelope(
+    List<EnvelopeModel> envelopes,
+    String description,
+  ) {
+    final extractedCategory = _extractCategory(description);
+    if (extractedCategory != null) {
+      for (final envelope in envelopes) {
+        if (envelope.category.toLowerCase() == extractedCategory) {
+          return envelope;
+        }
+      }
+    }
+
+    final normalizedDescription = _normalize(description);
+    for (final envelope in envelopes) {
+      final keywords = _keywordsForCategory(_normalize(envelope.category));
+      if (keywords.any(normalizedDescription.contains)) return envelope;
+    }
+    return null;
+  }
+
+  List<String> _keywordsForCategory(String category) {
+    if (category.contains('food') || category.contains('grocery')) {
+      return [
+        'food',
+        'grocery',
+        'restaurant',
+        'jollibee',
+        'mcdonald',
+        'kfc',
+        'chowking',
+        'mang inasal',
+        'starbucks',
+        'coffee',
+        'cafe',
+        'grab food',
+        'foodpanda',
+      ];
+    }
+    if (category.contains('transport')) {
+      return [
+        'transport',
+        'grabcar',
+        'grab car',
+        'taxi',
+        'angkas',
+        'joyride',
+        'ride',
+        'fuel',
+        'gasoline',
+        'petron',
+        'shell',
+        'caltex',
+        'parking',
+        'toll',
+        'mrt',
+        'lrt',
+        'bus',
+      ];
+    }
+    if (category.contains('phone') || category.contains('mobile')) {
+      return [
+        'mobile',
+        'phone',
+        'prepaid',
+        'postpaid',
+        'mobile load',
+        'data load',
+        'globe',
+        'smart',
+        'dito',
+        'telecom',
+      ];
+    }
+    if (category.contains('shop')) {
+      return [
+        'shopping',
+        'shopee',
+        'lazada',
+        'amazon',
+        'department store',
+        'uniqlo',
+        'zara',
+        'h&m',
+      ];
+    }
+    if (category.contains('fun') || category.contains('entertainment')) {
+      return [
+        'cinema',
+        'movie',
+        'netflix',
+        'spotify',
+        'steam',
+        'game',
+        'playstation',
+        'concert',
+        'karaoke',
+      ];
+    }
+    if (category.contains('health') || category.contains('medication')) {
+      return [
+        'health',
+        'medicine',
+        'medication',
+        'pharmacy',
+        'mercury drug',
+        'watsons',
+        'clinic',
+        'hospital',
+        'doctor',
+        'dentist',
+        'vitamin',
+      ];
+    }
+    if (category.contains('fee')) {
+      return [
+        'fee',
+        'charge',
+        'service charge',
+        'convenience fee',
+        'transfer fee',
+        'commission',
+        'penalty',
+        'interest',
+        'atm fee',
+      ];
+    }
+
+    // "Other" deliberately has no catch-all keywords. Transactions without a
+    // confident category match remain uncategorized for the user to review.
+    return [category];
+  }
+
+  String _normalize(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
+
+  String? _extractCategory(String description) {
+    if (description.contains('·')) {
+      return description.split('·').last.trim().toLowerCase();
+    }
+    if (description.contains(' - ')) {
+      return description.split(' - ').first.trim().toLowerCase();
+    }
+    final category = description.trim().toLowerCase();
+    return category.isEmpty ? null : category;
+  }
+}
+
+final linkedBankTransactionServiceProvider = Provider(
+  (ref) => LinkedBankTransactionService(),
+);

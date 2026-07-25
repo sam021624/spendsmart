@@ -8,10 +8,15 @@ import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/linked_bank_model.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
+import 'package:spendsmart/services/linked_bank_transaction_service.dart';
+import 'package:spendsmart/services/envelope_service.dart';
 import 'package:spendsmart/services/biometric_service.dart';
 import 'package:spendsmart/views/bank_linking/widgets/bank_logo.dart';
+
+enum _BankTransactionFilter { all, categorized, uncategorized }
 
 class LinkedBankDetailScreen extends ConsumerStatefulWidget {
   final LinkedBankModel bank;
@@ -25,19 +30,57 @@ class LinkedBankDetailScreen extends ConsumerStatefulWidget {
 
 class _LinkedBankDetailScreenState
     extends ConsumerState<LinkedBankDetailScreen> {
+  static const _cacheLifetime = Duration(minutes: 2);
+
   bool _isLoading = true;
+  bool _isUpdatingBudgetInclusion = false;
+  bool? _budgetInclusionOverride;
+  _BankTransactionFilter _transactionFilter = _BankTransactionFilter.all;
   double? _balance;
   List<Map<String, dynamic>> _transactions = [];
 
   @override
   void initState() {
     super.initState();
+    _balance = widget.bank.lastBalance;
+    _isLoading = _balance == null;
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool forceRefresh = false}) async {
     final service = ref.read(bankSimulatorServiceProvider);
+    final transactionService = ref.read(linkedBankTransactionServiceProvider);
+    final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+    final cachedBank =
+        linkedBanks
+            .where((bank) => bank.bankId == widget.bank.bankId)
+            .firstOrNull ??
+        widget.bank;
+
+    var cachedTransactions = <Map<String, dynamic>>[];
+    try {
+      cachedTransactions = await transactionService
+          .getCachedDisplayTransactions(widget.bank.bankId);
+    } catch (e) {
+      debugPrint('[BankSim] cached transaction read error: $e');
+    }
+
+    final hasCachedData =
+        cachedBank.lastBalance != null || cachedTransactions.isNotEmpty;
+    if (hasCachedData && mounted) {
+      setState(() {
+        _balance = cachedBank.lastBalance ?? _balance;
+        if (cachedTransactions.isNotEmpty) {
+          _transactions = cachedTransactions;
+        }
+        _isLoading = false;
+      });
+    }
+
+    final isCacheFresh =
+        cachedBank.lastSyncedAt != null &&
+        DateTime.now().difference(cachedBank.lastSyncedAt!) < _cacheLifetime;
+    if (!forceRefresh && hasCachedData && isCacheFresh) return;
 
     try {
       final balance = await service.fetchBalance(widget.bank.bankId);
@@ -45,20 +88,224 @@ class _LinkedBankDetailScreenState
         widget.bank.bankId,
         limit: 50,
       );
+      final liveLinkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+      final currentBank = liveLinkedBanks
+          .where((bank) => bank.bankId == widget.bank.bankId)
+          .firstOrNull;
+      final isIncluded =
+          _budgetInclusionOverride ??
+          currentBank?.includeInBudget ??
+          widget.bank.includeInBudget;
+
+      try {
+        if (isIncluded) {
+          await transactionService.syncAndAutoCategorize(
+            bankId: widget.bank.bankId,
+            transactions: transactions,
+          );
+        } else {
+          await transactionService.syncTransactions(
+            bankId: widget.bank.bankId,
+            transactions: transactions,
+          );
+        }
+      } catch (e) {
+        debugPrint('[BankSim] transaction categorization error: $e');
+      }
+      final displayTransactions = await transactionService
+          .getDisplayTransactions(
+            bankId: widget.bank.bankId,
+            transactions: transactions,
+          );
 
       if (mounted) {
         setState(() {
           _balance = balance;
-          _transactions = transactions;
+          _transactions = displayTransactions;
           _isLoading = false;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
+        if (!hasCachedData || forceRefresh) {
+          WidgetSnackbar.showError(
+            context: context,
+            message: 'Failed to load data: $e',
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _setIncludeInBudget(bool include) async {
+    if (_isUpdatingBudgetInclusion) return;
+
+    setState(() {
+      _isUpdatingBudgetInclusion = true;
+      _budgetInclusionOverride = include;
+    });
+
+    final bankService = ref.read(bankSimulatorServiceProvider);
+    final transactionService = ref.read(linkedBankTransactionServiceProvider);
+    final envelopeService = ref.read(envelopeServiceProvider);
+
+    try {
+      if (include) {
+        await bankService.toggleIncludeInBudget(widget.bank.bankId, true);
+        final transactions = await bankService.fetchTransactions(
+          widget.bank.bankId,
+          limit: 50,
+        );
+        await transactionService.syncAndAutoCategorize(
+          bankId: widget.bank.bankId,
+          transactions: transactions,
+        );
+        if (mounted) {
+          WidgetSnackbar.showSuccess(
+            context: context,
+            message:
+                'Budget tracking enabled. Matching debit transactions were categorized.',
+          );
+        }
+      } else {
+        if (envelopeService == null) {
+          throw Exception('Envelope service is not available.');
+        }
+        await transactionService.removeCategorizations(
+          bankId: widget.bank.bankId,
+          envelopeService: envelopeService,
+        );
+        await bankService.toggleIncludeInBudget(widget.bank.bankId, false);
+        if (mounted) {
+          WidgetSnackbar.showSuccess(
+            context: context,
+            message:
+                'Budget tracking disabled. Imported transactions were removed from envelopes.',
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _budgetInclusionOverride = null);
         WidgetSnackbar.showError(
           context: context,
-          message: 'Failed to load data: $e',
+          message: 'Failed to update budget tracking: $e',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUpdatingBudgetInclusion = false);
+      }
+    }
+  }
+
+  Future<void> _showTransactionEnvelopePicker(
+    Map<String, dynamic> transaction,
+  ) async {
+    if (transaction['type'] != 'debit') return;
+
+    final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+    final currentBank = linkedBanks
+        .where((bank) => bank.bankId == widget.bank.bankId)
+        .firstOrNull;
+    final isIncluded =
+        _budgetInclusionOverride ??
+        currentBank?.includeInBudget ??
+        widget.bank.includeInBudget;
+    if (!isIncluded) {
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Enable Include in Budget before categorizing transactions.',
+      );
+      return;
+    }
+
+    final envelopeService = ref.read(envelopeServiceProvider);
+    if (envelopeService == null) return;
+    final envelopes = (await envelopeService.getEnvelopes().first)
+        .where((envelope) => envelope.type == 'spending')
+        .toList();
+    if (!mounted) return;
+    if (envelopes.isEmpty) {
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Create a spending envelope before categorizing transactions.',
+      );
+      return;
+    }
+
+    final selectedEnvelope = await showModalBottomSheet<EnvelopeModel>(
+      context: context,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.all(20.w),
+          children: [
+            WidgetText(
+              text: 'Choose an envelope',
+              fontSize: 18.sp,
+              fontWeight: FontWeight.bold,
+            ),
+            SizedBox(height: 4.h),
+            WidgetText(
+              text: transaction['description'] as String? ?? 'Transaction',
+              fontSize: 13.sp,
+              textColor: Colors.grey,
+            ),
+            SizedBox(height: 12.h),
+            ...envelopes.map(
+              (envelope) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  Ionicons.wallet_outline,
+                  color: AppColors.primary,
+                ),
+                title: WidgetText(
+                  text: envelope.name,
+                  fontWeight: FontWeight.w600,
+                ),
+                subtitle: WidgetText(
+                  text: envelope.category,
+                  fontSize: 12.sp,
+                  textColor: Colors.grey,
+                ),
+                trailing: transaction['envelopeId'] == envelope.id
+                    ? Icon(Ionicons.checkmark_circle, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, envelope),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selectedEnvelope == null) return;
+
+    try {
+      await ref
+          .read(linkedBankTransactionServiceProvider)
+          .assignTransactionToEnvelope(
+            bankId: widget.bank.bankId,
+            transaction: transaction,
+            envelope: selectedEnvelope,
+            envelopeService: envelopeService,
+          );
+      await _loadData();
+      if (mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: 'Added to ${selectedEnvelope.name}.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Failed to categorize transaction: $e',
         );
       }
     }
@@ -406,6 +653,15 @@ class _LinkedBankDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final filteredTransactions = _transactions.where((transaction) {
+      final isCategorized = transaction['isCategorized'] == true;
+      return switch (_transactionFilter) {
+        _BankTransactionFilter.all => true,
+        _BankTransactionFilter.categorized => isCategorized,
+        _BankTransactionFilter.uncategorized => !isCategorized,
+      };
+    }).toList();
+
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
@@ -415,7 +671,7 @@ class _LinkedBankDetailScreenState
         ),
         actions: [
           IconButton(
-            onPressed: _isLoading ? null : _loadData,
+            onPressed: _isLoading ? null : () => _loadData(forceRefresh: true),
             icon: const Icon(Ionicons.refresh_outline),
             tooltip: 'Refresh',
           ),
@@ -441,7 +697,7 @@ class _LinkedBankDetailScreenState
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
-              onRefresh: _loadData,
+              onRefresh: () => _loadData(forceRefresh: true),
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.all(16.w),
@@ -560,6 +816,7 @@ class _LinkedBankDetailScreenState
                               .where((b) => b.bankId == widget.bank.bankId)
                               .firstOrNull;
                           final isIncluded =
+                              _budgetInclusionOverride ??
                               currentBank?.includeInBudget ??
                               widget.bank.includeInBudget;
 
@@ -580,14 +837,9 @@ class _LinkedBankDetailScreenState
                             ),
                             value: isIncluded,
                             activeThumbColor: AppColors.white,
-                            onChanged: (value) async {
-                              await ref
-                                  .read(bankSimulatorServiceProvider)
-                                  .toggleIncludeInBudget(
-                                    widget.bank.bankId,
-                                    value,
-                                  );
-                            },
+                            onChanged: _isUpdatingBudgetInclusion
+                                ? null
+                                : _setIncludeInBudget,
                           );
                         },
                       ),
@@ -617,9 +869,27 @@ class _LinkedBankDetailScreenState
                       fontSize: 16.sp,
                       fontWeight: FontWeight.bold,
                     ),
+                    SizedBox(height: 10.h),
+                    Wrap(
+                      spacing: 8.w,
+                      children: [
+                        _buildTransactionFilterChip(
+                          label: 'All',
+                          filter: _BankTransactionFilter.all,
+                        ),
+                        _buildTransactionFilterChip(
+                          label: 'Categorized',
+                          filter: _BankTransactionFilter.categorized,
+                        ),
+                        _buildTransactionFilterChip(
+                          label: 'Uncategorized',
+                          filter: _BankTransactionFilter.uncategorized,
+                        ),
+                      ],
+                    ),
                     SizedBox(height: 12.h),
 
-                    if (_transactions.isEmpty)
+                    if (filteredTransactions.isEmpty)
                       Center(
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 40.h),
@@ -632,7 +902,9 @@ class _LinkedBankDetailScreenState
                               ),
                               SizedBox(height: 12.h),
                               WidgetText(
-                                text: 'No transactions found',
+                                text: _transactions.isEmpty
+                                    ? 'No transactions found'
+                                    : 'No ${_transactionFilter.name} transactions',
                                 fontSize: 14.sp,
                                 textColor: Colors.grey,
                               ),
@@ -641,9 +913,15 @@ class _LinkedBankDetailScreenState
                         ),
                       )
                     else
-                      ...List.generate(_transactions.length, (index) {
-                        final tx = _transactions[index];
-                        return _buildTransactionTile(tx);
+                      ...List.generate(filteredTransactions.length, (index) {
+                        final tx = filteredTransactions[index];
+                        final isDebit = tx['type'] == 'debit';
+                        return GestureDetector(
+                          onTap: isDebit
+                              ? () => _showTransactionEnvelopePicker(tx)
+                              : null,
+                          child: _buildTransactionTile(tx),
+                        );
                       }),
                   ],
                 ),
@@ -652,11 +930,25 @@ class _LinkedBankDetailScreenState
     );
   }
 
+  Widget _buildTransactionFilterChip({
+    required String label,
+    required _BankTransactionFilter filter,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _transactionFilter == filter,
+      selectedColor: AppColors.primary.withValues(alpha: 0.18),
+      onSelected: (_) => setState(() => _transactionFilter = filter),
+    );
+  }
+
   Widget _buildTransactionTile(Map<String, dynamic> tx) {
     final isDebit = tx['type'] == 'debit';
     final amount = (tx['amount'] as num).toDouble();
     final description = tx['description'] as String? ?? 'Transaction';
     final counterparty = tx['counterparty'] as String? ?? '';
+    final isCategorized = tx['isCategorized'] == true;
+    final envelopeName = tx['envelopeName'] as String?;
 
     return Container(
       margin: EdgeInsets.only(bottom: 8.h),
@@ -697,6 +989,34 @@ class _LinkedBankDetailScreenState
                     fontSize: 11.sp,
                     textColor: Colors.grey,
                   ),
+                if (isDebit) ...[
+                  SizedBox(height: 4.h),
+                  Row(
+                    children: [
+                      Icon(
+                        isCategorized
+                            ? Ionicons.checkmark_circle_outline
+                            : Ionicons.pricetag_outline,
+                        size: 13.sp,
+                        color: isCategorized ? AppColors.primary : Colors.grey,
+                      ),
+                      SizedBox(width: 4.w),
+                      Expanded(
+                        child: WidgetText(
+                          text: isCategorized
+                              ? envelopeName ?? 'Categorized'
+                              : 'Uncategorized · Tap to assign',
+                          fontSize: 11.sp,
+                          textColor: isCategorized
+                              ? AppColors.primary
+                              : Colors.grey,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

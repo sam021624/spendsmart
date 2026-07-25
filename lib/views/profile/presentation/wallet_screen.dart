@@ -13,6 +13,7 @@ import 'package:spendsmart/models/linked_bank_model.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
+import 'package:spendsmart/services/linked_bank_transaction_service.dart';
 import 'package:spendsmart/views/bank_linking/unionbank_dashboard_screen.dart';
 import 'package:spendsmart/views/bank_linking/widgets/bank_login_webview.dart';
 import 'package:spendsmart/views/bank_linking/widgets/bank_logo.dart';
@@ -212,6 +213,23 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         callbackCode,
         bankId,
       );
+
+      if (linkedBank.includeInBudget) {
+        try {
+          final transactions = await service.fetchTransactions(
+            bankId,
+            limit: 50,
+          );
+          await ref
+              .read(linkedBankTransactionServiceProvider)
+              .syncAndAutoCategorize(
+                bankId: bankId,
+                transactions: transactions,
+              );
+        } catch (e) {
+          debugPrint('[BankSim] initial transaction categorization error: $e');
+        }
+      }
 
       if (mounted) {
         final maskedAcct = linkedBank.accountNumber.length > 4
