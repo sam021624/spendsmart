@@ -23,6 +23,14 @@ class BiometricService {
     return (await _storage.read(key: _keyEnabled)) == 'true';
   }
 
+  static Future<bool> hasEnrolledBiometrics() async {
+    try {
+      return (await _auth.getAvailableBiometrics()).isNotEmpty;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static Future<bool> authenticate() async {
     try {
       final canCheck = await _auth.canCheckBiometrics;
@@ -41,6 +49,26 @@ class BiometricService {
       );
     } on PlatformException catch (e) {
       debugPrint('Biometric error: ${e.code} - ${e.message}');
+      return false;
+    }
+  }
+
+  /// Verifies an enrolled biometric before a sensitive bank transfer.
+  /// Device passcodes are intentionally not accepted in this flow.
+  static Future<bool> authenticateForBankTransfer() async {
+    try {
+      final available = await _auth.getAvailableBiometrics();
+      if (available.isEmpty) return false;
+
+      return await _auth.authenticate(
+        localizedReason: 'Confirm your bank transfer',
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
+      );
+    } on PlatformException catch (e) {
+      debugPrint('Bank transfer biometric error: ${e.code} - ${e.message}');
       return false;
     }
   }

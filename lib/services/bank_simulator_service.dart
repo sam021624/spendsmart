@@ -25,7 +25,10 @@ class BankSimulatorService {
   }
 
   /// Exchanges an authorization code for an access token and persists to Firestore.
-  Future<LinkedBankModel> exchangeCodeAndLink(String code, String bankId) async {
+  Future<LinkedBankModel> exchangeCodeAndLink(
+    String code,
+    String bankId,
+  ) async {
     final uid = _uid;
     if (uid == null) throw Exception('Not authenticated');
 
@@ -115,9 +118,9 @@ class BankSimulatorService {
             .collection('linkedBanks')
             .doc(bankId)
             .update({
-          'lastBalance': balance,
-          'lastSyncedAt': FieldValue.serverTimestamp(),
-        });
+              'lastBalance': balance,
+              'lastSyncedAt': FieldValue.serverTimestamp(),
+            });
 
         return balance;
       } else if (response.statusCode == 401) {
@@ -131,8 +134,10 @@ class BankSimulatorService {
   }
 
   /// Fetches transactions for a linked bank.
-  Future<List<Map<String, dynamic>>> fetchTransactions(String bankId,
-      {int limit = 20}) async {
+  Future<List<Map<String, dynamic>>> fetchTransactions(
+    String bankId, {
+    int limit = 20,
+  }) async {
     final uid = _uid;
     if (uid == null) return [];
 
@@ -156,13 +161,84 @@ class BankSimulatorService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return List<Map<String, dynamic>>.from(
-          (data['transactions'] as List).map((t) => Map<String, dynamic>.from(t as Map)),
+          (data['transactions'] as List).map(
+            (t) => Map<String, dynamic>.from(t as Map),
+          ),
         );
       }
     } catch (e) {
       debugPrint('[BankSim] fetchTransactions error: $e');
     }
     return [];
+  }
+
+  /// Transfers funds from one linked bank account to another through the
+  /// simulator API. The source bank token authorizes the transfer.
+  Future<void> transferToLinkedBank({
+    required LinkedBankModel sourceBank,
+    required LinkedBankModel destinationBank,
+    required double amount,
+    required String description,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+    if (sourceBank.bankId == destinationBank.bankId) {
+      throw ArgumentError('Choose a different destination bank.');
+    }
+    if (amount <= 0) {
+      throw ArgumentError('Transfer amount must be greater than zero.');
+    }
+
+    final response = await http.post(
+      Uri.parse('$_baseUrl/transfers'),
+      headers: {
+        'Authorization': 'Bearer ${sourceBank.accessToken}',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'amount': amount,
+        'description': description,
+        'recipientName': destinationBank.accountName,
+        'recipientAccountNumber': destinationBank.accountNumber,
+        'recipientBank': destinationBank.bankId,
+      }),
+    );
+
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode != 200 || data['success'] != true) {
+      if (response.statusCode == 401) {
+        throw Exception(
+          'Your ${sourceBank.bankName} session has expired. Relink the bank and try again.',
+        );
+      }
+      throw Exception(data['error'] ?? 'Bank transfer failed.');
+    }
+
+    final newBalance = (data['newBalance'] as num?)?.toDouble();
+    final recipientNewBalance = (data['recipientNewBalance'] as num?)
+        ?.toDouble();
+    if (newBalance == null && recipientNewBalance == null) return;
+
+    final linkedBanks = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('linkedBanks');
+    final batch = _firestore.batch();
+
+    if (newBalance != null) {
+      batch.update(linkedBanks.doc(sourceBank.bankId), {
+        'lastBalance': newBalance,
+        'lastSyncedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    if (recipientNewBalance != null) {
+      batch.update(linkedBanks.doc(destinationBank.bankId), {
+        'lastBalance': recipientNewBalance,
+        'lastSyncedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
   }
 
   /// Unlinks a bank account.
@@ -201,9 +277,11 @@ class BankSimulatorService {
         .doc(uid)
         .collection('linkedBanks')
         .snapshots()
-        .map((snap) => snap.docs
-            .map((doc) => LinkedBankModel.fromMap(doc.data(), doc.id))
-            .toList());
+        .map(
+          (snap) => snap.docs
+              .map((doc) => LinkedBankModel.fromMap(doc.data(), doc.id))
+              .toList(),
+        );
   }
 }
 

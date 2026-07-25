@@ -1,13 +1,17 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/linked_bank_model.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
+import 'package:spendsmart/services/biometric_service.dart';
+import 'package:spendsmart/views/bank_linking/widgets/bank_logo.dart';
 
 class LinkedBankDetailScreen extends ConsumerStatefulWidget {
   final LinkedBankModel bank;
@@ -37,8 +41,10 @@ class _LinkedBankDetailScreenState
 
     try {
       final balance = await service.fetchBalance(widget.bank.bankId);
-      final transactions =
-          await service.fetchTransactions(widget.bank.bankId, limit: 50);
+      final transactions = await service.fetchTransactions(
+        widget.bank.bankId,
+        limit: 50,
+      );
 
       if (mounted) {
         setState(() {
@@ -77,8 +83,7 @@ class _LinkedBankDetailScreenState
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child:
-                const WidgetText(text: 'Unlink', textColor: Colors.white),
+            child: const WidgetText(text: 'Unlink', textColor: Colors.white),
           ),
         ],
       ),
@@ -96,6 +101,307 @@ class _LinkedBankDetailScreenState
         Navigator.pop(context);
       }
     }
+  }
+
+  Future<void> _showBankTransferSheet() async {
+    final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+    final sourceBank =
+        linkedBanks
+            .where((bank) => bank.bankId == widget.bank.bankId)
+            .firstOrNull ??
+        widget.bank;
+    final destinations = linkedBanks
+        .where((bank) => bank.bankId != sourceBank.bankId)
+        .toList();
+
+    if (destinations.isEmpty) {
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Link another bank account before making a bank transfer.',
+      );
+      return;
+    }
+
+    final amountController = TextEditingController();
+    final descriptionController = TextEditingController();
+    LinkedBankModel? destinationBank;
+    String? amountError;
+    var isSubmitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20.w,
+            20.h,
+            20.w,
+            MediaQuery.of(context).viewInsets.bottom + 20.h,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetText(
+                  text: 'Transfer to linked bank',
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 6.h),
+                WidgetText(
+                  text: 'Transfer from ${sourceBank.bankName}.',
+                  fontSize: 13.sp,
+                  textColor: Colors.grey,
+                ),
+                SizedBox(height: 20.h),
+                WidgetText(
+                  text: 'Destination bank',
+                  fontSize: 13.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+                SizedBox(height: 8.h),
+                ...destinations.map((bank) {
+                  final isSelected = destinationBank?.bankId == bank.bankId;
+                  final maskedAccount = bank.accountNumber.length > 4
+                      ? '••••${bank.accountNumber.substring(bank.accountNumber.length - 4)}'
+                      : bank.accountNumber;
+
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: 8.h),
+                    child: InkWell(
+                      onTap: isSubmitting
+                          ? null
+                          : () => setSheetState(() => destinationBank = bank),
+                      borderRadius: BorderRadius.circular(12.r),
+                      child: Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.all(12.w),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary.withValues(alpha: 0.12)
+                              : Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12.r),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Theme.of(context).colorScheme.outlineVariant,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            BankLogo(bankId: bank.bankId, size: 28.sp),
+                            SizedBox(width: 12.w),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  WidgetText(
+                                    text: bank.bankName,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  WidgetText(
+                                    text: maskedAccount,
+                                    fontSize: 12.sp,
+                                    textColor: Colors.grey,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isSelected)
+                              Icon(
+                                Ionicons.checkmark_circle,
+                                color: AppColors.primary,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                SizedBox(height: 6.h),
+                TextField(
+                  controller: amountController,
+                  enabled: !isSubmitting,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [CurrencyInputFormatter()],
+                  decoration: InputDecoration(
+                    labelText: 'Amount',
+                    prefixText: '₱ ',
+                    errorText: amountError,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                SizedBox(height: 14.h),
+                TextField(
+                  controller: descriptionController,
+                  enabled: !isSubmitting,
+                  maxLength: 200,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: destinationBank == null || isSubmitting
+                        ? null
+                        : () async {
+                            final amount = CurrencyInputFormatter.parse(
+                              amountController.text,
+                            );
+                            if (amount <= 0) {
+                              setSheetState(() {
+                                amountError =
+                                    'Enter a transfer amount greater than ₱0.00.';
+                              });
+                              return;
+                            }
+                            if (_balance != null && amount > _balance!) {
+                              setSheetState(() {
+                                amountError =
+                                    'Amount exceeds the available balance.';
+                              });
+                              return;
+                            }
+
+                            setSheetState(() {
+                              amountError = null;
+                              isSubmitting = true;
+                            });
+
+                            final authorized = await _authorizeBankTransfer();
+                            if (!authorized) {
+                              if (sheetContext.mounted) {
+                                setSheetState(() => isSubmitting = false);
+                              }
+                              return;
+                            }
+
+                            try {
+                              final destination = destinationBank!;
+                              final description = descriptionController.text
+                                  .trim();
+                              await ref
+                                  .read(bankSimulatorServiceProvider)
+                                  .transferToLinkedBank(
+                                    sourceBank: sourceBank,
+                                    destinationBank: destination,
+                                    amount: amount,
+                                    description: description.isEmpty
+                                        ? 'Transfer to ${destination.bankName}'
+                                        : description,
+                                  );
+
+                              if (!sheetContext.mounted) return;
+                              Navigator.pop(sheetContext);
+                              await _loadData();
+                              if (mounted) {
+                                WidgetSnackbar.showSuccess(
+                                  context: this.context,
+                                  message:
+                                      '${formatPeso(amount)} sent to ${destination.bankName}.',
+                                );
+                              }
+                            } catch (e) {
+                              if (sheetContext.mounted) {
+                                setSheetState(() => isSubmitting = false);
+                              }
+                              if (mounted) {
+                                WidgetSnackbar.showError(
+                                  context: this.context,
+                                  message: 'Transfer failed: $e',
+                                );
+                              }
+                            }
+                          },
+                    icon: isSubmitting
+                        ? SizedBox(
+                            width: 18.w,
+                            height: 18.w,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Ionicons.swap_horizontal_outline),
+                    label: Text(isSubmitting ? 'Transferring...' : 'Transfer'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // These controllers are only referenced by the dismissed bottom sheet.
+    // Let them be collected after Flutter has finished unmounting the route.
+  }
+
+  Future<bool> _authorizeBankTransfer() async {
+    if (await BiometricService.hasEnrolledBiometrics()) {
+      final authenticated =
+          await BiometricService.authenticateForBankTransfer();
+      if (!authenticated && mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Biometric authentication was not completed.',
+        );
+      }
+      return authenticated;
+    }
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.email == null) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Sign in again to confirm this bank transfer.',
+        );
+      }
+      return false;
+    }
+
+    final password = await _promptTransferPassword();
+    if (password == null || password.isEmpty) return false;
+
+    try {
+      final credential = EmailAuthProvider.credential(
+        email: user.email!,
+        password: password,
+      );
+      await user.reauthenticateWithCredential(credential);
+      return true;
+    } on FirebaseAuthException {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Incorrect password. Transfer was not completed.',
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<String?> _promptTransferPassword() {
+    return showDialog<String>(
+      context: context,
+      builder: (_) => const _BankTransferPasswordDialog(),
+    );
   }
 
   @override
@@ -170,10 +476,19 @@ class _LinkedBankDetailScreenState
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              WidgetText(
-                                text: widget.bank.bankName,
-                                fontSize: 14.sp,
-                                textColor: Colors.white70,
+                              Row(
+                                children: [
+                                  BankLogo(
+                                    bankId: widget.bank.bankId,
+                                    size: 28.sp,
+                                  ),
+                                  SizedBox(width: 8.w),
+                                  WidgetText(
+                                    text: widget.bank.bankName,
+                                    fontSize: 14.sp,
+                                    textColor: Colors.white70,
+                                  ),
+                                ],
                               ),
                               Container(
                                 padding: EdgeInsets.symmetric(
@@ -239,9 +554,14 @@ class _LinkedBankDetailScreenState
                       ),
                       child: Consumer(
                         builder: (context, ref, _) {
-                          final banks = ref.watch(linkedBanksStreamProvider).value ?? [];
-                          final currentBank = banks.where((b) => b.bankId == widget.bank.bankId).firstOrNull;
-                          final isIncluded = currentBank?.includeInBudget ?? widget.bank.includeInBudget;
+                          final banks =
+                              ref.watch(linkedBanksStreamProvider).value ?? [];
+                          final currentBank = banks
+                              .where((b) => b.bankId == widget.bank.bankId)
+                              .firstOrNull;
+                          final isIncluded =
+                              currentBank?.includeInBudget ??
+                              widget.bank.includeInBudget;
 
                           return SwitchListTile(
                             secondary: Icon(
@@ -264,10 +584,29 @@ class _LinkedBankDetailScreenState
                               await ref
                                   .read(bankSimulatorServiceProvider)
                                   .toggleIncludeInBudget(
-                                      widget.bank.bankId, value);
+                                    widget.bank.bankId,
+                                    value,
+                                  );
                             },
                           );
                         },
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _showBankTransferSheet,
+                        icon: const Icon(Ionicons.swap_horizontal_outline),
+                        label: const Text('Transfer to bank'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(height: 24.h),
@@ -286,8 +625,11 @@ class _LinkedBankDetailScreenState
                           padding: EdgeInsets.symmetric(vertical: 40.h),
                           child: Column(
                             children: [
-                              Icon(Ionicons.receipt_outline,
-                                  size: 48.sp, color: Colors.grey),
+                              Icon(
+                                Ionicons.receipt_outline,
+                                size: 48.sp,
+                                color: Colors.grey,
+                              ),
                               SizedBox(height: 12.h),
                               WidgetText(
                                 text: 'No transactions found',
@@ -322,20 +664,17 @@ class _LinkedBankDetailScreenState
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
-        ),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: (isDebit ? Colors.red : Colors.green)
-                .withValues(alpha: 0.1),
+            backgroundColor: (isDebit ? Colors.red : Colors.green).withValues(
+              alpha: 0.1,
+            ),
             radius: 18.r,
             child: Icon(
-              isDebit
-                  ? Ionicons.arrow_up_outline
-                  : Ionicons.arrow_down_outline,
+              isDebit ? Ionicons.arrow_up_outline : Ionicons.arrow_down_outline,
               color: isDebit ? Colors.red : Colors.green,
               size: 18.sp,
             ),
@@ -362,14 +701,55 @@ class _LinkedBankDetailScreenState
             ),
           ),
           WidgetText(
-            text:
-                '${isDebit ? '-' : '+'}${formatPeso(amount)}',
+            text: '${isDebit ? '-' : '+'}${formatPeso(amount)}',
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
             textColor: isDebit ? Colors.red : Colors.green,
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BankTransferPasswordDialog extends StatefulWidget {
+  const _BankTransferPasswordDialog();
+
+  @override
+  State<_BankTransferPasswordDialog> createState() =>
+      _BankTransferPasswordDialogState();
+}
+
+class _BankTransferPasswordDialogState
+    extends State<_BankTransferPasswordDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _confirm() => Navigator.pop(context, _controller.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Confirm bank transfer'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        obscureText: true,
+        onSubmitted: (_) => _confirm(),
+        decoration: const InputDecoration(hintText: 'Enter your app password'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(onPressed: _confirm, child: const Text('Confirm')),
+      ],
     );
   }
 }

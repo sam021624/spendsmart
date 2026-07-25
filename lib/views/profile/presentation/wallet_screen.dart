@@ -15,6 +15,7 @@ import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
 import 'package:spendsmart/views/bank_linking/unionbank_dashboard_screen.dart';
 import 'package:spendsmart/views/bank_linking/widgets/bank_login_webview.dart';
+import 'package:spendsmart/views/bank_linking/widgets/bank_logo.dart';
 import 'package:spendsmart/views/bank_linking/linked_bank_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_detail_screen.dart';
 import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
@@ -199,18 +200,18 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final callbackCode = await Navigator.push<String>(
       context,
       MaterialPageRoute(
-        builder: (context) => BankLoginWebView(
-          loginUrl: loginUrl,
-          referenceId: 'sim-$bankId',
-        ),
+        builder: (context) =>
+            BankLoginWebView(loginUrl: loginUrl, referenceId: 'sim-$bankId'),
       ),
     );
 
     if (callbackCode == null || callbackCode.isEmpty) return;
 
     try {
-      final linkedBank =
-          await service.exchangeCodeAndLink(callbackCode, bankId);
+      final linkedBank = await service.exchangeCodeAndLink(
+        callbackCode,
+        bankId,
+      );
 
       if (mounted) {
         final maskedAcct = linkedBank.accountNumber.length > 4
@@ -349,17 +350,18 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   children: otherWallets.map((w) {
                     final isSelected = selectedWallet?.id == w.id;
                     return GestureDetector(
-                      onTap: () =>
-                          setModalState(() => selectedWallet = w),
+                      onTap: () => setModalState(() => selectedWallet = w),
                       child: Container(
                         padding: EdgeInsets.symmetric(
-                            horizontal: 12.w, vertical: 8.h),
+                          horizontal: 12.w,
+                          vertical: 8.h,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primary.withValues(alpha: 0.15)
-                              : Theme.of(this.context)
-                                  .colorScheme
-                                  .surfaceContainerHighest,
+                              : Theme.of(
+                                  this.context,
+                                ).colorScheme.surfaceContainerHighest,
                           borderRadius: BorderRadius.circular(12.r),
                           border: Border.all(
                             color: isSelected
@@ -385,8 +387,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                               fontWeight: isSelected
                                   ? FontWeight.bold
                                   : FontWeight.normal,
-                              textColor:
-                                  isSelected ? AppColors.primary : null,
+                              textColor: isSelected ? AppColors.primary : null,
                             ),
                           ],
                         ),
@@ -404,8 +405,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                         ? null
                         : () async {
                             Navigator.pop(context);
-                            await _transferAndDelete(
-                                wallet, selectedWallet!);
+                            await _transferAndDelete(wallet, selectedWallet!);
                           },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -449,7 +449,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   }
 
   Future<void> _transferAndDelete(
-      WalletModel source, WalletModel destination) async {
+    WalletModel source,
+    WalletModel destination,
+  ) async {
     try {
       final walletService = ref.read(walletServiceProvider);
       if (walletService == null) return;
@@ -477,10 +479,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       }
     } catch (e) {
       if (mounted) {
-        WidgetSnackbar.showError(
-          context: context,
-          message: 'Failed: $e',
-        );
+        WidgetSnackbar.showError(context: context, message: 'Failed: $e');
       }
     }
   }
@@ -519,10 +518,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: const WidgetText(
-          text: 'Wallet',
-          fontWeight: FontWeight.bold,
-        ),
+        title: const WidgetText(text: 'Wallet', fontWeight: FontWeight.bold),
         actions: [
           IconButton(
             onPressed: () => context.navigateTo(const ProfileScreen()),
@@ -539,9 +535,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         onRefresh: _handleRefresh,
         child: walletState.wallets.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(
-            child: WidgetText(text: 'Error loading wallets: $e'),
-          ),
+          error: (e, _) =>
+              Center(child: WidgetText(text: 'Error loading wallets: $e')),
           data: (allWallets) {
             // Empty state
             if (allWallets.isEmpty && !isBankLinked) {
@@ -570,11 +565,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       padding: EdgeInsets.symmetric(horizontal: 16.w),
       children: [
         SizedBox(height: 80.h),
-        Icon(
-          Ionicons.wallet_outline,
-          size: 80.sp,
-          color: Colors.grey.shade400,
-        ),
+        Icon(Ionicons.wallet_outline, size: 80.sp, color: Colors.grey.shade400),
         SizedBox(height: 16.h),
         Center(
           child: WidgetText(
@@ -586,7 +577,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         SizedBox(height: 8.h),
         Center(
           child: WidgetText(
-            text: 'Add your first account to start tracking\nwhere your money lives.',
+            text:
+                'Add your first account to start tracking\nwhere your money lives.',
             fontSize: 13.sp,
             textColor: Colors.grey,
             textAlign: TextAlign.center,
@@ -636,7 +628,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
       children: [
         // Account count badge
         WidgetText(
-          text: '${allWallets.length + linkedBanks.length} ACCOUNT${(allWallets.length + linkedBanks.length) == 1 ? '' : 'S'}',
+          text:
+              '${allWallets.length + linkedBanks.length} ACCOUNT${(allWallets.length + linkedBanks.length) == 1 ? '' : 'S'}',
           fontSize: 11.sp,
           fontWeight: FontWeight.w600,
           textColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -683,12 +676,11 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               final wallet = filteredWallets[index];
               return WalletAccountCard(
                 wallet: wallet,
-                onTap: () => context.navigateTo(
-                  WalletDetailScreen(wallet: wallet),
-                ),
+                onTap: () =>
+                    context.navigateTo(WalletDetailScreen(wallet: wallet)),
                 onEditTap: () => _showEditNameSheet(wallet),
-              onLongPress: () => _showDeleteConfirmation(wallet),
-            );
+                onLongPress: () => _showDeleteConfirmation(wallet),
+              );
             }
 
             // Linked simulator bank cards
@@ -718,7 +710,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     return 'Linked';
   }
 
-  Widget _buildLinkBankTile(bool isBankLinked, dynamic userData) {    return InkWell(
+  Widget _buildLinkBankTile(bool isBankLinked, dynamic userData) {
+    return InkWell(
       onTap: () {
         if (isBankLinked) {
           context.navigateTo(const UnionBankDashboardScreen());
@@ -768,11 +761,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right,
-              size: 20.sp,
-              color: Colors.grey,
-            ),
+            Icon(Icons.chevron_right, size: 20.sp, color: Colors.grey),
           ],
         ),
       ),
@@ -818,7 +807,9 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   }
                 },
                 child: const WidgetText(
-                    text: 'Unlink', textColor: Colors.white),
+                  text: 'Unlink',
+                  textColor: Colors.white,
+                ),
               ),
             ],
           ),
@@ -834,11 +825,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Bank icon
-            Icon(
-              Ionicons.business_outline,
-              color: Colors.white,
-              size: 24.sp,
-            ),
+            BankLogo(bankId: bank.bankId, size: 24.sp),
             const Spacer(),
             // Bank name
             WidgetText(
@@ -925,7 +912,9 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
         if (initialBalance == 0.0) initialBalance = null;
       }
 
-      await ref.read(walletNotifierProvider.notifier).createWallet(
+      await ref
+          .read(walletNotifierProvider.notifier)
+          .createWallet(
             type: WalletType.other,
             accountClassification: AccountClassification.debit,
             name: _nameController.text.trim(),
@@ -1011,8 +1000,9 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
                   borderRadius: BorderRadius.circular(12.r),
                 ),
               ),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) return null;
                 final parsed = double.tryParse(value.trim());
@@ -1039,8 +1029,9 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
                   borderRadius: BorderRadius.circular(12.r),
                 ),
               ),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               inputFormatters: [CurrencyInputFormatter()],
               validator: (value) {
                 if (value == null || value.trim().isEmpty) return null;
@@ -1066,12 +1057,14 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
                 ),
                 SizedBox(width: 12.w),
                 Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12.w,
+                    vertical: 8.h,
+                  ),
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8.r),
                   ),
                   child: WidgetText(
@@ -1196,8 +1189,7 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
       if (mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message:
-              e is ArgumentError ? e.message : 'Failed to update wallet.',
+          message: e is ArgumentError ? e.message : 'Failed to update wallet.',
         );
       }
     } finally {
@@ -1285,8 +1277,9 @@ class _EditNameFormState extends ConsumerState<_EditNameForm> {
                   borderRadius: BorderRadius.circular(12.r),
                 ),
               ),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) return null;
                 final parsed = double.tryParse(value.trim());
