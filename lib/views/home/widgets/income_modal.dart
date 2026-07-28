@@ -120,10 +120,12 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
       if (_enableSavings && savingsWallet != null) {
         // Compute 50/30/20 allocation
         final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-        final needsEnvelopes =
-            envelopes.where((e) => e.category == 'Needs').toList();
-        final wantsEnvelopes =
-            envelopes.where((e) => e.category == 'Wants').toList();
+        final needsEnvelopes = envelopes
+            .where((e) => e.category == 'Needs')
+            .toList();
+        final wantsEnvelopes = envelopes
+            .where((e) => e.category == 'Wants')
+            .toList();
 
         final allocation = EnvelopeService.compute5030Allocation(
           incomeAmount: amount,
@@ -133,31 +135,17 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
 
         final savingsAmount = allocation.savingsPortion;
         final isSameWallet = savingsWallet.id == wallet.id;
-        final walletIncomeAmount = isSameWallet ? amount : amount - savingsAmount;
+        final walletIncomeAmount = isSameWallet
+            ? amount
+            : amount - savingsAmount;
 
-        await walletService.addTransaction(
-          walletId: wallet.id,
-          type: WalletTransactionType.income,
-          amount: walletIncomeAmount,
+        await envelopeService.recordIncomeWithAllocation(
+          primaryWalletId: wallet.id,
+          savingsWalletId: savingsWallet.id,
+          primaryWalletAmount: walletIncomeAmount,
+          savingsWalletAmount: savingsAmount,
           description: note,
           date: transactionDate,
-          currentBalance: wallet.balance,
-        );
-
-        // Add 20% savings to the savings wallet (only if different)
-        if (!isSameWallet && savingsAmount > 0) {
-          await walletService.addTransaction(
-            walletId: savingsWallet.id,
-            type: WalletTransactionType.income,
-            amount: savingsAmount,
-            description: '20% Savings from income',
-            date: transactionDate,
-            currentBalance: savingsWallet.balance,
-          );
-        }
-
-        // Apply allocation to envelopes
-        await envelopeService.apply5030Allocation(
           needsDeltas: allocation.needsDeltas,
           wantsDeltas: allocation.wantsDeltas,
           savingsPortion: savingsAmount,
@@ -253,25 +241,24 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                   ),
                 ),
                 SizedBox(height: 16.h),
-                ...wallets.map((wallet) => ListTile(
-                      leading: Icon(
-                        _walletIcon(wallet.type),
-                        color: AppColors.primary,
-                      ),
-                      title: WidgetText(
-                        text: wallet.name,
-                        fontSize: 14.sp,
-                      ),
-                      subtitle: WidgetText(
-                        text: '₱${wallet.balance.toStringAsFixed(2)}',
-                        fontSize: 12.sp,
-                        textColor: Colors.grey,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.r),
-                      ),
-                      onTap: () => Navigator.of(context).pop(wallet),
-                    )),
+                ...wallets.map(
+                  (wallet) => ListTile(
+                    leading: Icon(
+                      _walletIcon(wallet.type),
+                      color: AppColors.primary,
+                    ),
+                    title: WidgetText(text: wallet.name, fontSize: 14.sp),
+                    subtitle: WidgetText(
+                      text: '₱${wallet.balance.toStringAsFixed(2)}',
+                      fontSize: 12.sp,
+                      textColor: Colors.grey,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    onTap: () => Navigator.of(context).pop(wallet),
+                  ),
+                ),
                 SizedBox(height: 8.h),
               ],
             ),
@@ -354,11 +341,13 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                 SizedBox(height: 8.h),
                 TextFormField(
                   controller: _amountController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   inputFormatters: [
                     FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}')),
+                      RegExp(r'^\d+\.?\d{0,2}'),
+                    ),
                   ],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,
@@ -379,7 +368,9 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     errorBorder: OutlineInputBorder(
@@ -387,8 +378,10 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     focusedErrorBorder: OutlineInputBorder(
-                      borderSide:
-                          const BorderSide(color: Colors.red, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: Colors.red,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -415,7 +408,8 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                       ),
                       Switch(
                         value: _enableSavings,
-                        onChanged: (val) => setState(() => _enableSavings = val),
+                        onChanged: (val) =>
+                            setState(() => _enableSavings = val),
                         activeThumbColor: AppColors.primary,
                       ),
                     ],
@@ -472,7 +466,9 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -494,15 +490,20 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.calendar_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.calendar_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text:
@@ -521,15 +522,20 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.time_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.time_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text: _selectedTime.format(context),
@@ -556,8 +562,9 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
-                      disabledBackgroundColor:
-                          AppColors.primary.withValues(alpha: 0.5),
+                      disabledBackgroundColor: AppColors.primary.withValues(
+                        alpha: 0.5,
+                      ),
                     ),
                     child: _isSubmitting
                         ? SizedBox(
@@ -590,7 +597,8 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
       padding: EdgeInsets.symmetric(horizontal: 12.w),
       decoration: BoxDecoration(
         border: Border.all(
-            color: _walletError != null ? Colors.red : borderColor),
+          color: _walletError != null ? Colors.red : borderColor,
+        ),
         borderRadius: BorderRadius.circular(12.r),
       ),
       child: DropdownButtonHideUnderline(
@@ -614,10 +622,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                   ),
                   SizedBox(width: 8.w),
                   Expanded(
-                    child: WidgetText(
-                      text: wallet.name,
-                      fontSize: 14.sp,
-                    ),
+                    child: WidgetText(text: wallet.name, fontSize: 14.sp),
                   ),
                   WidgetText(
                     text: '₱${wallet.balance.toStringAsFixed(2)}',

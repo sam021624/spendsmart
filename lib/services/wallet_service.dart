@@ -7,7 +7,7 @@ class WalletService {
   final String uid;
 
   WalletService(this.uid, {FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   // ---------------------------------------------------------------------------
   // Wallet CRUD
@@ -143,8 +143,9 @@ class WalletService {
         .collection('wallets')
         .doc(walletId)
         .update({
-      'interestRate': interestRate, // Firestore stores null as field removal
-    });
+          'interestRate':
+              interestRate, // Firestore stores null as field removal
+        });
   }
 
   /// Directly sets the balance of a wallet (not a transaction delta).
@@ -208,9 +209,7 @@ class WalletService {
         .snapshots()
         .map(
           (snapshot) => snapshot.docs
-              .map(
-                (doc) => WalletTransactionModel.fromMap(doc.data(), doc.id),
-              )
+              .map((doc) => WalletTransactionModel.fromMap(doc.data(), doc.id))
               .toList(),
         );
   }
@@ -238,8 +237,7 @@ class WalletService {
       throw ArgumentError('Transaction amount must be at least 0.01.');
     }
     if (amount > 9999999.99) {
-      throw ArgumentError(
-          'Transaction amount must not exceed 9,999,999.99.');
+      throw ArgumentError('Transaction amount must not exceed 9,999,999.99.');
     }
     if (description.trim().isEmpty) {
       throw ArgumentError('Description must not be empty.');
@@ -260,8 +258,7 @@ class WalletService {
     // Expense pre-check against the caller-supplied balance (fast path).
     // The authoritative check is repeated inside runTransaction below.
     if (type == WalletTransactionType.expense && amount > currentBalance) {
-      throw ArgumentError(
-          'Expense amount exceeds the current wallet balance.');
+      throw ArgumentError('Expense amount exceeds the current wallet balance.');
     }
   }
 
@@ -284,8 +281,7 @@ class WalletService {
     required String toWalletId,
   }) {
     if (fromWalletId == toWalletId) {
-      throw ArgumentError(
-          'From and To wallets must be different accounts.');
+      throw ArgumentError('From and To wallets must be different accounts.');
     }
     if (amount <= 0) {
       throw ArgumentError('Transfer amount must be greater than zero.');
@@ -295,7 +291,8 @@ class WalletService {
     }
     if (amount + fee > fromBalance) {
       throw ArgumentError(
-          'Transfer amount plus fee exceeds the available balance.');
+        'Transfer amount plus fee exceeds the available balance.',
+      );
     }
   }
 
@@ -330,8 +327,10 @@ class WalletService {
       toWalletId: toWalletId,
     );
 
-    final walletsRef =
-        _firestore.collection('users').doc(uid).collection('wallets');
+    final walletsRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets');
 
     final fromWalletRef = walletsRef.doc(fromWalletId);
     final toWalletRef = walletsRef.doc(toWalletId);
@@ -346,13 +345,13 @@ class WalletService {
         throw Exception('Source wallet not found.');
       }
 
-      final latestFromBalance =
-          (fromSnap.data()?['balance'] ?? 0.0).toDouble();
+      final latestFromBalance = (fromSnap.data()?['balance'] ?? 0.0).toDouble();
 
       // Authoritative balance check inside the transaction.
       if (amount + fee > latestFromBalance) {
         throw ArgumentError(
-            'Transfer amount plus fee exceeds the available balance.');
+          'Transfer amount plus fee exceeds the available balance.',
+        );
       }
 
       final newFromBalance = latestFromBalance - amount - fee;
@@ -360,8 +359,7 @@ class WalletService {
       if (!toSnap.exists) {
         throw Exception('Destination wallet not found.');
       }
-      final latestToBalance =
-          (toSnap.data()?['balance'] ?? 0.0).toDouble();
+      final latestToBalance = (toSnap.data()?['balance'] ?? 0.0).toDouble();
       final newToBalance = latestToBalance + amount;
 
       // Update balances.
@@ -434,13 +432,13 @@ class WalletService {
         throw Exception('Wallet not found.');
       }
 
-      final latestBalance =
-          (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+      final latestBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
 
       // Authoritative balance check inside the transaction (Req 3.4).
       if (type == WalletTransactionType.expense && amount > latestBalance) {
         throw ArgumentError(
-            'Expense amount exceeds the current wallet balance.');
+          'Expense amount exceeds the current wallet balance.',
+        );
       }
 
       final newBalance = type == WalletTransactionType.income
@@ -460,39 +458,300 @@ class WalletService {
     return txRef.id;
   }
 
-  /// Deletes a transaction and reverts the wallet balance atomically.
-  /// For expenses: adds the amount back to the wallet balance.
-  /// For income: subtracts the amount from the wallet balance.
+  /// Deletes a wallet transaction and reverses any linked operation.
+  ///
+  /// Linked expenses, bill payments, and auto-allocated income are reverted
+  /// across every affected document in one Firestore transaction. Legacy
+  /// transactions without a link keep the original wallet-only behavior.
   Future<void> deleteTransaction({
     required String walletId,
     required String transactionId,
     required WalletTransactionType type,
     required double amount,
   }) async {
-    final walletRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('wallets')
-        .doc(walletId);
+    final userDoc = _firestore.collection('users').doc(uid);
+    final walletRef = userDoc.collection('wallets').doc(walletId);
     final txRef = walletRef.collection('transactions').doc(transactionId);
+
+    // Records created before wallet/root IDs were linked can still be
+    // reconciled when exactly one envelope transaction matches. Ambiguous
+    // matches deliberately fall back to wallet-only deletion.
+    DocumentReference<Map<String, dynamic>>? legacyRootTransactionRef;
+    final existingWalletTransaction = await txRef.get();
+    if (existingWalletTransaction.exists) {
+      final existingData = existingWalletTransaction.data()!;
+      final isLegacyExpense =
+          existingData['type'] == WalletTransactionType.expense.name &&
+          existingData['operationId'] == null &&
+          existingData['operationType'] == null;
+      if (isLegacyExpense) {
+        final legacyAmount = ((existingData['amount'] ?? 0.0) as num)
+            .toDouble();
+        final legacyDescription = existingData['description'] as String? ?? '';
+        final rootCandidates = await userDoc
+            .collection('transactions')
+            .where('walletId', isEqualTo: walletId)
+            .get();
+        final matches = rootCandidates.docs.where((doc) {
+          final data = doc.data();
+          return ((data['amount'] ?? 0.0) as num).toDouble() == legacyAmount &&
+              data['productName'] == legacyDescription;
+        }).toList();
+        if (matches.length == 1) {
+          legacyRootTransactionRef = matches.single.reference;
+        }
+      }
+    }
 
     await _firestore.runTransaction((transaction) async {
       final walletSnap = await transaction.get(walletRef);
-      if (!walletSnap.exists) {
-        throw Exception('Wallet not found.');
+      final txSnap = await transaction.get(txRef);
+      if (!walletSnap.exists) throw Exception('Wallet not found.');
+      if (!txSnap.exists) throw Exception('Transaction not found.');
+
+      final txData = txSnap.data()!;
+      final transactionAmount = ((txData['amount'] ?? 0.0) as num).toDouble();
+      final transactionType = txData['type'] as String? ?? type.name;
+      final walletBalance = ((walletSnap.data()?['balance'] ?? 0.0) as num)
+          .toDouble();
+      final operationId = txData['operationId'] as String?;
+
+      if (operationId != null && operationId.isNotEmpty) {
+        final operationRef = userDoc
+            .collection('walletOperations')
+            .doc(operationId);
+        final operationSnap = await transaction.get(operationRef);
+        if (!operationSnap.exists) {
+          throw Exception('The linked transaction operation was not found.');
+        }
+
+        final operationData = operationSnap.data()!;
+        if (operationData['type'] == 'incomeAllocation') {
+          final rawLegs = (operationData['walletLegs'] as List? ?? [])
+              .whereType<Map>()
+              .map((leg) => Map<String, dynamic>.from(leg))
+              .toList();
+          final rawDeltas = Map<String, dynamic>.from(
+            operationData['envelopeDeltas'] as Map? ?? const {},
+          );
+          final savingsPortion =
+              ((operationData['savingsPortion'] ?? 0.0) as num).toDouble();
+          final legWalletRefs =
+              <String, DocumentReference<Map<String, dynamic>>>{
+                for (final leg in rawLegs)
+                  leg['walletId'] as String: userDoc
+                      .collection('wallets')
+                      .doc(leg['walletId'] as String),
+              };
+          final legWalletSnapshots =
+              <String, DocumentSnapshot<Map<String, dynamic>>>{
+                for (final entry in legWalletRefs.entries)
+                  entry.key: await transaction.get(entry.value),
+              };
+          final legTransactionRefs = <DocumentReference<Map<String, dynamic>>>[
+            for (final leg in rawLegs)
+              legWalletRefs[leg['walletId'] as String]!
+                  .collection('transactions')
+                  .doc(leg['transactionId'] as String),
+          ];
+          final envelopeRefs =
+              <String, DocumentReference<Map<String, dynamic>>>{
+                for (final envelopeId in rawDeltas.keys)
+                  envelopeId: userDoc.collection('envelopes').doc(envelopeId),
+              };
+          final envelopeSnapshots =
+              <String, DocumentSnapshot<Map<String, dynamic>>>{
+                for (final entry in envelopeRefs.entries)
+                  entry.key: await transaction.get(entry.value),
+              };
+          final userSnap = await transaction.get(userDoc);
+
+          if (!userSnap.exists) throw Exception('User not found.');
+          for (final entry in legWalletSnapshots.entries) {
+            if (!entry.value.exists) {
+              throw Exception('A linked wallet no longer exists.');
+            }
+          }
+          for (final entry in envelopeSnapshots.entries) {
+            if (!entry.value.exists) {
+              throw Exception('A linked envelope no longer exists.');
+            }
+          }
+
+          final amountsByWallet = <String, double>{};
+          for (final leg in rawLegs) {
+            final legWalletId = leg['walletId'] as String;
+            final legAmount = ((leg['amount'] ?? 0.0) as num).toDouble();
+            amountsByWallet.update(
+              legWalletId,
+              (current) => current + legAmount,
+              ifAbsent: () => legAmount,
+            );
+          }
+          for (final entry in amountsByWallet.entries) {
+            final balance =
+                ((legWalletSnapshots[entry.key]?.data()?['balance'] ?? 0.0)
+                        as num)
+                    .toDouble();
+            if (balance < entry.value) {
+              throw ArgumentError(
+                'Cannot delete this income because ${entry.key == walletId ? 'this wallet' : 'a linked wallet'} no longer has the deposited amount.',
+              );
+            }
+          }
+          for (final entry in rawDeltas.entries) {
+            final remaining =
+                ((envelopeSnapshots[entry.key]?.data()?['remainingAmount'] ??
+                            0.0)
+                        as num)
+                    .toDouble();
+            final delta = (entry.value as num).toDouble();
+            if (remaining < delta) {
+              throw ArgumentError(
+                'Cannot delete this income because funds allocated to an envelope have already been spent.',
+              );
+            }
+          }
+          final totalSavings =
+              ((userSnap.data()?['totalSavings'] ?? 0.0) as num).toDouble();
+          if (totalSavings < savingsPortion) {
+            throw ArgumentError(
+              'Cannot delete this income because its savings allocation has already been used.',
+            );
+          }
+
+          for (final entry in amountsByWallet.entries) {
+            final balance =
+                ((legWalletSnapshots[entry.key]?.data()?['balance'] ?? 0.0)
+                        as num)
+                    .toDouble();
+            transaction.update(legWalletRefs[entry.key]!, {
+              'balance': balance - entry.value,
+            });
+          }
+          for (final entry in rawDeltas.entries) {
+            final remaining =
+                ((envelopeSnapshots[entry.key]?.data()?['remainingAmount'] ??
+                            0.0)
+                        as num)
+                    .toDouble();
+            transaction.update(envelopeRefs[entry.key]!, {
+              'remainingAmount': remaining - (entry.value as num).toDouble(),
+            });
+          }
+          transaction.update(userDoc, {
+            'totalSavings': totalSavings - savingsPortion,
+          });
+          for (final legTransactionRef in legTransactionRefs) {
+            transaction.delete(legTransactionRef);
+          }
+          transaction.delete(operationRef);
+          return;
+        }
       }
 
-      final latestBalance =
-          (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+      final operationType = txData['operationType'] as String?;
+      if (operationType == 'envelopeExpense' ||
+          operationType == 'billPayment') {
+        final envelopeId = txData['envelopeId'] as String?;
+        if (envelopeId == null || envelopeId.isEmpty) {
+          throw Exception('The linked envelope reference is missing.');
+        }
+        final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+        final rootTransactionId = txData['rootTransactionId'] as String?;
+        final rootTransactionRef = rootTransactionId == null
+            ? null
+            : userDoc.collection('transactions').doc(rootTransactionId);
+        final envelopeSnap = await transaction.get(envelopeRef);
+        final rootTransactionSnap = rootTransactionRef == null
+            ? null
+            : await transaction.get(rootTransactionRef);
+        if (!envelopeSnap.exists) throw Exception('Linked envelope not found.');
 
-      // Revert the balance: expense → add back, income → subtract
-      final newBalance = type == WalletTransactionType.expense
-          ? latestBalance + amount
-          : latestBalance - amount;
+        if (operationType == 'envelopeExpense') {
+          final currentRemaining =
+              ((envelopeSnap.data()?['remainingAmount'] ?? 0.0) as num)
+                  .toDouble();
+          final budgetAmount =
+              ((envelopeSnap.data()?['budgetAmount'] ?? 0.0) as num).toDouble();
+          transaction.update(envelopeRef, {
+            'remainingAmount': (currentRemaining + transactionAmount).clamp(
+              0.0,
+              budgetAmount,
+            ),
+          });
+        } else {
+          final previousBudget =
+              ((txData['previousBudgetAmount'] ?? 0.0) as num).toDouble();
+          final previousRemaining =
+              ((txData['previousRemainingAmount'] ?? 0.0) as num).toDouble();
+          transaction.update(envelopeRef, {
+            'budgetAmount': previousBudget,
+            'remainingAmount': previousRemaining,
+            'paidFromWalletId': FieldValue.delete(),
+            'paidWalletTransactionId': FieldValue.delete(),
+            'paidAt': FieldValue.delete(),
+          });
+        }
 
+        transaction.update(walletRef, {
+          'balance': walletBalance + transactionAmount,
+        });
+        transaction.delete(txRef);
+        if (rootTransactionRef != null && rootTransactionSnap!.exists) {
+          transaction.delete(rootTransactionRef);
+        }
+        return;
+      }
+
+      if (legacyRootTransactionRef != null) {
+        final legacyRootSnapshot = await transaction.get(
+          legacyRootTransactionRef,
+        );
+        if (legacyRootSnapshot.exists) {
+          final rootData = legacyRootSnapshot.data()!;
+          final envelopeId = rootData['envelopeId'] as String?;
+          final isExactMatch =
+              rootData['walletId'] == walletId &&
+              ((rootData['amount'] ?? 0.0) as num).toDouble() ==
+                  transactionAmount &&
+              rootData['productName'] == txData['description'];
+          if (envelopeId != null && envelopeId.isNotEmpty && isExactMatch) {
+            final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+            final envelopeSnapshot = await transaction.get(envelopeRef);
+            if (envelopeSnapshot.exists) {
+              final currentRemaining =
+                  ((envelopeSnapshot.data()?['remainingAmount'] ?? 0.0) as num)
+                      .toDouble();
+              final budgetAmount =
+                  ((envelopeSnapshot.data()?['budgetAmount'] ?? 0.0) as num)
+                      .toDouble();
+              transaction.update(envelopeRef, {
+                'remainingAmount': (currentRemaining + transactionAmount)
+                    .clamp(0.0, budgetAmount)
+                    .toDouble(),
+              });
+              transaction.update(walletRef, {
+                'balance': walletBalance + transactionAmount,
+              });
+              transaction.delete(txRef);
+              transaction.delete(legacyRootTransactionRef);
+              return;
+            }
+          }
+        }
+      }
+
+      final newBalance = transactionType == WalletTransactionType.expense.name
+          ? walletBalance + transactionAmount
+          : walletBalance - transactionAmount;
+      if (newBalance < 0) {
+        throw ArgumentError(
+          'Cannot delete this income because the wallet balance would become negative.',
+        );
+      }
       transaction.update(walletRef, {'balance': newBalance});
       transaction.delete(txRef);
     });
   }
-
 }

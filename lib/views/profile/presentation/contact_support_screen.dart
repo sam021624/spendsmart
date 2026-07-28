@@ -49,22 +49,37 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
   Future<void> _submitMessage() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final authUser = ref.read(authStateProvider).value;
+    final userData = ref.read(userDataProvider).value;
+    final userEmail = userData?.email.trim().isNotEmpty == true
+        ? userData!.email.trim()
+        : authUser?.email?.trim() ?? _emailController.text.trim();
+    final fullName = userData?.username.trim().isNotEmpty == true
+        ? userData!.username.trim()
+        : _nameController.text.trim();
+    final message = _messageController.text.trim();
+
+    if (userEmail.isEmpty) {
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Your account email is unavailable. Please sign in again.',
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
       await FirebaseFirestore.instance.collection('support_concerns').add({
-        'userEmail': _emailController.text.trim(),
-        'subject': 'Contact from ${_nameController.text.trim()}',
+        'userEmail': userEmail,
+        'subject': 'Contact from ${fullName.isEmpty ? 'User' : fullName}',
         'messages': [
-          {
-            'text': _messageController.text.trim(),
-            'sender': 'user',
-            'timestamp': Timestamp.fromDate(DateTime.now()),
-          }
+          {'sender': 'user', 'text': message, 'timestamp': Timestamp.now()},
         ],
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
+        if (authUser != null) 'userId': authUser.uid,
       });
 
       if (mounted) {
@@ -180,10 +195,7 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                 maxLength: 500,
                 decoration: InputDecoration(
                   hintText: 'How can we help you?',
-                  hintStyle: TextStyle(
-                    color: Colors.grey,
-                    fontSize: 14.sp,
-                  ),
+                  hintStyle: TextStyle(color: Colors.grey, fontSize: 14.sp),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.r),
                     borderSide: BorderSide(
@@ -198,9 +210,7 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12.r),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                    ),
+                    borderSide: const BorderSide(color: AppColors.primary),
                   ),
                 ),
                 validator: (value) {

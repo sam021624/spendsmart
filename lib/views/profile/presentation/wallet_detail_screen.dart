@@ -7,8 +7,10 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
+import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 
 /// Displays wallet name, current balance, and a chronological list of
@@ -31,6 +33,8 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(walletTransactionsProvider(wallet.id));
+    final envelopes =
+        ref.watch(envelopesStreamProvider).value ?? const <EnvelopeModel>[];
 
     return Scaffold(
       appBar: AppBar(
@@ -48,8 +52,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
           // ─── Transaction List ────────────────────────────────────────
           Expanded(
             child: transactionsAsync.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(
                 child: WidgetText(
                   text: 'Error loading transactions',
@@ -76,7 +79,10 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                   children: [
                     // Month selector
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16.w,
+                        vertical: 8.h,
+                      ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -93,7 +99,8 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                       child: filtered.isEmpty
                           ? Center(
                               child: WidgetText(
-                                text: 'No transactions for ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
+                                text:
+                                    'No transactions for ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
                                 fontSize: 13.sp,
                                 textColor: Colors.grey,
                               ),
@@ -104,10 +111,16 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                                 vertical: 4.h,
                               ),
                               itemCount: filtered.length,
-                              separatorBuilder: (_, __) => SizedBox(height: 4.h),
+                              separatorBuilder: (_, __) =>
+                                  SizedBox(height: 4.h),
                               itemBuilder: (context, index) {
                                 final tx = filtered[index];
-                                return _buildTransactionRow(context, ref, tx);
+                                return _buildTransactionRow(
+                                  context,
+                                  ref,
+                                  tx,
+                                  envelopes,
+                                );
                               },
                             ),
                     ),
@@ -150,7 +163,11 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Ionicons.calendar_outline, size: 14.sp, color: AppColors.primary),
+            Icon(
+              Ionicons.calendar_outline,
+              size: 14.sp,
+              color: AppColors.primary,
+            ),
             SizedBox(width: 6.w),
             WidgetText(
               text: DateFormat('MMM yyyy').format(_selectedMonth),
@@ -170,9 +187,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
       padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 20.h),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(16.r),
-        ),
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(16.r)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -207,12 +222,10 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                   ),
                   SizedBox(width: 4.w),
                   WidgetText(
-                    text:
-                        '${wallet.interestRate!.toStringAsFixed(2)}% p.a.',
+                    text: '${wallet.interestRate!.toStringAsFixed(2)}% p.a.',
                     fontSize: 11.sp,
                     fontWeight: FontWeight.w500,
-                    textColor:
-                        Theme.of(context).colorScheme.onPrimaryContainer,
+                    textColor: Theme.of(context).colorScheme.onPrimaryContainer,
                   ),
                 ],
               ),
@@ -259,6 +272,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     BuildContext context,
     WidgetRef ref,
     WalletTransactionModel transaction,
+    List<EnvelopeModel> envelopes,
   ) {
     final isIncome = transaction.type == WalletTransactionType.income;
     final icon = isIncome
@@ -269,11 +283,9 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     return Padding(
       padding: EdgeInsets.only(bottom: 8.h),
       child: ListTile(
-        onLongPress: () => _confirmAndDeleteTransaction(context, ref, transaction),
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: 12.w,
-          vertical: 4.h,
-        ),
+        onTap: () =>
+            _showTransactionDetailModal(context, ref, transaction, envelopes),
+        contentPadding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12.r),
         ),
@@ -300,6 +312,163 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
           textColor: _amountColor(transaction),
           fontWeight: FontWeight.bold,
         ),
+      ),
+    );
+  }
+
+  void _showTransactionDetailModal(
+    BuildContext context,
+    WidgetRef ref,
+    WalletTransactionModel transaction,
+    List<EnvelopeModel> envelopes,
+  ) {
+    EnvelopeModel? linkedEnvelope;
+    for (final envelope in envelopes) {
+      if (envelope.id == transaction.envelopeId) {
+        linkedEnvelope = envelope;
+        break;
+      }
+    }
+
+    final isIncome = transaction.type == WalletTransactionType.income;
+    final linkedLabel = linkedEnvelope == null
+        ? null
+        : linkedEnvelope.type == 'bill'
+        ? 'Bill'
+        : 'Envelope';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 20.w,
+            right: 20.w,
+            top: 16.h,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20.h,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 16.h),
+                const WidgetText(
+                  text: 'Transaction Details',
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 20.h),
+                Center(
+                  child: CircleAvatar(
+                    radius: 28.r,
+                    backgroundColor: (isIncome ? Colors.green : Colors.red)
+                        .withValues(alpha: 0.12),
+                    child: Icon(
+                      isIncome
+                          ? Ionicons.arrow_down_outline
+                          : Ionicons.arrow_up_outline,
+                      color: isIncome ? Colors.green : Colors.red,
+                      size: 28.sp,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 10.h),
+                Center(
+                  child: WidgetText(
+                    text: _formatTransactionAmount(transaction),
+                    fontSize: 22.sp,
+                    fontWeight: FontWeight.bold,
+                    textColor: _amountColor(transaction),
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                _buildDetailItem(
+                  'Description',
+                  transaction.description.isNotEmpty
+                      ? transaction.description
+                      : (isIncome ? 'Income' : 'Expense'),
+                ),
+                _buildDetailItem('Type', isIncome ? 'Income' : 'Expense'),
+                _buildDetailItem(
+                  'Date',
+                  DateFormat(
+                    'EEEE, MMM d, yyyy • h:mm a',
+                  ).format(transaction.date),
+                ),
+                _buildDetailItem('Account', wallet.name),
+                if (linkedEnvelope != null)
+                  _buildDetailItem(linkedLabel!, linkedEnvelope.name)
+                else if (transaction.operationType == 'incomeAllocation')
+                  _buildDetailItem(
+                    'Allocation',
+                    'Auto-allocated using the 50/30/20 rule',
+                  ),
+                if (transaction.envelopeId != null && linkedEnvelope == null)
+                  _buildDetailItem(
+                    linkedLabel ?? 'Linked envelope',
+                    'Deleted envelope',
+                  ),
+                SizedBox(height: 24.h),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _confirmAndDeleteTransaction(context, ref, transaction);
+                    },
+                    icon: const Icon(Ionicons.trash_outline, color: Colors.red),
+                    label: const Text(
+                      'Delete Transaction',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      side: const BorderSide(color: Colors.red),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailItem(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 16.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WidgetText(
+            text: label,
+            fontSize: 13.sp,
+            fontWeight: FontWeight.w500,
+            textColor: Colors.grey,
+          ),
+          SizedBox(height: 6.h),
+          WidgetText(text: value, fontSize: 15.sp),
+        ],
       ),
     );
   }

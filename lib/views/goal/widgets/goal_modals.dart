@@ -12,6 +12,7 @@ import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 
@@ -50,7 +51,8 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               ),
               SizedBox(height: 4.h),
               WidgetText(
-                text: "Set the target first. The already saved amount is your starting point.",
+                text:
+                    "Set the target first. The already saved amount is your starting point.",
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
@@ -73,7 +75,10 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const WidgetText(text: "TARGET AMOUNT", fontWeight: FontWeight.w500),
+                        const WidgetText(
+                          text: "TARGET AMOUNT",
+                          fontWeight: FontWeight.w500,
+                        ),
                         SizedBox(height: 6.h),
                         WidgetTextField(
                           controller: targetController,
@@ -91,7 +96,10 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const WidgetText(text: "ALREADY SAVED", fontWeight: FontWeight.w500),
+                        const WidgetText(
+                          text: "ALREADY SAVED",
+                          fontWeight: FontWeight.w500,
+                        ),
                         SizedBox(height: 6.h),
                         WidgetTextField(
                           controller: savedController,
@@ -109,13 +117,18 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
               SizedBox(height: 12.h),
 
               // Target date (optional)
-              const WidgetText(text: "TARGET DATE (OPTIONAL)", fontWeight: FontWeight.w500),
+              const WidgetText(
+                text: "TARGET DATE (OPTIONAL)",
+                fontWeight: FontWeight.w500,
+              ),
               SizedBox(height: 6.h),
               GestureDetector(
                 onTap: () async {
                   final pickedDate = await showDatePicker(
                     context: context,
-                    initialDate: selectedDate ?? DateTime.now().add(const Duration(days: 30)),
+                    initialDate:
+                        selectedDate ??
+                        DateTime.now().add(const Duration(days: 30)),
                     firstDate: DateTime.now(),
                     lastDate: DateTime(2035),
                   );
@@ -164,8 +177,12 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
                 text: "Create goal",
                 onPressed: () async {
                   final title = titleController.text.trim();
-                  final target = CurrencyInputFormatter.parse(targetController.text);
-                  final alreadySaved = CurrencyInputFormatter.parse(savedController.text);
+                  final target = CurrencyInputFormatter.parse(
+                    targetController.text,
+                  );
+                  final alreadySaved = CurrencyInputFormatter.parse(
+                    savedController.text,
+                  );
                   final dateDisplay = dateController.text;
 
                   if (title.isNotEmpty && target > 0) {
@@ -239,7 +256,10 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
               iconData: Ionicons.cash_outline,
             ),
             SizedBox(height: 12.h),
-            const WidgetText(text: "TARGET DATE (OPTIONAL)", fontWeight: FontWeight.w500),
+            const WidgetText(
+              text: "TARGET DATE (OPTIONAL)",
+              fontWeight: FontWeight.w500,
+            ),
             SizedBox(height: 6.h),
             GestureDetector(
               onTap: () async {
@@ -288,7 +308,8 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
                     goalId: goal.id,
                     title: titleController.text.trim(),
                     targetAmount:
-                        double.tryParse(targetController.text) ?? goal.targetAmount,
+                        double.tryParse(targetController.text) ??
+                        goal.targetAmount,
                     deadline: dateText.isNotEmpty ? dateText : null,
                     colorValue: goal.colorValue,
                     iconCode: goal.iconCode,
@@ -305,8 +326,12 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
   );
 }
 
-/// Shows a modal to contribute savings to a goal from a wallet.
-void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
+/// Shows a modal to contribute savings to a goal from a budget wallet.
+void showContributeToGoalModal(
+  BuildContext context,
+  WidgetRef ref,
+  GoalModel goal,
+) {
   final amountController = TextEditingController();
   WalletModel? selectedWallet;
 
@@ -323,13 +348,36 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
         builder: (context, setModalState) {
           final amount = CurrencyInputFormatter.parse(amountController.text);
           final remaining = goal.targetAmount - goal.currentAmount;
+          final readyToAssign = ref
+              .watch(unallocatedBalanceProvider)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          final budgetWallets = (walletsAsync.value ?? [])
+              .where((wallet) => wallet.isDebit && wallet.includeInBudget)
+              .toList();
+          WalletModel? selectedBudgetWallet;
+
+          for (final wallet in budgetWallets) {
+            if (wallet.id == selectedWallet?.id) {
+              selectedBudgetWallet = wallet;
+              break;
+            }
+          }
+
+          final availableToSave = selectedBudgetWallet == null
+              ? 0.0
+              : selectedBudgetWallet.balance < readyToAssign
+              ? selectedBudgetWallet.balance
+              : readyToAssign;
           String? error;
 
           if (amountController.text.isNotEmpty) {
             if (amount <= 0) {
               error = 'Enter an amount greater than ₱0';
-            } else if (selectedWallet != null && amount > selectedWallet!.balance) {
-              error = 'Exceeds ${selectedWallet!.name} balance (${formatPeso(selectedWallet!.balance)})';
+            } else if (selectedBudgetWallet != null &&
+                amount > availableToSave) {
+              error =
+                  'Exceeds available budget (${formatPeso(availableToSave)} ready to assign)';
             } else if (amount > remaining) {
               error = 'Exceeds remaining (${formatPeso(remaining)} left)';
             }
@@ -360,7 +408,6 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                   ),
                   SizedBox(height: 16.h),
 
-                  // Amount
                   WidgetTextField(
                     controller: amountController,
                     keyboardType: TextInputType.number,
@@ -373,64 +420,98 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                   ),
                   if (error != null) ...[
                     SizedBox(height: 4.h),
-                    WidgetText(text: error, textColor: Colors.red, fontSize: 12.sp),
+                    WidgetText(
+                      text: error,
+                      textColor: Colors.red,
+                      fontSize: 12.sp,
+                    ),
                   ],
                   SizedBox(height: 16.h),
 
-                  // Wallet selection as chips
-                  const WidgetText(text: "From account", fontWeight: FontWeight.w500),
+                  const WidgetText(
+                    text: "From account",
+                    fontWeight: FontWeight.w500,
+                  ),
                   SizedBox(height: 8.h),
                   walletsAsync.when(
-                    data: (wallets) => Wrap(
-                      spacing: 8.w,
-                      runSpacing: 8.h,
-                      children: wallets.map((wallet) {
-                        final isSelected = selectedWallet?.id == wallet.id;
-                        return GestureDetector(
-                          onTap: () => setModalState(() => selectedWallet = wallet),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Theme.of(context).colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12.r),
-                              border: Border.all(
-                                color: isSelected ? AppColors.primary : Colors.transparent,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Ionicons.wallet_outline,
-                                  size: 18.sp,
-                                  color: isSelected ? AppColors.primary : Colors.grey,
+                    data: (_) => budgetWallets.isEmpty
+                        ? const WidgetText(
+                            text:
+                                'No budget accounts are available for savings.',
+                            textColor: Colors.grey,
+                          )
+                        : Wrap(
+                            spacing: 8.w,
+                            runSpacing: 8.h,
+                            children: budgetWallets.map((wallet) {
+                              final isSelected =
+                                  selectedBudgetWallet?.id == wallet.id;
+                              return GestureDetector(
+                                onTap: () => setModalState(
+                                  () => selectedWallet = wallet,
                                 ),
-                                SizedBox(width: 6.w),
-                                WidgetText(
-                                  text: wallet.name,
-                                  fontSize: 12.sp,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  textColor: isSelected ? AppColors.primary : null,
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 8.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.15,
+                                          )
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12.r),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Ionicons.wallet_outline,
+                                        size: 18.sp,
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.grey,
+                                      ),
+                                      SizedBox(width: 6.w),
+                                      WidgetText(
+                                        text: wallet.name,
+                                        fontSize: 12.sp,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        textColor: isSelected
+                                            ? AppColors.primary
+                                            : null,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
-                            ),
+                              );
+                            }).toList(),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                    loading: () => const Center(child: CircularProgressIndicator()),
-                    error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (_, __) =>
+                        const WidgetText(text: 'Failed to load wallets'),
                   ),
 
-                  // Wallet balance indicator (shows after selection)
-                  if (selectedWallet != null) ...[
+                  if (selectedBudgetWallet != null) ...[
                     SizedBox(height: 12.h),
                     Container(
                       width: double.infinity,
-                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12.w,
+                        vertical: 10.h,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.primary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12.r),
@@ -451,12 +532,13 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 WidgetText(
-                                  text: '${selectedWallet!.name} Balance',
+                                  text:
+                                      '${selectedBudgetWallet.name} available to save',
                                   fontSize: 11.sp,
                                   textColor: Colors.grey,
                                 ),
                                 WidgetText(
-                                  text: formatPeso(selectedWallet!.balance),
+                                  text: formatPeso(availableToSave),
                                   fontSize: 15.sp,
                                   fontWeight: FontWeight.bold,
                                   textColor: AppColors.primary,
@@ -470,32 +552,38 @@ void showContributeToGoalModal(BuildContext context, WidgetRef ref, GoalModel go
                   ],
                   SizedBox(height: 20.h),
 
-                  // Confirm button
                   WidgetButton(
                     text: "Save to goal",
-                    onPressed: (error != null || amount <= 0 || selectedWallet == null)
+                    onPressed:
+                        (error != null ||
+                            amount <= 0 ||
+                            selectedBudgetWallet == null ||
+                            readyToAssign <= 0)
                         ? null
                         : () async {
-                            final walletService = ref.read(walletServiceProvider);
+                            final wallet = selectedBudgetWallet!;
+                            final walletService = ref.read(
+                              walletServiceProvider,
+                            );
                             final goalService = ref.read(goalServiceProvider);
-                            if (walletService == null || goalService == null) return;
+                            if (walletService == null || goalService == null) {
+                              return;
+                            }
 
-                            // Deduct from wallet
                             await walletService.addTransaction(
-                              walletId: selectedWallet!.id,
+                              walletId: wallet.id,
                               type: WalletTransactionType.expense,
                               amount: amount,
                               description: 'Savings: ${goal.title}',
                               date: DateTime.now(),
-                              currentBalance: selectedWallet!.balance,
+                              currentBalance: wallet.balance,
                             );
 
-                            // Add to goal
                             await goalService.contributeToGoal(
                               goal,
                               amount,
-                              walletId: selectedWallet!.id,
-                              walletName: selectedWallet!.name,
+                              walletId: wallet.id,
+                              walletName: wallet.name,
                             );
 
                             if (context.mounted) Navigator.pop(context);

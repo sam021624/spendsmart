@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
@@ -9,7 +8,6 @@ import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
-import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import 'package:spendsmart/services/envelope_service.dart';
@@ -62,39 +60,45 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
     return double.tryParse(text) ?? 0.0;
   }
 
+  String? _amountValidationError(double amount) {
+    if (amount <= 0) {
+      return 'Amount must be greater than ₱0.00';
+    }
+    if (amount > 9999999.99) {
+      return 'Amount cannot exceed ₱9,999,999.99';
+    }
+    if (_selectedWallet != null && amount > _selectedWallet!.balance) {
+      return 'Amount exceeds available account balance '
+          '(₱${_selectedWallet!.balance.toStringAsFixed(2)})';
+    }
+    if (_selectedEnvelope != null &&
+        amount > _selectedEnvelope!.remainingAmount) {
+      return 'Amount exceeds ${_selectedEnvelope!.name} available balance '
+          '(₱${_selectedEnvelope!.remainingAmount.toStringAsFixed(2)})';
+    }
+    return null;
+  }
+
+  void _validateAmount() {
+    setState(() => _amountError = _amountValidationError(_parsedAmount));
+  }
+
   bool _validate() {
-    bool isValid = true;
+    final amountError = _amountValidationError(_parsedAmount);
+    final walletError = _selectedWallet == null
+        ? 'Please select an account'
+        : null;
+    final envelopeError = _selectedEnvelope == null
+        ? 'Please select a category'
+        : null;
 
-    // Amount validation
-    if (_parsedAmount <= 0) {
-      setState(() => _amountError = 'Amount must be greater than ₱0.00');
-      isValid = false;
-    } else {
-      setState(() => _amountError = null);
-    }
+    setState(() {
+      _amountError = amountError;
+      _walletError = walletError;
+      _envelopeError = envelopeError;
+    });
 
-    // Wallet validation
-    if (_selectedWallet == null) {
-      setState(() => _walletError = 'Please select an account');
-      isValid = false;
-    } else if (_selectedWallet!.isDebit &&
-        _parsedAmount > _selectedWallet!.balance) {
-      setState(() => _amountError =
-          'Amount exceeds available balance (₱${_selectedWallet!.balance.toStringAsFixed(2)})');
-      isValid = false;
-    } else {
-      setState(() => _walletError = null);
-    }
-
-    // Envelope validation
-    if (_selectedEnvelope == null) {
-      setState(() => _envelopeError = 'Please select a category');
-      isValid = false;
-    } else {
-      setState(() => _envelopeError = null);
-    }
-
-    return isValid;
+    return amountError == null && walletError == null && envelopeError == null;
   }
 
   Future<void> _submit() async {
@@ -103,11 +107,9 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
     setState(() => _isSubmitting = true);
 
     try {
-      final walletService = ref.read(walletServiceProvider);
       final envelopeService = ref.read(envelopeServiceProvider);
-
-      if (walletService == null || envelopeService == null) {
-        throw Exception('Services not available. Please try again.');
+      if (envelopeService == null) {
+        throw Exception('Service not available. Please try again.');
       }
 
       final amount = _parsedAmount;
@@ -125,23 +127,13 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
         _selectedTime.minute,
       );
 
-      // Call WalletService.addTransaction (expense)
-      await walletService.addTransaction(
-        walletId: wallet.id,
-        type: WalletTransactionType.expense,
-        amount: amount,
-        description: note,
-        date: transactionDate,
-        currentBalance: wallet.balance,
-      );
-
-      // Call EnvelopeService.addTransaction
-      await envelopeService.addTransaction(
+      await envelopeService.recordExpense(
         envelopeId: envelope.id,
         amount: amount,
         productName: note,
         walletId: wallet.id,
         walletName: wallet.name,
+        date: transactionDate,
       );
 
       // Log activity (non-critical — don't let a logging failure block success)
@@ -270,11 +262,10 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                 SizedBox(height: 8.h),
                 TextFormField(
                   controller: _amountController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    CurrencyInputFormatter(),
-                  ],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [CurrencyInputFormatter()],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 16.sp,
@@ -294,7 +285,9 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     errorBorder: OutlineInputBorder(
@@ -302,16 +295,14 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     focusedErrorBorder: OutlineInputBorder(
-                      borderSide:
-                          const BorderSide(color: Colors.red, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: Colors.red,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
-                  onChanged: (_) {
-                    if (_amountError != null) {
-                      setState(() => _amountError = null);
-                    }
-                  },
+                  onChanged: (_) => _validateAmount(),
                 ),
                 SizedBox(height: 16.h),
 
@@ -390,7 +381,9 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -412,15 +405,20 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.calendar_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.calendar_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text:
@@ -439,15 +437,20 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.time_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.time_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text: _selectedTime.format(context),
@@ -474,7 +477,9 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
-                      disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+                      disabledBackgroundColor: AppColors.primary.withValues(
+                        alpha: 0.5,
+                      ),
                     ),
                     child: _isSubmitting
                         ? SizedBox(
@@ -505,7 +510,8 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
   Widget _buildWalletChips(List<WalletModel> wallets) {
     if (wallets.isEmpty) {
       return WidgetText(
-        text: 'No accounts included in budget. Enable "Include in Ready to Assign" on a wallet.',
+        text:
+            'No accounts included in budget. Enable "Include in Ready to Assign" on a wallet.',
         fontSize: 12.sp,
         textColor: Colors.grey,
       );
@@ -520,6 +526,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
             setState(() {
               _selectedWallet = wallet;
               _walletError = null;
+              _amountError = _amountValidationError(_parsedAmount);
             });
           },
           child: Container(
@@ -558,9 +565,13 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
   }
 
   Widget _buildEnvelopeChips(List<EnvelopeModel> envelopes) {
-    if (envelopes.isEmpty) {
+    final spendingEnvelopes = envelopes
+        .where((envelope) => envelope.type != 'bill')
+        .toList();
+
+    if (spendingEnvelopes.isEmpty) {
       return WidgetText(
-        text: 'No spending limits set. Create one in the Budget tab.',
+        text: 'No spending envelopes available. Create one in the Budget tab.',
         fontSize: 12.sp,
         textColor: Colors.grey,
       );
@@ -568,7 +579,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
     return Wrap(
       spacing: 8.w,
       runSpacing: 8.h,
-      children: envelopes.map((envelope) {
+      children: spendingEnvelopes.map((envelope) {
         final isSelected = _selectedEnvelope?.id == envelope.id;
         final catIcon = _envelopeIcon(envelope.category);
         final catColor = _envelopeColor(envelope.category);
@@ -577,6 +588,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
             setState(() {
               _selectedEnvelope = envelope;
               _envelopeError = null;
+              _amountError = _amountValidationError(_parsedAmount);
             });
           },
           child: Container(

@@ -87,7 +87,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     Container(
                       width: double.infinity,
                       padding: EdgeInsets.symmetric(
-                          horizontal: 12.w, vertical: 10.h),
+                        horizontal: 12.w,
+                        vertical: 10.h,
+                      ),
                       decoration: BoxDecoration(
                         color: unallocated > 0
                             ? AppColors.primary.withValues(alpha: 0.08)
@@ -173,12 +175,14 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       child: Container(
                         width: double.infinity,
                         padding: EdgeInsets.symmetric(
-                            horizontal: 14.w, vertical: 14.h),
+                          horizontal: 14.w,
+                          vertical: 14.h,
+                        ),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12.r),
                           border: Border.all(
-                            color: Theme.of(context).brightness ==
-                                    Brightness.dark
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
                                 ? Colors.grey.shade600
                                 : Colors.grey.shade400,
                           ),
@@ -211,19 +215,22 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     // Save button
                     WidgetButton(
                       text: 'Create Bill',
-                      onPressed: (nameController.text.trim().isEmpty ||
+                      onPressed:
+                          (nameController.text.trim().isEmpty ||
                               amountController.text.isEmpty)
                           ? null
                           : () async {
                               final amount = CurrencyInputFormatter.parse(
-                                  amountController.text);
+                                amountController.text,
+                              );
                               if (amount <= 0) return;
 
                               if (amount > unallocated) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                        'Insufficient Ready to Assign balance.'),
+                                      'Insufficient Ready to Assign balance.',
+                                    ),
                                   ),
                                 );
                                 return;
@@ -296,8 +303,10 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                   ),
                   SizedBox(height: 12.h),
                   Container(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 10.h,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12.r),
@@ -348,13 +357,15 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                               setModalState(() => selectedWallet = wallet),
                           child: Container(
                             padding: EdgeInsets.symmetric(
-                                horizontal: 12.w, vertical: 8.h),
+                              horizontal: 12.w,
+                              vertical: 8.h,
+                            ),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Theme.of(context)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12.r),
                               border: Border.all(
                                 color: isSelected
@@ -380,8 +391,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                                   fontWeight: isSelected
                                       ? FontWeight.bold
                                       : FontWeight.normal,
-                                  textColor:
-                                      isSelected ? AppColors.primary : null,
+                                  textColor: isSelected
+                                      ? AppColors.primary
+                                      : null,
                                 ),
                               ],
                             ),
@@ -397,57 +409,48 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                   WidgetButton(
                     text: 'Confirm Payment',
                     onPressed:
-                        (selectedWallet == null || amountController.text.isEmpty)
-                            ? null
-                            : () async {
-                                final paidAmount =
-                                    CurrencyInputFormatter.parse(
-                                        amountController.text);
-                                if (paidAmount <= 0) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content:
-                                            Text('Enter a valid amount.')),
-                                  );
-                                  return;
-                                }
+                        (selectedWallet == null ||
+                            amountController.text.isEmpty)
+                        ? null
+                        : () async {
+                            final paidAmount = CurrencyInputFormatter.parse(
+                              amountController.text,
+                            );
+                            if (paidAmount <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Enter a valid amount.'),
+                                ),
+                              );
+                              return;
+                            }
 
-                                if (paidAmount > envelope.budgetAmount) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Amount exceeds the budgeted amount.')),
-                                  );
-                                  return;
-                                }
+                            if (paidAmount > envelope.budgetAmount) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Amount exceeds the budgeted amount.',
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
 
-                                final envelopeService =
-                                    ref.read(envelopeServiceProvider);
-                                final walletService =
-                                    ref.read(walletServiceProvider);
-                                if (envelopeService == null ||
-                                    walletService == null) return;
+                            final envelopeService = ref.read(
+                              envelopeServiceProvider,
+                            );
+                            if (envelopeService == null) return;
 
-                                // 1. Deduct from the selected wallet and get the transaction ID
-                                final txId = await walletService.addTransaction(
-                                  walletId: selectedWallet!.id,
-                                  type: WalletTransactionType.expense,
-                                  amount: paidAmount,
-                                  description: 'Bill: ${envelope.name}',
-                                  date: DateTime.now(),
-                                  currentBalance: selectedWallet!.balance,
-                                );
+                            await envelopeService.recordBillPayment(
+                              envelopeId: envelope.id,
+                              walletId: selectedWallet!.id,
+                              amount: paidAmount,
+                              description: 'Bill: ${envelope.name}',
+                              date: DateTime.now(),
+                            );
 
-                                // 2. Mark the bill envelope as paid and store payment reference
-                                await envelopeService.markBillEnvelopeAsPaid(
-                                  envelopeId: envelope.id,
-                                  paidAmount: paidAmount,
-                                  paidFromWalletId: selectedWallet!.id,
-                                  paidWalletTransactionId: txId,
-                                );
-
-                                if (context.mounted) Navigator.pop(context);
-                              },
+                            if (context.mounted) Navigator.pop(context);
+                          },
                   ),
                   SizedBox(height: 8.h),
                 ],
@@ -506,10 +509,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
               // Delete the envelope
               await envelopeService.deleteEnvelope(envelope.id);
             },
-            child: const WidgetText(
-              text: 'Delete',
-              textColor: Colors.white,
-            ),
+            child: const WidgetText(text: 'Delete', textColor: Colors.white),
           ),
         ],
       ),
@@ -519,7 +519,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
   void _showEditBillModal(EnvelopeModel envelope) {
     final nameController = TextEditingController(text: envelope.name);
     final amountController = TextEditingController(
-      text: envelope.budgetAmount > 0 ? envelope.budgetAmount.toStringAsFixed(0) : '',
+      text: envelope.budgetAmount > 0
+          ? envelope.budgetAmount.toStringAsFixed(0)
+          : '',
     );
     DateTime? selectedDueDate = envelope.dueDate;
 
@@ -589,11 +591,14 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     child: Container(
                       width: double.infinity,
                       padding: EdgeInsets.symmetric(
-                          horizontal: 14.w, vertical: 14.h),
+                        horizontal: 14.w,
+                        vertical: 14.h,
+                      ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12.r),
                         border: Border.all(
-                          color: Theme.of(this.context).brightness ==
+                          color:
+                              Theme.of(this.context).brightness ==
                                   Brightness.dark
                               ? Colors.grey.shade600
                               : Colors.grey.shade400,
@@ -632,7 +637,8 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                         : () async {
                             final name = nameController.text.trim();
                             final amount = CurrencyInputFormatter.parse(
-                                amountController.text);
+                              amountController.text,
+                            );
 
                             final service = ref.read(envelopeServiceProvider);
                             if (service == null) return;
@@ -662,8 +668,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                                   .collection('envelopes')
                                   .doc(envelope.id)
                                   .update({
-                                'dueDate': selectedDueDate?.toIso8601String(),
-                              });
+                                    'dueDate': selectedDueDate
+                                        ?.toIso8601String(),
+                                  });
                             }
 
                             if (context.mounted) Navigator.pop(context);
@@ -687,19 +694,13 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: const WidgetText(
-          text: 'Bills',
-          fontWeight: FontWeight.bold,
-        ),
+        title: const WidgetText(text: 'Bills', fontWeight: FontWeight.bold),
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppColors.primary,
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
-          labelStyle: TextStyle(
-            fontSize: 14.sp,
-            fontWeight: FontWeight.w600,
-          ),
+          labelStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600),
           unselectedLabelStyle: TextStyle(
             fontSize: 14.sp,
             fontWeight: FontWeight.normal,
@@ -721,8 +722,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (envelopes) {
-          final billEnvelopes =
-              envelopes.where((e) => e.type == 'bill').toList();
+          final billEnvelopes = envelopes
+              .where((e) => e.type == 'bill')
+              .toList();
 
           if (billEnvelopes.isEmpty) {
             return _buildEmptyState();
@@ -776,8 +778,9 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                             text: formatPeso(unallocated),
                             fontSize: 16.sp,
                             fontWeight: FontWeight.bold,
-                            textColor:
-                                unallocated > 0 ? AppColors.primary : Colors.red,
+                            textColor: unallocated > 0
+                                ? AppColors.primary
+                                : Colors.red,
                           ),
                         ],
                       ),
@@ -800,9 +803,10 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                         : ListView.builder(
                             padding: EdgeInsets.all(16.w),
                             itemCount: pendingBills.length,
-                            itemBuilder: (context, index) =>
-                                _buildBillCard(pendingBills[index],
-                                    isPending: true),
+                            itemBuilder: (context, index) => _buildBillCard(
+                              pendingBills[index],
+                              isPending: true,
+                            ),
                           ),
                     // Completed tab
                     completedBills.isEmpty
@@ -815,9 +819,10 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                         : ListView.builder(
                             padding: EdgeInsets.all(16.w),
                             itemCount: completedBills.length,
-                            itemBuilder: (context, index) =>
-                                _buildBillCard(completedBills[index],
-                                    isPending: false),
+                            itemBuilder: (context, index) => _buildBillCard(
+                              completedBills[index],
+                              isPending: false,
+                            ),
                           ),
                   ],
                 ),
@@ -895,8 +900,8 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
   Widget _buildBillCard(EnvelopeModel envelope, {required bool isPending}) {
     final progress = envelope.budgetAmount > 0
         ? ((envelope.budgetAmount - envelope.remainingAmount) /
-                envelope.budgetAmount)
-            .clamp(0.0, 1.0)
+                  envelope.budgetAmount)
+              .clamp(0.0, 1.0)
         : 0.0;
 
     return Container(

@@ -67,11 +67,9 @@ class EnvelopeService {
           throw Exception('Wallet not found.');
         }
 
-        final walletBalance =
-            (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        final walletBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
         if (amount > walletBalance) {
-          throw ArgumentError(
-              'Allocation amount exceeds the wallet balance.');
+          throw ArgumentError('Allocation amount exceeds the wallet balance.');
         }
 
         // Deduct from wallet
@@ -158,19 +156,30 @@ class EnvelopeService {
           final includeInBudget = data['includeInBudget'] ?? true;
           return isDebit && includeInBudget;
         })
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble());
+        .fold(
+          0.0,
+          (sum, doc) =>
+              sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble(),
+        );
 
-    final totalEnvelopeRemaining = envelopesSnap.docs
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble());
+    final totalEnvelopeRemaining = envelopesSnap.docs.fold(
+      0.0,
+      (sum, doc) =>
+          sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble(),
+    );
 
     final userData = await userDoc.get();
     final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
 
     final goalsSnap = await userDoc.collection('goals').get();
-    final totalGoals = goalsSnap.docs
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble());
+    final totalGoals = goalsSnap.docs.fold(
+      0.0,
+      (sum, doc) =>
+          sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble(),
+    );
 
-    final available = totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+    final available =
+        totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
 
     if (amount > available) {
       throw ArgumentError(
@@ -196,7 +205,8 @@ class EnvelopeService {
 
     await ActivityLogService.log(
       type: ActivityType.envelopeCreated,
-      description: 'Created envelope "$name" ($category, resets $resetPeriod) from Ready to Assign',
+      description:
+          'Created envelope "$name" ($category, resets $resetPeriod) from Ready to Assign',
       metadata: {'envelopeId': docRef.id, 'amount': amount},
     );
   }
@@ -230,19 +240,30 @@ class EnvelopeService {
           final includeInBudget = data['includeInBudget'] ?? true;
           return isDebit && includeInBudget;
         })
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble());
+        .fold(
+          0.0,
+          (sum, doc) =>
+              sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble(),
+        );
 
-    final totalEnvelopeRemaining = envelopesSnap.docs
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble());
+    final totalEnvelopeRemaining = envelopesSnap.docs.fold(
+      0.0,
+      (sum, doc) =>
+          sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble(),
+    );
 
     final userData = await userDoc.get();
     final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
 
     final goalsSnap = await userDoc.collection('goals').get();
-    final totalGoals = goalsSnap.docs
-        .fold(0.0, (sum, doc) => sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble());
+    final totalGoals = goalsSnap.docs.fold(
+      0.0,
+      (sum, doc) =>
+          sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble(),
+    );
 
-    final available = totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+    final available =
+        totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
 
     if (amount > available) {
       throw ArgumentError(
@@ -256,10 +277,10 @@ class EnvelopeService {
       final envelopeSnap = await transaction.get(envelopeRef);
       if (!envelopeSnap.exists) throw Exception('Envelope not found.');
 
-      final currentBudget =
-          (envelopeSnap.data()?['budgetAmount'] ?? 0.0).toDouble();
-      final currentRemaining =
-          (envelopeSnap.data()?['remainingAmount'] ?? 0.0).toDouble();
+      final currentBudget = (envelopeSnap.data()?['budgetAmount'] ?? 0.0)
+          .toDouble();
+      final currentRemaining = (envelopeSnap.data()?['remainingAmount'] ?? 0.0)
+          .toDouble();
 
       transaction.update(envelopeRef, {
         'budgetAmount': currentBudget + amount,
@@ -269,7 +290,8 @@ class EnvelopeService {
 
     await ActivityLogService.log(
       type: ActivityType.budgetAdjusted,
-      description: 'Funded envelope with ${formatPeso(amount)} from Ready to Assign',
+      description:
+          'Funded envelope with ${formatPeso(amount)} from Ready to Assign',
       metadata: {
         'envelopeId': envelopeId,
         'amount': amount,
@@ -312,17 +334,15 @@ class EnvelopeService {
       if (!walletSnap.exists) throw Exception('Wallet not found.');
       if (!envelopeSnap.exists) throw Exception('Envelope not found.');
 
-      final walletBalance =
-          (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+      final walletBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
       if (amount > walletBalance) {
-        throw ArgumentError(
-            'Allocation amount exceeds the wallet balance.');
+        throw ArgumentError('Allocation amount exceeds the wallet balance.');
       }
 
-      final currentBudget =
-          (envelopeSnap.data()?['budgetAmount'] ?? 0.0).toDouble();
-      final currentRemaining =
-          (envelopeSnap.data()?['remainingAmount'] ?? 0.0).toDouble();
+      final currentBudget = (envelopeSnap.data()?['budgetAmount'] ?? 0.0)
+          .toDouble();
+      final currentRemaining = (envelopeSnap.data()?['remainingAmount'] ?? 0.0)
+          .toDouble();
       envelopeName = envelopeSnap.data()?['name'] ?? 'Budget';
 
       // Deduct from wallet
@@ -412,6 +432,86 @@ class EnvelopeService {
     }
   }
 
+  /// Records a bill payment and its wallet deduction as one reversible operation.
+  Future<void> recordBillPayment({
+    required String envelopeId,
+    required String walletId,
+    required double amount,
+    required String description,
+    required DateTime date,
+  }) async {
+    if (amount <= 0 || amount > 9999999.99) {
+      throw ArgumentError(
+        'Bill payment must be between ₱0.01 and ₱9,999,999.99.',
+      );
+    }
+
+    final userDoc = _firestore.collection('users').doc(uid);
+    final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+    final walletRef = userDoc.collection('wallets').doc(walletId);
+    final rootTransactionRef = userDoc.collection('transactions').doc();
+    final walletTransactionRef = walletRef.collection('transactions').doc();
+
+    await _firestore.runTransaction((transaction) async {
+      final envelopeSnapshot = await transaction.get(envelopeRef);
+      final walletSnapshot = await transaction.get(walletRef);
+      if (!envelopeSnapshot.exists) throw Exception('Bill envelope not found.');
+      if (!walletSnapshot.exists) throw Exception('Wallet not found.');
+
+      final envelopeData = envelopeSnapshot.data()!;
+      if ((envelopeData['type'] ?? 'spending') != 'bill') {
+        throw ArgumentError(
+          'Only bill envelopes can be paid from this screen.',
+        );
+      }
+
+      final previousBudget = ((envelopeData['budgetAmount'] ?? 0.0) as num)
+          .toDouble();
+      final previousRemaining =
+          ((envelopeData['remainingAmount'] ?? 0.0) as num).toDouble();
+      final walletBalance = ((walletSnapshot.data()?['balance'] ?? 0.0) as num)
+          .toDouble();
+
+      if (amount > previousBudget) {
+        throw ArgumentError('Payment amount exceeds the bill budget.');
+      }
+      if (amount > walletBalance) {
+        throw ArgumentError('Payment amount exceeds the wallet balance.');
+      }
+
+      transaction.update(walletRef, {'balance': walletBalance - amount});
+      transaction.update(envelopeRef, {
+        'budgetAmount': amount,
+        'remainingAmount': 0.0,
+        'paidFromWalletId': walletId,
+        'paidWalletTransactionId': walletTransactionRef.id,
+        'paidAt': date.toIso8601String(),
+      });
+      transaction.set(rootTransactionRef, {
+        'id': rootTransactionRef.id,
+        'envelopeId': envelopeId,
+        'walletId': walletId,
+        'walletTransactionId': walletTransactionRef.id,
+        'amount': amount,
+        'productName': description,
+        'type': 'bill_payment',
+        'timestamp': Timestamp.fromDate(date),
+      });
+      transaction.set(walletTransactionRef, {
+        'type': 'expense',
+        'operationType': 'billPayment',
+        'envelopeId': envelopeId,
+        'rootTransactionId': rootTransactionRef.id,
+        'previousBudgetAmount': previousBudget,
+        'previousRemainingAmount': previousRemaining,
+        'amount': amount,
+        'description': description,
+        'date': Timestamp.fromDate(date),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
   /// Marks a bill-type envelope as paid and stores payment reference info
   /// so it can be reverted on deletion.
   Future<void> markBillEnvelopeAsPaid({
@@ -426,12 +526,12 @@ class EnvelopeService {
         .collection('envelopes')
         .doc(envelopeId)
         .update({
-      'budgetAmount': paidAmount,
-      'remainingAmount': 0.0,
-      'paidFromWalletId': paidFromWalletId,
-      'paidWalletTransactionId': paidWalletTransactionId,
-      'paidAt': DateTime.now().toIso8601String(),
-    });
+          'budgetAmount': paidAmount,
+          'remainingAmount': 0.0,
+          'paidFromWalletId': paidFromWalletId,
+          'paidWalletTransactionId': paidWalletTransactionId,
+          'paidAt': DateTime.now().toIso8601String(),
+        });
   }
 
   Future<void> updateEnvelopeDetails({
@@ -445,11 +545,7 @@ class EnvelopeService {
         .doc(uid)
         .collection('envelopes')
         .doc(id)
-        .update({
-      'name': name,
-      'type': type,
-      'classification': classification,
-    });
+        .update({'name': name, 'type': type, 'classification': classification});
   }
 
   Future<void> deleteEnvelope(String id) async {
@@ -486,12 +582,13 @@ class EnvelopeService {
             return;
           }
 
-          final walletBalance =
-              (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+          final walletBalance = (walletSnap.data()?['balance'] ?? 0.0)
+              .toDouble();
 
           // Return remaining to wallet
-          transaction.update(
-              walletRef, {'balance': walletBalance + remainingAmount});
+          transaction.update(walletRef, {
+            'balance': walletBalance + remainingAmount,
+          });
 
           // Record wallet transaction (income — money returned)
           transaction.set(walletTxRef, {
@@ -547,15 +644,13 @@ class EnvelopeService {
       final envSnapshot = await transaction.get(envelopeDoc);
       if (!envSnapshot.exists) throw Exception("Envelope not found!");
 
-      final currentRemaining =
-          (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
+      final currentRemaining = (envSnapshot.data()?['remainingAmount'] ?? 0.0)
+          .toDouble();
 
       // Adjust: revert old amount, apply new amount
       final newRemaining = currentRemaining + oldAmount - newAmount;
 
-      transaction.update(envelopeDoc, {
-        'remainingAmount': newRemaining,
-      });
+      transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
 
       transaction.update(transactionDoc, {
         'amount': newAmount,
@@ -582,12 +677,14 @@ class EnvelopeService {
         .collection('transactions')
         .doc(transactionId);
 
-    // Read the transaction to check for walletId BEFORE the transaction
+    // Resolve the exact linked wallet transaction when available. Older
+    // records did not store the ID, so retain their description/amount fallback.
     final txSnap = await transactionDoc.get();
     final walletId = txSnap.data()?['walletId'] as String?;
     final productName = txSnap.data()?['productName'] as String?;
+    final linkedWalletTransactionId =
+        txSnap.data()?['walletTransactionId'] as String?;
 
-    // If there's a wallet, find the matching wallet transaction BEFORE the transaction
     DocumentReference<Map<String, dynamic>>? walletTxRef;
     DocumentReference<Map<String, dynamic>>? walletRef;
     if (walletId != null && walletId.isNotEmpty) {
@@ -597,19 +694,21 @@ class EnvelopeService {
           .collection('wallets')
           .doc(walletId);
 
-      final walletTxQuery = await _firestore
-          .collection('users')
-          .doc(uid)
-          .collection('wallets')
-          .doc(walletId)
-          .collection('transactions')
-          .where('description', isEqualTo: productName)
-          .where('amount', isEqualTo: amount)
-          .limit(1)
-          .get();
-
-      if (walletTxQuery.docs.isNotEmpty) {
-        walletTxRef = walletTxQuery.docs.first.reference;
+      if (linkedWalletTransactionId != null &&
+          linkedWalletTransactionId.isNotEmpty) {
+        walletTxRef = walletRef
+            .collection('transactions')
+            .doc(linkedWalletTransactionId);
+      } else {
+        final walletTxQuery = await walletRef
+            .collection('transactions')
+            .where('description', isEqualTo: productName)
+            .where('amount', isEqualTo: amount)
+            .limit(1)
+            .get();
+        if (walletTxQuery.docs.isNotEmpty) {
+          walletTxRef = walletTxQuery.docs.first.reference;
+        }
       }
     }
 
@@ -618,10 +717,10 @@ class EnvelopeService {
       final envSnapshot = await transaction.get(envelopeDoc);
       if (!envSnapshot.exists) throw Exception("Envelope not found!");
 
-      final currentRemaining =
-          (envSnapshot.data()?['remainingAmount'] ?? 0.0).toDouble();
-      final budgetAmount =
-          (envSnapshot.data()?['budgetAmount'] ?? 0.0).toDouble();
+      final currentRemaining = (envSnapshot.data()?['remainingAmount'] ?? 0.0)
+          .toDouble();
+      final budgetAmount = (envSnapshot.data()?['budgetAmount'] ?? 0.0)
+          .toDouble();
 
       double? walletBalance;
       if (walletRef != null) {
@@ -633,23 +732,109 @@ class EnvelopeService {
 
       // ALL WRITES AFTER
       final newRemaining = (currentRemaining + amount).clamp(0.0, budgetAmount);
-      transaction.update(envelopeDoc, {
-        'remainingAmount': newRemaining,
-      });
+      transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
 
       transaction.delete(transactionDoc);
 
-      // Revert wallet balance
-      if (walletRef != null && walletBalance != null) {
-        transaction.update(walletRef, {
-          'balance': walletBalance + amount,
-        });
-      }
-
-      // Delete the wallet transaction
-      if (walletTxRef != null) {
+      // Revert the wallet only while its matching transaction still exists.
+      // This avoids a second refund when an older wallet entry was already
+      // deleted before its orphaned envelope transaction is removed.
+      if (walletRef != null && walletBalance != null && walletTxRef != null) {
+        transaction.update(walletRef, {'balance': walletBalance + amount});
         transaction.delete(walletTxRef);
       }
+    });
+  }
+
+  /// Records a regular expense against a spending envelope and wallet.
+  ///
+  /// Both balances and transaction records are updated atomically so an
+  /// insufficient envelope or wallet can never leave a partial deduction.
+  Future<void> recordExpense({
+    required String envelopeId,
+    required double amount,
+    required String productName,
+    required String walletId,
+    required String walletName,
+    required DateTime date,
+  }) async {
+    if (amount <= 0 || amount > 9999999.99) {
+      throw ArgumentError(
+        'Expense amount must be between ₱0.01 and ₱9,999,999.99.',
+      );
+    }
+    if (productName.trim().isEmpty || productName.length > 200) {
+      throw ArgumentError(
+        'Expense description must be between 1 and 200 characters.',
+      );
+    }
+    if (date.isAfter(DateTime.now())) {
+      throw ArgumentError('Expense date cannot be in the future.');
+    }
+
+    final userDoc = _firestore.collection('users').doc(uid);
+    final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+    final walletRef = userDoc.collection('wallets').doc(walletId);
+    final transactionRef = userDoc.collection('transactions').doc();
+    final walletTransactionRef = walletRef.collection('transactions').doc();
+
+    await _firestore.runTransaction((transaction) async {
+      final envelopeSnapshot = await transaction.get(envelopeRef);
+      final walletSnapshot = await transaction.get(walletRef);
+
+      if (!envelopeSnapshot.exists) {
+        throw Exception('Envelope not found.');
+      }
+      if (!walletSnapshot.exists) {
+        throw Exception('Wallet not found.');
+      }
+
+      final envelopeData = envelopeSnapshot.data()!;
+      if ((envelopeData['type'] ?? 'spending') == 'bill') {
+        throw ArgumentError('Bills must be paid from the Bills screen.');
+      }
+
+      final envelopeBalance = ((envelopeData['remainingAmount'] ?? 0.0) as num)
+          .toDouble();
+      final walletBalance = ((walletSnapshot.data()?['balance'] ?? 0.0) as num)
+          .toDouble();
+
+      if (amount > envelopeBalance) {
+        throw ArgumentError(
+          'Expense amount exceeds the envelope balance (₱${envelopeBalance.toStringAsFixed(2)}).',
+        );
+      }
+      if (amount > walletBalance) {
+        throw ArgumentError(
+          'Expense amount exceeds the account balance (₱${walletBalance.toStringAsFixed(2)}).',
+        );
+      }
+
+      transaction.update(envelopeRef, {
+        'remainingAmount': envelopeBalance - amount,
+      });
+      transaction.update(walletRef, {'balance': walletBalance - amount});
+      transaction.set(transactionRef, {
+        'id': transactionRef.id,
+        'envelopeId': envelopeId,
+        'amount': amount,
+        'productName': productName,
+        'walletId': walletId,
+        'walletName': walletName,
+        'walletTransactionId': walletTransactionRef.id,
+        'type': 'expense',
+        'timestamp': Timestamp.fromDate(date),
+      });
+      transaction.set(walletTransactionRef, {
+        'type': 'expense',
+        'operationType': 'envelopeExpense',
+        'envelopeId': envelopeId,
+        'rootTransactionId': transactionRef.id,
+        'amount': amount,
+        'description': productName,
+        'date': Timestamp.fromDate(date),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -758,7 +943,9 @@ class EnvelopeService {
   }
 
   /// Increments the user's [monthlyIncome] field by [amount].
-  @Deprecated('No longer needed - wallet transactions handle balance updates directly')
+  @Deprecated(
+    'No longer needed - wallet transactions handle balance updates directly',
+  )
   Future<void> depositIncome({required double amount}) async {
     await _firestore.collection('users').doc(uid).update({
       'monthlyIncome': FieldValue.increment(amount),
@@ -797,10 +984,7 @@ class EnvelopeService {
       List<EnvelopeModel> envelopes,
     ) {
       if (envelopes.isEmpty) return {};
-      final totalBudget = envelopes.fold(
-        0.0,
-        (acc, e) => acc + e.budgetAmount,
-      );
+      final totalBudget = envelopes.fold(0.0, (acc, e) => acc + e.budgetAmount);
       if (totalBudget <= 0) {
         // Equal distribution when all budgets are zero
         final share = round2(portion / envelopes.length);
@@ -817,6 +1001,140 @@ class EnvelopeService {
       wantsDeltas: distribute(wantsPortion, wantsEnvelopes),
       savingsPortion: savingsPortion,
     );
+  }
+
+  /// Records an auto-allocated income deposit as one reversible operation.
+  ///
+  /// Every wallet income leg, envelope allocation, and savings total is linked
+  /// through one operation document so deleting any displayed income leg
+  /// reverses the entire allocation safely.
+  Future<void> recordIncomeWithAllocation({
+    required String primaryWalletId,
+    required String savingsWalletId,
+    required double primaryWalletAmount,
+    required double savingsWalletAmount,
+    required String description,
+    required DateTime date,
+    required Map<String, double> needsDeltas,
+    required Map<String, double> wantsDeltas,
+    required double savingsPortion,
+  }) async {
+    final userDoc = _firestore.collection('users').doc(uid);
+    final walletsRef = userDoc.collection('wallets');
+    final primaryWalletRef = walletsRef.doc(primaryWalletId);
+    final savingsWalletRef = walletsRef.doc(savingsWalletId);
+    final primaryTransactionRef = primaryWalletRef
+        .collection('transactions')
+        .doc();
+    final savingsTransactionRef = savingsWalletId == primaryWalletId
+        ? null
+        : savingsWalletRef.collection('transactions').doc();
+    final operationRef = userDoc.collection('walletOperations').doc();
+    final envelopeDeltas = <String, double>{...needsDeltas};
+    for (final entry in wantsDeltas.entries) {
+      envelopeDeltas.update(
+        entry.key,
+        (current) => current + entry.value,
+        ifAbsent: () => entry.value,
+      );
+    }
+    final envelopeRefs = {
+      for (final envelopeId in envelopeDeltas.keys)
+        envelopeId: userDoc.collection('envelopes').doc(envelopeId),
+    };
+
+    await _firestore.runTransaction((transaction) async {
+      final userSnapshot = await transaction.get(userDoc);
+      final primaryWalletSnapshot = await transaction.get(primaryWalletRef);
+      final savingsWalletSnapshot = savingsWalletId == primaryWalletId
+          ? null
+          : await transaction.get(savingsWalletRef);
+      final envelopeSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{
+            for (final entry in envelopeRefs.entries)
+              entry.key: await transaction.get(entry.value),
+          };
+
+      if (!userSnapshot.exists) throw Exception('User not found.');
+      if (!primaryWalletSnapshot.exists) throw Exception('Wallet not found.');
+      if (savingsWalletSnapshot != null && !savingsWalletSnapshot.exists) {
+        throw Exception('Savings wallet not found.');
+      }
+      for (final snapshot in envelopeSnapshots.values) {
+        if (!snapshot.exists) throw Exception('Envelope not found.');
+      }
+
+      final primaryBalance =
+          ((primaryWalletSnapshot.data()?['balance'] ?? 0.0) as num).toDouble();
+      final savingsBalance = savingsWalletSnapshot == null
+          ? 0.0
+          : ((savingsWalletSnapshot.data()?['balance'] ?? 0.0) as num)
+                .toDouble();
+      final totalSavings =
+          ((userSnapshot.data()?['totalSavings'] ?? 0.0) as num).toDouble();
+      final walletLegs = <Map<String, dynamic>>[
+        {
+          'walletId': primaryWalletId,
+          'transactionId': primaryTransactionRef.id,
+          'amount': primaryWalletAmount,
+        },
+      ];
+
+      if (savingsTransactionRef != null && savingsWalletAmount > 0) {
+        walletLegs.add({
+          'walletId': savingsWalletId,
+          'transactionId': savingsTransactionRef.id,
+          'amount': savingsWalletAmount,
+        });
+      }
+
+      transaction.update(primaryWalletRef, {
+        'balance': primaryBalance + primaryWalletAmount,
+      });
+      if (savingsTransactionRef != null && savingsWalletAmount > 0) {
+        transaction.update(savingsWalletRef, {
+          'balance': savingsBalance + savingsWalletAmount,
+        });
+      }
+      for (final entry in envelopeRefs.entries) {
+        final current =
+            ((envelopeSnapshots[entry.key]?.data()?['remainingAmount'] ?? 0.0)
+                    as num)
+                .toDouble();
+        transaction.update(entry.value, {
+          'remainingAmount': current + envelopeDeltas[entry.key]!,
+        });
+      }
+      transaction.update(userDoc, {
+        'totalSavings': totalSavings + savingsPortion,
+      });
+      transaction.set(operationRef, {
+        'type': 'incomeAllocation',
+        'walletLegs': walletLegs,
+        'envelopeDeltas': envelopeDeltas,
+        'savingsPortion': savingsPortion,
+      });
+      transaction.set(primaryTransactionRef, {
+        'type': 'income',
+        'operationType': 'incomeAllocation',
+        'operationId': operationRef.id,
+        'amount': primaryWalletAmount,
+        'description': description,
+        'date': Timestamp.fromDate(date),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (savingsTransactionRef != null && savingsWalletAmount > 0) {
+        transaction.set(savingsTransactionRef, {
+          'type': 'income',
+          'operationType': 'incomeAllocation',
+          'operationId': operationRef.id,
+          'amount': savingsWalletAmount,
+          'description': '20% Savings from income',
+          'date': Timestamp.fromDate(date),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
   }
 
   /// Applies the computed 50/30/20 deltas to Firestore in a batch write.
