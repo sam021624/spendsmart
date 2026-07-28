@@ -36,14 +36,46 @@ class EnvelopeCategory {
 }
 
 const List<EnvelopeCategory> _categories = [
-  EnvelopeCategory(name: 'Food', icon: Ionicons.restaurant_outline, color: Colors.orange),
-  EnvelopeCategory(name: 'Transport', icon: Ionicons.bus_outline, color: Colors.blue),
-  EnvelopeCategory(name: 'Phone', icon: Ionicons.phone_portrait_outline, color: Colors.indigo),
-  EnvelopeCategory(name: 'Shopping', icon: Ionicons.bag_outline, color: Colors.pink),
-  EnvelopeCategory(name: 'Fun', icon: Ionicons.game_controller_outline, color: Colors.purple),
-  EnvelopeCategory(name: 'Health', icon: Ionicons.heart_outline, color: Colors.red),
-  EnvelopeCategory(name: 'Fees', icon: Ionicons.briefcase_outline, color: Colors.brown),
-  EnvelopeCategory(name: 'Other', icon: Ionicons.grid_outline, color: Colors.grey),
+  EnvelopeCategory(
+    name: 'Food',
+    icon: Ionicons.restaurant_outline,
+    color: Colors.orange,
+  ),
+  EnvelopeCategory(
+    name: 'Transport',
+    icon: Ionicons.bus_outline,
+    color: Colors.blue,
+  ),
+  EnvelopeCategory(
+    name: 'Phone',
+    icon: Ionicons.phone_portrait_outline,
+    color: Colors.indigo,
+  ),
+  EnvelopeCategory(
+    name: 'Shopping',
+    icon: Ionicons.bag_outline,
+    color: Colors.pink,
+  ),
+  EnvelopeCategory(
+    name: 'Fun',
+    icon: Ionicons.game_controller_outline,
+    color: Colors.purple,
+  ),
+  EnvelopeCategory(
+    name: 'Health',
+    icon: Ionicons.heart_outline,
+    color: Colors.red,
+  ),
+  EnvelopeCategory(
+    name: 'Fees',
+    icon: Ionicons.briefcase_outline,
+    color: Colors.brown,
+  ),
+  EnvelopeCategory(
+    name: 'Other',
+    icon: Ionicons.grid_outline,
+    color: Colors.grey,
+  ),
 ];
 
 class EnvelopeScreen extends ConsumerStatefulWidget {
@@ -56,6 +88,22 @@ class EnvelopeScreen extends ConsumerStatefulWidget {
 class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   final TextEditingController amountController = TextEditingController();
   final TextEditingController customNameController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _processDueRollovers();
+    });
+  }
+
+  Future<void> _processDueRollovers() async {
+    try {
+      await ref.read(envelopeServiceProvider)?.processDueRollovers();
+    } catch (error) {
+      debugPrint('Unable to process envelope rollovers: $error');
+    }
+  }
 
   @override
   void dispose() {
@@ -100,7 +148,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     SizedBox(height: 4.h),
                     WidgetText(
-                      text: "Choose a category, set a budget from your Ready to Assign balance.",
+                      text:
+                          "Choose a category, set a budget from your Ready to Assign balance.",
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
@@ -109,7 +158,10 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     // Ready to Assign balance indicator
                     Container(
                       width: double.infinity,
-                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12.w,
+                        vertical: 10.h,
+                      ),
                       decoration: BoxDecoration(
                         color: unallocated > 0
                             ? AppColors.primary.withValues(alpha: 0.08)
@@ -126,7 +178,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                           Icon(
                             Ionicons.wallet_outline,
                             size: 18.sp,
-                            color: unallocated > 0 ? AppColors.primary : Colors.red,
+                            color: unallocated > 0
+                                ? AppColors.primary
+                                : Colors.red,
                           ),
                           SizedBox(width: 8.w),
                           Expanded(
@@ -142,7 +196,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                   text: formatPeso(unallocated),
                                   fontSize: 15.sp,
                                   fontWeight: FontWeight.bold,
-                                  textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                                  textColor: unallocated > 0
+                                      ? AppColors.primary
+                                      : Colors.red,
                                 ),
                               ],
                             ),
@@ -164,16 +220,24 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                       children: _categories.map((cat) {
                         final isSelected = selectedCategory == cat.name;
                         return GestureDetector(
-                          onTap: () => setModalState(() => selectedCategory = cat.name),
+                          onTap: () =>
+                              setModalState(() => selectedCategory = cat.name),
                           child: Container(
-                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12.w,
+                              vertical: 8.h,
+                            ),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? cat.color.withValues(alpha: 0.15)
-                                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12.r),
                               border: Border.all(
-                                color: isSelected ? cat.color : Colors.transparent,
+                                color: isSelected
+                                    ? cat.color
+                                    : Colors.transparent,
                                 width: 1.5,
                               ),
                             ),
@@ -185,7 +249,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                 WidgetText(
                                   text: cat.name,
                                   fontSize: 12.sp,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
                                   textColor: isSelected ? cat.color : null,
                                 ),
                               ],
@@ -197,10 +263,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     SizedBox(height: 16.h),
 
                     // Classification: Needs or Wants
-                    const WidgetText(
-                      text: "Type",
-                      fontWeight: FontWeight.bold,
-                    ),
+                    const WidgetText(text: "Type", fontWeight: FontWeight.bold),
                     SizedBox(height: 8.h),
                     Row(
                       children: ['needs', 'wants'].map((cls) {
@@ -211,14 +274,18 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                             : Ionicons.heart_outline;
                         return Expanded(
                           child: GestureDetector(
-                            onTap: () => setModalState(() => selectedClassification = cls),
+                            onTap: () => setModalState(
+                              () => selectedClassification = cls,
+                            ),
                             child: Container(
                               margin: EdgeInsets.symmetric(horizontal: 4.w),
                               padding: EdgeInsets.symmetric(vertical: 12.h),
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? AppColors.primary
-                                    : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(12.r),
                               ),
                               child: Row(
@@ -227,14 +294,18 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                                   Icon(
                                     icon,
                                     size: 16.sp,
-                                    color: isSelected ? Colors.white : Colors.grey,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : Colors.grey,
                                   ),
                                   SizedBox(width: 6.w),
                                   WidgetText(
                                     text: label,
                                     textColor: isSelected ? Colors.white : null,
                                     fontSize: 13.sp,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
                                   ),
                                 ],
                               ),
@@ -269,11 +340,13 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ),
                     // Inline error when amount exceeds balance
                     if (amountController.text.isNotEmpty &&
-                        CurrencyInputFormatter.parse(amountController.text) > unallocated)
+                        CurrencyInputFormatter.parse(amountController.text) >
+                            unallocated)
                       Padding(
                         padding: EdgeInsets.only(top: 6.h),
                         child: WidgetText(
-                          text: 'Exceeds Ready to Assign (${formatPeso(unallocated)} available)',
+                          text:
+                              'Exceeds Ready to Assign (${formatPeso(unallocated)} available)',
                           fontSize: 11.sp,
                           textColor: Colors.red,
                         ),
@@ -283,14 +356,24 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     // Save button
                     WidgetButton(
                       text: 'Create Envelope',
-                      onPressed: (selectedCategory == null ||
+                      onPressed:
+                          (selectedCategory == null ||
                               amountController.text.isEmpty ||
-                              (selectedCategory == 'Other' && customNameController.text.trim().isEmpty) ||
-                              CurrencyInputFormatter.parse(amountController.text) <= 0 ||
-                              CurrencyInputFormatter.parse(amountController.text) > unallocated)
+                              (selectedCategory == 'Other' &&
+                                  customNameController.text.trim().isEmpty) ||
+                              CurrencyInputFormatter.parse(
+                                    amountController.text,
+                                  ) <=
+                                  0 ||
+                              CurrencyInputFormatter.parse(
+                                    amountController.text,
+                                  ) >
+                                  unallocated)
                           ? null
                           : () async {
-                              final amount = CurrencyInputFormatter.parse(amountController.text);
+                              final amount = CurrencyInputFormatter.parse(
+                                amountController.text,
+                              );
 
                               final name = selectedCategory == 'Other'
                                   ? customNameController.text.trim()
@@ -330,10 +413,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: const WidgetText(
-          text: "Envelopes",
-          fontWeight: FontWeight.bold,
-        ),
+        title: const WidgetText(text: "Envelopes", fontWeight: FontWeight.bold),
         actions: [
           IconButton(
             onPressed: () => context.navigateTo(const NotificationsScreen()),
@@ -350,7 +430,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(child: Text("Error: $err")),
         data: (envelopes) {
-          final spendingEnvelopes = envelopes.where((e) => e.type != 'bill').toList();
+          final spendingEnvelopes = envelopes
+              .where((e) => e.type != 'bill')
+              .toList();
           if (spendingEnvelopes.isEmpty) {
             return _buildEmptyState();
           }
@@ -372,14 +454,20 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   _buildEnvelopeSection(
                     title: 'Needs',
                     envelopes: envelopes
-                        .where((e) => e.classification == 'needs' && e.type != 'bill')
+                        .where(
+                          (e) =>
+                              e.classification == 'needs' && e.type != 'bill',
+                        )
                         .toList(),
                   ),
                   SizedBox(height: 20.h),
                   _buildEnvelopeSection(
                     title: 'Wants',
                     envelopes: envelopes
-                        .where((e) => e.classification == 'wants' && e.type != 'bill')
+                        .where(
+                          (e) =>
+                              e.classification == 'wants' && e.type != 'bill',
+                        )
                         .toList(),
                   ),
                   SizedBox(height: 32.h),
@@ -482,7 +570,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16.w),
                 child: WidgetText(
-                  text: 'Create envelopes for categories like Food, Transport, or Shopping to allocate your budget.',
+                  text:
+                      'Create envelopes for categories like Food, Transport, or Shopping to allocate your budget.',
                   fontSize: 13.sp,
                   textColor: Colors.grey,
                   textAlign: TextAlign.center,
@@ -502,11 +591,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        WidgetText(
-          text: title,
-          fontSize: 16.sp,
-          fontWeight: FontWeight.bold,
-        ),
+        WidgetText(text: title, fontSize: 16.sp, fontWeight: FontWeight.bold),
         SizedBox(height: 12.h),
         if (envelopes.isEmpty)
           Container(
@@ -524,10 +609,12 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
             ),
           )
         else
-          ...envelopes.map((envelope) => Padding(
-                padding: EdgeInsets.only(bottom: 12.h),
-                child: _buildEnvelopeListItem(envelope),
-              )),
+          ...envelopes.map(
+            (envelope) => Padding(
+              padding: EdgeInsets.only(bottom: 12.h),
+              child: _buildEnvelopeListItem(envelope),
+            ),
+          ),
       ],
     );
   }
@@ -588,8 +675,14 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Ionicons.trash_outline, color: Colors.red),
-                  title: const Text('Delete Envelope', style: TextStyle(color: Colors.red)),
+                  leading: const Icon(
+                    Ionicons.trash_outline,
+                    color: Colors.red,
+                  ),
+                  title: const Text(
+                    'Delete Envelope',
+                    style: TextStyle(color: Colors.red),
+                  ),
                   subtitle: const Text('Remove this envelope permanently'),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -627,7 +720,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                   fontWeight: FontWeight.bold,
                 ),
                 WidgetText(
-                  text: "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
+                  text:
+                      "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
                   fontSize: 13.sp,
                   textColor: Colors.blue,
                   fontWeight: FontWeight.w600,
@@ -642,7 +736,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 8.h,
-                backgroundColor: (isOverspent ? Colors.red : Colors.blue).withValues(alpha: 0.2),
+                backgroundColor: (isOverspent ? Colors.red : Colors.blue)
+                    .withValues(alpha: 0.2),
                 valueColor: AlwaysStoppedAnimation<Color>(
                   isOverspent ? Colors.red : Colors.blue,
                 ),
@@ -662,7 +757,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               ),
             ),
             // Rollover indicator
-            if (envelope.lastRolloverAmount != null && envelope.lastRolloverAmount != 0)
+            if (envelope.lastRolloverAmount != null &&
+                envelope.lastRolloverAmount != 0)
               Padding(
                 padding: EdgeInsets.only(top: 4.h),
                 child: Align(

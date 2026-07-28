@@ -458,6 +458,151 @@ class WalletService {
     return txRef.id;
   }
 
+  /// Updates a wallet transaction and every record linked to it.
+  ///
+  /// Standalone wallet transactions update their own balance. Linked envelope
+  /// expenses and bill payments update the wallet, envelope, and root record
+  /// in one transaction so their balances cannot diverge.
+  Future<void> updateTransaction({
+    required String walletId,
+    required String transactionId,
+    required double amount,
+    required String description,
+  }) async {
+    if (amount < 0.01 || amount > 9999999.99) {
+      throw ArgumentError(
+        'Transaction amount must be between ₱0.01 and ₱9,999,999.99.',
+      );
+    }
+    if ((amount * 100).round() / 100 != amount) {
+      throw ArgumentError(
+        'Transaction amount must have at most two decimal places.',
+      );
+    }
+    if (description.trim().isEmpty || description.length > 200) {
+      throw ArgumentError('Description must be between 1 and 200 characters.');
+    }
+
+    final userDoc = _firestore.collection('users').doc(uid);
+    final walletRef = userDoc.collection('wallets').doc(walletId);
+    final walletTransactionRef = walletRef
+        .collection('transactions')
+        .doc(transactionId);
+
+    await _firestore.runTransaction((transaction) async {
+      final walletSnapshot = await transaction.get(walletRef);
+      final walletTransactionSnapshot = await transaction.get(
+        walletTransactionRef,
+      );
+      if (!walletSnapshot.exists) throw Exception('Wallet not found.');
+      if (!walletTransactionSnapshot.exists) {
+        throw Exception('Transaction not found.');
+      }
+
+      final transactionData = walletTransactionSnapshot.data()!;
+      final previousAmount = ((transactionData['amount'] ?? 0.0) as num)
+          .toDouble();
+      final transactionType = transactionData['type'] as String? ?? 'expense';
+      final operationType = transactionData['operationType'] as String?;
+      final operationId = transactionData['operationId'] as String?;
+      final walletBalance = ((walletSnapshot.data()?['balance'] ?? 0.0) as num)
+          .toDouble();
+
+      if (operationId != null && operationId.isNotEmpty) {
+        throw ArgumentError(
+          'Auto-allocated income must be adjusted from its original income entry.',
+        );
+      }
+
+      if (operationType == 'envelopeExpense' ||
+          operationType == 'billPayment') {
+        final envelopeId = transactionData['envelopeId'] as String?;
+        final rootTransactionId =
+            transactionData['rootTransactionId'] as String?;
+        if (envelopeId == null || rootTransactionId == null) {
+          throw Exception('The linked transaction reference is missing.');
+        }
+
+        final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+        final rootTransactionRef = userDoc
+            .collection('transactions')
+            .doc(rootTransactionId);
+        final envelopeSnapshot = await transaction.get(envelopeRef);
+        final rootTransactionSnapshot = await transaction.get(
+          rootTransactionRef,
+        );
+        if (!envelopeSnapshot.exists) {
+          throw Exception('Linked envelope not found.');
+        }
+        if (!rootTransactionSnapshot.exists) {
+          throw Exception('Linked transaction record not found.');
+        }
+
+        final revisedWalletBalance = walletBalance + previousAmount - amount;
+        if (revisedWalletBalance < 0) {
+          throw ArgumentError(
+            'Updated amount exceeds the available wallet balance.',
+          );
+        }
+
+        if (operationType == 'envelopeExpense') {
+          final remainingAmount =
+              ((envelopeSnapshot.data()?['remainingAmount'] ?? 0.0) as num)
+                  .toDouble();
+          final revisedRemaining = remainingAmount + previousAmount - amount;
+          if (revisedRemaining < 0) {
+            throw ArgumentError(
+              'Updated amount exceeds the available envelope balance.',
+            );
+          }
+          transaction.update(envelopeRef, {
+            'remainingAmount': revisedRemaining,
+          });
+        } else {
+          final originalBudget =
+              ((transactionData['previousBudgetAmount'] ?? 0.0) as num)
+                  .toDouble();
+          if (amount > originalBudget) {
+            throw ArgumentError(
+              'Updated payment amount exceeds the bill budget.',
+            );
+          }
+          transaction.update(envelopeRef, {
+            'budgetAmount': amount,
+            'remainingAmount': 0.0,
+          });
+        }
+
+        transaction.update(walletRef, {'balance': revisedWalletBalance});
+        transaction.update(walletTransactionRef, {
+          'amount': amount,
+          'description': description.trim(),
+        });
+        transaction.update(rootTransactionRef, {
+          'amount': amount,
+          'productName': description.trim(),
+        });
+        return;
+      }
+
+      final revisedWalletBalance =
+          transactionType == WalletTransactionType.expense.name
+          ? walletBalance + previousAmount - amount
+          : walletBalance - previousAmount + amount;
+      if (revisedWalletBalance < 0) {
+        throw ArgumentError(
+          'Updated amount would make the wallet balance negative.',
+        );
+      }
+
+      transaction.update(walletRef, {'balance': revisedWalletBalance});
+      transaction.update(walletTransactionRef, {
+        'amount': amount,
+        'description': description.trim(),
+      });
+    });
+  }
+
   /// Deletes a wallet transaction and reverses any linked operation.
   ///
   /// Linked expenses, bill payments, and auto-allocated income are reverted

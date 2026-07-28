@@ -36,6 +36,84 @@ class EnvelopeService {
         });
   }
 
+  /// Applies due period rollovers without creating or moving money.
+  ///
+  /// A carried amount becomes both the new period's budget and its starting
+  /// balance. For example, ₱10,000 budget with ₱3,000 remaining becomes
+  /// ₱3,000 budget and ₱3,000 remaining until the user funds it again.
+  Future<void> processDueRollovers({DateTime? now}) async {
+    final rolloverAt = now ?? DateTime.now();
+    final envelopesRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes');
+    final snapshot = await envelopesRef.get();
+
+    for (final envelope in snapshot.docs) {
+      await _firestore.runTransaction((transaction) async {
+        final current = await transaction.get(envelope.reference);
+        if (!current.exists) return;
+
+        final data = current.data()!;
+        final lastRolloverAt =
+            _asDateTime(data['lastRolloverAt']) ??
+            _asDateTime(data['createdAt']);
+        if (lastRolloverAt == null) {
+          // Existing envelopes did not persist a reset date. Establish a
+          // baseline without retroactively changing their current budget.
+          transaction.update(envelope.reference, {
+            'lastRolloverAt': Timestamp.fromDate(rolloverAt),
+          });
+          return;
+        }
+        if (!_isRolloverDue(lastRolloverAt, rolloverAt, data['resetPeriod'])) {
+          return;
+        }
+
+        final carriedAmount = ((data['remainingAmount'] ?? 0.0) as num)
+            .toDouble();
+        transaction.update(envelope.reference, {
+          'budgetAmount': carriedAmount,
+          'remainingAmount': carriedAmount,
+          'lastRolloverAmount': carriedAmount,
+          'lastRolloverAt': Timestamp.fromDate(rolloverAt),
+        });
+      });
+    }
+  }
+
+  DateTime? _asDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
+
+  bool _isRolloverDue(DateTime lastRolloverAt, DateTime now, dynamic period) {
+    final lastDate = DateTime(
+      lastRolloverAt.year,
+      lastRolloverAt.month,
+      lastRolloverAt.day,
+    );
+    final currentDate = DateTime(now.year, now.month, now.day);
+    if (!currentDate.isAfter(lastDate)) return false;
+
+    switch (period as String? ?? 'monthly') {
+      case 'daily':
+        return currentDate.difference(lastDate).inDays >= 1;
+      case 'weekly':
+        return currentDate.difference(lastDate).inDays >= 7;
+      case 'bi-weekly':
+        return currentDate.difference(lastDate).inDays >= 14;
+      case 'monthly':
+        return (currentDate.year * 12 + currentDate.month) -
+                (lastDate.year * 12 + lastDate.month) >=
+            1;
+      default:
+        return false;
+    }
+  }
+
   Future<void> addEnvelope({
     required String name,
     required double amount,

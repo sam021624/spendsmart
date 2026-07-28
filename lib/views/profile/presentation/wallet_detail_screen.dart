@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -322,6 +323,12 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     WalletTransactionModel transaction,
     List<EnvelopeModel> envelopes,
   ) {
+    final descriptionController = TextEditingController(
+      text: transaction.description,
+    );
+    final amountController = TextEditingController(
+      text: transaction.amount.toStringAsFixed(2),
+    );
     EnvelopeModel? linkedEnvelope;
     for (final envelope in envelopes) {
       if (envelope.id == transaction.envelopeId) {
@@ -331,11 +338,15 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     }
 
     final isIncome = transaction.type == WalletTransactionType.income;
+    final canEdit = transaction.operationType != 'incomeAllocation';
     final linkedLabel = linkedEnvelope == null
         ? null
         : linkedEnvelope.type == 'bill'
         ? 'Bill'
         : 'Envelope';
+    var isEditing = false;
+    var isSaving = false;
+    String? editError;
 
     showModalBottomSheet<void>(
       context: context,
@@ -343,110 +354,252 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(
-            left: 20.w,
-            right: 20.w,
-            top: 16.h,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20.h,
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40.w,
-                    height: 4.h,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2.r),
-                    ),
-                  ),
-                ),
-                SizedBox(height: 16.h),
-                const WidgetText(
-                  text: 'Transaction Details',
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-                SizedBox(height: 20.h),
-                Center(
-                  child: CircleAvatar(
-                    radius: 28.r,
-                    backgroundColor: (isIncome ? Colors.green : Colors.red)
-                        .withValues(alpha: 0.12),
-                    child: Icon(
-                      isIncome
-                          ? Ionicons.arrow_down_outline
-                          : Ionicons.arrow_up_outline,
-                      color: isIncome ? Colors.green : Colors.red,
-                      size: 28.sp,
-                    ),
-                  ),
-                ),
-                SizedBox(height: 10.h),
-                Center(
-                  child: WidgetText(
-                    text: _formatTransactionAmount(transaction),
-                    fontSize: 22.sp,
-                    fontWeight: FontWeight.bold,
-                    textColor: _amountColor(transaction),
-                  ),
-                ),
-                SizedBox(height: 24.h),
-                _buildDetailItem(
-                  'Description',
-                  transaction.description.isNotEmpty
-                      ? transaction.description
-                      : (isIncome ? 'Income' : 'Expense'),
-                ),
-                _buildDetailItem('Type', isIncome ? 'Income' : 'Expense'),
-                _buildDetailItem(
-                  'Date',
-                  DateFormat(
-                    'EEEE, MMM d, yyyy • h:mm a',
-                  ).format(transaction.date),
-                ),
-                _buildDetailItem('Account', wallet.name),
-                if (linkedEnvelope != null)
-                  _buildDetailItem(linkedLabel!, linkedEnvelope.name)
-                else if (transaction.operationType == 'incomeAllocation')
-                  _buildDetailItem(
-                    'Allocation',
-                    'Auto-allocated using the 50/30/20 rule',
-                  ),
-                if (transaction.envelopeId != null && linkedEnvelope == null)
-                  _buildDetailItem(
-                    linkedLabel ?? 'Linked envelope',
-                    'Deleted envelope',
-                  ),
-                SizedBox(height: 24.h),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      _confirmAndDeleteTransaction(context, ref, transaction);
-                    },
-                    icon: const Icon(Ionicons.trash_outline, color: Colors.red),
-                    label: const Text(
-                      'Delete Transaction',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 14.h),
-                      side: const BorderSide(color: Colors.red),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.r),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setModalState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20.w,
+              right: 20.w,
+              top: 16.h,
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20.h,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40.w,
+                      height: 4.h,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(2.r),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(height: 8.h),
-              ],
+                  SizedBox(height: 16.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: WidgetText(
+                          text: isEditing
+                              ? 'Edit Transaction'
+                              : 'Transaction Details',
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (!isEditing && canEdit)
+                        IconButton(
+                          onPressed: () =>
+                              setModalState(() => isEditing = true),
+                          icon: Icon(
+                            Ionicons.create_outline,
+                            color: AppColors.primary,
+                            size: 20.sp,
+                          ),
+                          tooltip: 'Edit transaction',
+                        ),
+                    ],
+                  ),
+                  SizedBox(height: 20.h),
+                  _buildDetailItem(
+                    'Description',
+                    transaction.description.isNotEmpty
+                        ? transaction.description
+                        : (isIncome ? 'Income' : 'Expense'),
+                    editingController: isEditing ? descriptionController : null,
+                  ),
+                  _buildDetailItem(
+                    'Amount',
+                    _formatTransactionAmount(transaction),
+                    valueColor: _amountColor(transaction),
+                    editingController: isEditing ? amountController : null,
+                    isAmount: true,
+                  ),
+                  _buildDetailItem('Type', isIncome ? 'Income' : 'Expense'),
+                  _buildDetailItem(
+                    'Date',
+                    DateFormat(
+                      'EEEE, MMM d, yyyy • h:mm a',
+                    ).format(transaction.date),
+                  ),
+                  _buildDetailItem('Account', wallet.name),
+                  if (linkedEnvelope != null)
+                    _buildDetailItem(linkedLabel!, linkedEnvelope.name)
+                  else if (transaction.operationType == 'incomeAllocation')
+                    _buildDetailItem(
+                      'Allocation',
+                      'Auto-allocated using the 50/30/20 rule',
+                    ),
+                  if (transaction.envelopeId != null && linkedEnvelope == null)
+                    _buildDetailItem(
+                      linkedLabel ?? 'Linked envelope',
+                      'Deleted envelope',
+                    ),
+                  if (editError != null) ...[
+                    SizedBox(height: 4.h),
+                    WidgetText(
+                      text: editError!,
+                      fontSize: 12.sp,
+                      textColor: Colors.red,
+                    ),
+                  ],
+                  if (!canEdit) ...[
+                    SizedBox(height: 4.h),
+                    const WidgetText(
+                      text:
+                          'Auto-allocated income must be adjusted from its original income entry.',
+                      fontSize: 12,
+                      textColor: Colors.grey,
+                    ),
+                  ],
+                  SizedBox(height: 20.h),
+                  if (isEditing)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () {
+                                    setModalState(() {
+                                      isEditing = false;
+                                      editError = null;
+                                      descriptionController.text =
+                                          transaction.description;
+                                      amountController.text = transaction.amount
+                                          .toStringAsFixed(2);
+                                    });
+                                  },
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.symmetric(vertical: 14.h),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: isSaving
+                                ? null
+                                : () async {
+                                    final amount = CurrencyInputFormatter.parse(
+                                      amountController.text,
+                                    );
+                                    final description = descriptionController
+                                        .text
+                                        .trim();
+                                    if (amount <= 0 || description.isEmpty) {
+                                      setModalState(() {
+                                        editError =
+                                            'Enter a description and an amount greater than ₱0.';
+                                      });
+                                      return;
+                                    }
+
+                                    setModalState(() {
+                                      isSaving = true;
+                                      editError = null;
+                                    });
+                                    try {
+                                      final walletService = ref.read(
+                                        walletServiceProvider,
+                                      );
+                                      if (walletService == null) {
+                                        throw Exception('Service unavailable.');
+                                      }
+                                      await walletService.updateTransaction(
+                                        walletId: wallet.id,
+                                        transactionId: transaction.id,
+                                        amount: amount,
+                                        description: description,
+                                      );
+                                      if (sheetContext.mounted) {
+                                        Navigator.pop(sheetContext);
+                                      }
+                                      if (context.mounted) {
+                                        WidgetSnackbar.showSuccess(
+                                          context: context,
+                                          message: 'Transaction updated.',
+                                        );
+                                      }
+                                    } catch (error) {
+                                      if (sheetContext.mounted) {
+                                        setModalState(() {
+                                          editError = error
+                                              .toString()
+                                              .replaceFirst(
+                                                'ArgumentError: ',
+                                                '',
+                                              )
+                                              .replaceFirst('Exception: ', '');
+                                        });
+                                      }
+                                    } finally {
+                                      if (sheetContext.mounted) {
+                                        setModalState(() => isSaving = false);
+                                      }
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: EdgeInsets.symmetric(vertical: 14.h),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                            child: isSaving
+                                ? SizedBox(
+                                    width: 18.w,
+                                    height: 18.w,
+                                    child: const CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Save'),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _confirmAndDeleteTransaction(
+                            context,
+                            ref,
+                            transaction,
+                          );
+                        },
+                        icon: const Icon(
+                          Ionicons.trash_outline,
+                          color: Colors.red,
+                        ),
+                        label: const Text(
+                          'Delete Transaction',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          side: const BorderSide(color: Colors.red),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                      ),
+                    ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
             ),
           ),
         ),
@@ -454,7 +607,13 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     );
   }
 
-  Widget _buildDetailItem(String label, String value) {
+  Widget _buildDetailItem(
+    String label,
+    String value, {
+    Color? valueColor,
+    TextEditingController? editingController,
+    bool isAmount = false,
+  }) {
     return Padding(
       padding: EdgeInsets.only(bottom: 16.h),
       child: Column(
@@ -467,7 +626,34 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
             textColor: Colors.grey,
           ),
           SizedBox(height: 6.h),
-          WidgetText(text: value, fontSize: 15.sp),
+          if (editingController != null)
+            TextField(
+              controller: editingController,
+              keyboardType: isAmount
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : TextInputType.text,
+              inputFormatters: isAmount ? [CurrencyInputFormatter()] : null,
+              maxLength: isAmount ? null : 200,
+              decoration: InputDecoration(
+                prefixText: isAmount ? '₱ ' : null,
+                counterText: '',
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 12.w,
+                  vertical: 12.h,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+              ),
+            )
+          else
+            WidgetText(
+              text: value,
+              fontSize: 15.sp,
+              fontWeight: isAmount ? FontWeight.w600 : FontWeight.normal,
+              textColor: valueColor,
+            ),
         ],
       ),
     );
