@@ -23,6 +23,7 @@ import 'package:spendsmart/views/profile/presentation/notifications_settings_scr
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/contact_support_screen.dart';
+import 'package:spendsmart/views/profile/presentation/review_screen.dart';
 import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
@@ -286,6 +287,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => context.navigateTo(const ContactSupportScreen()),
         ),
         _buildSettingsTile(
+          icon: Ionicons.star_outline,
+          iconColor: Colors.amber,
+          title: "Rate SpendSmart",
+          subtitle: "Share your experience with us",
+          onTap: () => context.navigateTo(const ReviewScreen()),
+        ),
+        _buildSettingsTile(
           icon: Ionicons.time_outline,
           title: "Activity Log",
           subtitle: "View your recent actions",
@@ -426,7 +434,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             GestureDetector(
               onTap: () => context.navigateTo(const EditProfileScreen()),
-              child: Icon(Ionicons.pencil_outline, size: 16.sp, color: Colors.grey),
+              child: Icon(
+                Ionicons.pencil_outline,
+                size: 16.sp,
+                color: Colors.grey,
+              ),
             ),
           ],
         ),

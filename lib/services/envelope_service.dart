@@ -838,14 +838,17 @@ class EnvelopeService {
       }
 
       final envelopeData = envelopeSnapshot.data()!;
+      final walletData = walletSnapshot.data()!;
       if ((envelopeData['type'] ?? 'spending') == 'bill') {
         throw ArgumentError('Bills must be paid from the Bills screen.');
+      }
+      if (walletData['includeInBudget'] == false) {
+        throw ArgumentError('Select a wallet that is included in your budget.');
       }
 
       final envelopeBalance = ((envelopeData['remainingAmount'] ?? 0.0) as num)
           .toDouble();
-      final walletBalance = ((walletSnapshot.data()?['balance'] ?? 0.0) as num)
-          .toDouble();
+      final walletBalance = ((walletData['balance'] ?? 0.0) as num).toDouble();
       if (!envelopeBalance.isFinite || envelopeBalance < 0) {
         throw StateError('The envelope has an invalid remaining balance.');
       }

@@ -536,7 +536,21 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: const WidgetText(text: 'Wallet', fontWeight: FontWeight.bold),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/icons/spendsmart_logo_nobg.png',
+              width: 28.w,
+              height: 28.w,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) =>
+                  const Icon(Ionicons.wallet_outline, color: AppColors.primary),
+            ),
+            SizedBox(width: 8.w),
+            const WidgetText(text: 'SpendSmart', fontWeight: FontWeight.bold),
+          ],
+        ),
         actions: [
           IconButton(
             onPressed: () => context.navigateTo(const ProfileScreen()),

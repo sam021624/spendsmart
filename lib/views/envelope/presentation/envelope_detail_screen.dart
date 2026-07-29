@@ -122,60 +122,73 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                   ),
                   SizedBox(height: 8.h),
                   walletsAsync.when(
-                    data: (wallets) => Wrap(
-                      spacing: 8.w,
-                      runSpacing: 8.h,
-                      children: wallets.map((wallet) {
-                        final isSelected = selectedWallet?.id == wallet.id;
-                        return GestureDetector(
-                          onTap: () =>
-                              setModalState(() => selectedWallet = wallet),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 12.w,
-                              vertical: 8.h,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12.r),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : Colors.transparent,
-                                width: 1.5,
+                    data: (wallets) {
+                      final budgetWallets = wallets
+                          .where((wallet) => wallet.includeInBudget)
+                          .toList();
+                      if (budgetWallets.isEmpty) {
+                        return const WidgetText(
+                          text:
+                              'No wallets are included in your budget. Enable one in wallet settings to log an expense.',
+                          textColor: Colors.grey,
+                        );
+                      }
+
+                      return Wrap(
+                        spacing: 8.w,
+                        runSpacing: 8.h,
+                        children: budgetWallets.map((wallet) {
+                          final isSelected = selectedWallet?.id == wallet.id;
+                          return GestureDetector(
+                            onTap: () =>
+                                setModalState(() => selectedWallet = wallet),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 12.w,
+                                vertical: 8.h,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Ionicons.wallet_outline,
-                                  size: 18.sp,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppColors.primary.withValues(alpha: 0.15)
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12.r),
+                                border: Border.all(
                                   color: isSelected
                                       ? AppColors.primary
-                                      : Colors.grey,
+                                      : Colors.transparent,
+                                  width: 1.5,
                                 ),
-                                SizedBox(width: 6.w),
-                                WidgetText(
-                                  text: wallet.name,
-                                  fontSize: 12.sp,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  textColor: isSelected
-                                      ? AppColors.primary
-                                      : null,
-                                ),
-                              ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Ionicons.wallet_outline,
+                                    size: 18.sp,
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : Colors.grey,
+                                  ),
+                                  SizedBox(width: 6.w),
+                                  WidgetText(
+                                    text: wallet.name,
+                                    fontSize: 12.sp,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    textColor: isSelected
+                                        ? AppColors.primary
+                                        : null,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                          );
+                        }).toList(),
+                      );
+                    },
                     loading: () => const CircularProgressIndicator(),
                     error: (_, __) =>
                         const WidgetText(text: 'Failed to load wallets'),
@@ -198,6 +211,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                     text: "Deduct from Envelope",
                     onPressed:
                         selectedWallet == null ||
+                            selectedWallet?.includeInBudget != true ||
                             nameController.text.trim().isEmpty ||
                             nameController.text.trim().length > 200 ||
                             !currentAmount().isFinite ||
