@@ -31,18 +31,25 @@ Future<void> handleGoPremium(BuildContext context) async {
             ),
             SizedBox(height: 8.h),
             WidgetText(
-              text: 'Unlock all features and take full control of your finances.',
+              text:
+                  'Unlock all features and take full control of your finances.',
               fontSize: 14.sp,
               textColor: AppColors.darkGrey,
             ),
             SizedBox(height: 20.h),
-            _buildBenefitItem(Ionicons.sparkles_outline, 'AI Budgeting Assistant'),
+            _buildBenefitItem(
+              Ionicons.sparkles_outline,
+              'AI Budgeting Assistant',
+            ),
             SizedBox(height: 12.h),
             _buildBenefitItem(Ionicons.link_outline, 'Automatic Bank Linking'),
             SizedBox(height: 12.h),
             _buildBenefitItem(Ionicons.infinite_outline, 'Unlimited Envelopes'),
             SizedBox(height: 12.h),
-            _buildBenefitItem(Ionicons.analytics_outline, 'Smart Spending Insights'),
+            _buildBenefitItem(
+              Ionicons.analytics_outline,
+              'Smart Spending Insights',
+            ),
             SizedBox(height: 24.h),
             SizedBox(
               width: double.infinity,
@@ -92,18 +99,20 @@ Future<void> handleGoPremium(BuildContext context) async {
               fontWeight: FontWeight.bold,
             ),
             SizedBox(height: 16.h),
-            ...SubscriptionPlanModel.defaults.map((p) => Padding(
-                  padding: EdgeInsets.only(bottom: 8.h),
-                  child: _buildPlanTile(
-                    context,
-                    title: p.name,
-                    price: p.billingPeriod == 'year'
-                        ? 'PHP ${p.price.toInt()} / year  •  ${p.savingsLabel ?? ''}'
-                        : 'PHP ${p.price.toInt()} / month',
-                    plan: p.id,
-                    highlight: p.billingPeriod == 'year',
-                  ),
-                )),
+            ...SubscriptionPlanModel.defaults.map(
+              (p) => Padding(
+                padding: EdgeInsets.only(bottom: 8.h),
+                child: _buildPlanTile(
+                  context,
+                  title: p.name,
+                  price: p.billingPeriod == 'year'
+                      ? 'PHP ${p.price.toInt()} / year  •  ${p.savingsLabel ?? ''}'
+                      : 'PHP ${p.price.toInt()} / month',
+                  plan: p.id,
+                  highlight: p.billingPeriod == 'year',
+                ),
+              ),
+            ),
             SizedBox(height: 8.h),
           ],
         ),
@@ -117,7 +126,12 @@ Future<void> handleGoPremium(BuildContext context) async {
     final callable = FirebaseFunctions.instance.httpsCallable('createCheckout');
     final result = await callable.call({'plan': plan});
     final url = result.data['checkoutUrl'] as String;
-    if (context.mounted) context.navigateTo(CheckoutScreen(checkoutUrl: url));
+    final transactionId = result.data['txId'] as String;
+    if (context.mounted) {
+      context.navigateTo(
+        CheckoutScreen(checkoutUrl: url, transactionId: transactionId),
+      );
+    }
   } catch (e) {
     debugPrint('Checkout error: $e');
     if (context.mounted) {

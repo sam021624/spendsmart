@@ -16,7 +16,9 @@ import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 
 class NavigationScreen extends ConsumerStatefulWidget {
-  const NavigationScreen({super.key});
+  final bool showPremiumSuccess;
+
+  const NavigationScreen({super.key, this.showPremiumSuccess = false});
 
   @override
   ConsumerState<NavigationScreen> createState() => _NavigationScreenState();
@@ -35,6 +37,16 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.showPremiumSuccess) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You are now subscribed to SpendSmart Premium!'),
+          ),
+        );
+      });
+    }
     // Trigger background bank balance refresh once user data is ready
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshBankBalanceWhenReady();
@@ -87,10 +99,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
               child: Container(
                 width: double.infinity,
                 color: Colors.amber.shade700,
-                padding: EdgeInsets.symmetric(
-                  vertical: 6.h,
-                  horizontal: 16.w,
-                ),
+                padding: EdgeInsets.symmetric(vertical: 6.h, horizontal: 16.w),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

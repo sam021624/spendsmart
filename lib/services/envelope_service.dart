@@ -805,12 +805,13 @@ class EnvelopeService {
     required String walletName,
     required DateTime date,
   }) async {
-    if (amount <= 0 || amount > 9999999.99) {
+    final description = productName.trim();
+    if (!amount.isFinite || amount < 0.01 || amount > 9999999.99) {
       throw ArgumentError(
         'Expense amount must be between ₱0.01 and ₱9,999,999.99.',
       );
     }
-    if (productName.trim().isEmpty || productName.length > 200) {
+    if (description.isEmpty || description.length > 200) {
       throw ArgumentError(
         'Expense description must be between 1 and 200 characters.',
       );
@@ -845,7 +846,12 @@ class EnvelopeService {
           .toDouble();
       final walletBalance = ((walletSnapshot.data()?['balance'] ?? 0.0) as num)
           .toDouble();
-
+      if (!envelopeBalance.isFinite || envelopeBalance < 0) {
+        throw StateError('The envelope has an invalid remaining balance.');
+      }
+      if (!walletBalance.isFinite || walletBalance < 0) {
+        throw StateError('The selected wallet has an invalid balance.');
+      }
       if (amount > envelopeBalance) {
         throw ArgumentError(
           'Expense amount exceeds the envelope balance (₱${envelopeBalance.toStringAsFixed(2)}).',
@@ -865,7 +871,7 @@ class EnvelopeService {
         'id': transactionRef.id,
         'envelopeId': envelopeId,
         'amount': amount,
-        'productName': productName,
+        'productName': description,
         'walletId': walletId,
         'walletName': walletName,
         'walletTransactionId': walletTransactionRef.id,
@@ -878,7 +884,7 @@ class EnvelopeService {
         'envelopeId': envelopeId,
         'rootTransactionId': transactionRef.id,
         'amount': amount,
-        'description': productName,
+        'description': description,
         'date': Timestamp.fromDate(date),
         'createdAt': FieldValue.serverTimestamp(),
       });

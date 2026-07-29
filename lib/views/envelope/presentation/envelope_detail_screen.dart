@@ -11,7 +11,6 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
-import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
@@ -33,6 +32,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     final nameController = TextEditingController();
     final amountController = TextEditingController();
     WalletModel? selectedWallet;
+
+    double currentAmount() =>
+        CurrencyInputFormatter.parse(amountController.text);
 
     showModalBottomSheet(
       context: context,
@@ -72,6 +74,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                     controller: nameController,
                     hintText: "What did you buy? (e.g. Starbucks)",
                     iconData: Ionicons.create_outline,
+                    onChanged: (_) => setModalState(() {}),
                   ),
                   SizedBox(height: 12.h),
                   WidgetTextField(
@@ -84,8 +87,32 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                     ),
                     iconData: Ionicons.cash_outline,
                     onChanged: (_) => setModalState(() {}),
-                    maxValue: 999999999,
+                    maxValue: 9999999.99,
                   ),
+                  if (amountController.text.isNotEmpty &&
+                      (!currentAmount().isFinite ||
+                          currentAmount() < 0.01 ||
+                          currentAmount() > 9999999.99))
+                    Padding(
+                      padding: EdgeInsets.only(top: 6.h),
+                      child: const WidgetText(
+                        text:
+                            'Enter an amount between ₱0.01 and ₱9,999,999.99.',
+                        fontSize: 11,
+                        textColor: Colors.red,
+                      ),
+                    ),
+                  if (currentAmount().isFinite &&
+                      currentAmount() > widget.envelope.remainingAmount)
+                    Padding(
+                      padding: EdgeInsets.only(top: 6.h),
+                      child: WidgetText(
+                        text:
+                            'Exceeds envelope balance (${formatPeso(widget.envelope.remainingAmount)} available).',
+                        fontSize: 11.sp,
+                        textColor: Colors.red,
+                      ),
+                    ),
                   SizedBox(height: 12.h),
 
                   // Wallet selection
@@ -101,16 +128,24 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       children: wallets.map((wallet) {
                         final isSelected = selectedWallet?.id == wallet.id;
                         return GestureDetector(
-                          onTap: () => setModalState(() => selectedWallet = wallet),
+                          onTap: () =>
+                              setModalState(() => selectedWallet = wallet),
                           child: Container(
-                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12.w,
+                              vertical: 8.h,
+                            ),
                             decoration: BoxDecoration(
                               color: isSelected
                                   ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+                                  : Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12.r),
                               border: Border.all(
-                                color: isSelected ? AppColors.primary : Colors.transparent,
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : Colors.transparent,
                                 width: 1.5,
                               ),
                             ),
@@ -120,14 +155,20 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                 Icon(
                                   Ionicons.wallet_outline,
                                   size: 18.sp,
-                                  color: isSelected ? AppColors.primary : Colors.grey,
+                                  color: isSelected
+                                      ? AppColors.primary
+                                      : Colors.grey,
                                 ),
                                 SizedBox(width: 6.w),
                                 WidgetText(
                                   text: wallet.name,
                                   fontSize: 12.sp,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  textColor: isSelected ? AppColors.primary : null,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  textColor: isSelected
+                                      ? AppColors.primary
+                                      : null,
                                 ),
                               ],
                             ),
@@ -136,45 +177,74 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       }).toList(),
                     ),
                     loading: () => const CircularProgressIndicator(),
-                    error: (_, __) => const WidgetText(text: 'Failed to load wallets'),
+                    error: (_, __) =>
+                        const WidgetText(text: 'Failed to load wallets'),
                   ),
+                  if (selectedWallet != null &&
+                      currentAmount().isFinite &&
+                      currentAmount() > selectedWallet!.balance)
+                    Padding(
+                      padding: EdgeInsets.only(top: 8.h),
+                      child: WidgetText(
+                        text:
+                            'Exceeds ${selectedWallet!.name} balance (${formatPeso(selectedWallet!.balance)} available).',
+                        fontSize: 11.sp,
+                        textColor: Colors.red,
+                      ),
+                    ),
                   SizedBox(height: 16.h),
 
                   WidgetButton(
                     text: "Deduct from Envelope",
-                    onPressed: (selectedWallet == null || amountController.text.isEmpty)
+                    onPressed:
+                        selectedWallet == null ||
+                            nameController.text.trim().isEmpty ||
+                            nameController.text.trim().length > 200 ||
+                            !currentAmount().isFinite ||
+                            currentAmount() < 0.01 ||
+                            currentAmount() > 9999999.99 ||
+                            currentAmount() > widget.envelope.remainingAmount ||
+                            currentAmount() > selectedWallet!.balance
                         ? null
                         : () async {
-                            final amount = CurrencyInputFormatter.parse(
-                              amountController.text,
+                            final wallet = selectedWallet!;
+                            final envelopeService = ref.read(
+                              envelopeServiceProvider,
                             );
-                            final name = nameController.text.trim();
-                            if (amount <= 0 || name.isEmpty) return;
+                            if (envelopeService == null) return;
 
-                            final envelopeService = ref.read(envelopeServiceProvider);
-                            final walletService = ref.read(walletServiceProvider);
-                            if (envelopeService == null || walletService == null) return;
-
-                            // Deduct from envelope
-                            await envelopeService.addTransaction(
-                              envelopeId: widget.envelope.id,
-                              amount: amount,
-                              productName: name,
-                              walletId: selectedWallet!.id,
-                              walletName: selectedWallet!.name,
-                            );
-
-                            // Deduct from wallet
-                            await walletService.addTransaction(
-                              walletId: selectedWallet!.id,
-                              type: WalletTransactionType.expense,
-                              amount: amount,
-                              description: name,
-                              date: DateTime.now(),
-                              currentBalance: selectedWallet!.balance,
-                            );
-
-                            if (context.mounted) Navigator.pop(context);
+                            try {
+                              await envelopeService.recordExpense(
+                                envelopeId: widget.envelope.id,
+                                amount: currentAmount(),
+                                productName: nameController.text.trim(),
+                                walletId: wallet.id,
+                                walletName: wallet.name,
+                                date: DateTime.now(),
+                              );
+                              if (context.mounted) Navigator.pop(context);
+                            } on ArgumentError catch (error) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      error.message?.toString() ??
+                                          'Unable to log this expense.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Unable to log this expense. Please try again.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
                           },
                   ),
                 ],
@@ -260,78 +330,78 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           }).toList();
 
           return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 16.h),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 12.h,
-                  children: [
-                    _buildHeaderCard(isDark),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const WidgetText(
-                          text: "Transaction History",
-                          fontWeight: FontWeight.bold,
-                        ),
-                        _buildMonthSelector(),
-                      ],
-                    ),
-                  ],
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 16.h),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 12.h,
+                    children: [
+                      _buildHeaderCard(isDark),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const WidgetText(
+                            text: "Transaction History",
+                            fontWeight: FontWeight.bold,
+                          ),
+                          _buildMonthSelector(),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            if (filtered.isEmpty)
-              SliverFillRemaining(child: _buildEmptyState())
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final tx = filtered[index];
-                    return Padding(
-                      padding: EdgeInsets.only(bottom: 8.h),
-                      child: ListTile(
-                        onTap: () => _showTransactionDetailModal(tx),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12.w,
-                          vertical: 4.h,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        tileColor: Theme.of(context).cardColor,
-                        leading: CircleAvatar(
-                          backgroundColor: Colors.red.withValues(alpha: 0.1),
-                          child: const Icon(
-                            Ionicons.arrow_down,
-                            color: Colors.red,
-                            size: 20,
+              if (filtered.isEmpty)
+                SliverFillRemaining(child: _buildEmptyState())
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate((context, index) {
+                      final tx = filtered[index];
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: 8.h),
+                        child: ListTile(
+                          onTap: () => _showTransactionDetailModal(tx),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12.w,
+                            vertical: 4.h,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          tileColor: Theme.of(context).cardColor,
+                          leading: CircleAvatar(
+                            backgroundColor: Colors.red.withValues(alpha: 0.1),
+                            child: const Icon(
+                              Ionicons.arrow_down,
+                              color: Colors.red,
+                              size: 20,
+                            ),
+                          ),
+                          title: WidgetText(
+                            text: tx.productName,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          subtitle: WidgetText(
+                            text: DateFormat('MMM d, hh:mm a').format(tx.date),
+                            fontSize: 12.sp,
+                            textColor: Colors.grey,
+                          ),
+                          trailing: WidgetText(
+                            text: "- ${formatPeso(tx.amount)}",
+                            textColor: Colors.red,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        title: WidgetText(
-                          text: tx.productName,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        subtitle: WidgetText(
-                          text: DateFormat('MMM d, hh:mm a').format(tx.date),
-                          fontSize: 12.sp,
-                          textColor: Colors.grey,
-                        ),
-                        trailing: WidgetText(
-                          text: "- ${formatPeso(tx.amount)}",
-                          textColor: Colors.red,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    );
-                  }, childCount: filtered.length),
+                      );
+                    }, childCount: filtered.length),
+                  ),
                 ),
-              ),
-          ],
-        );
+            ],
+          );
         },
       ),
     );
@@ -364,7 +434,11 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Ionicons.calendar_outline, size: 14.sp, color: AppColors.primary),
+            Icon(
+              Ionicons.calendar_outline,
+              size: 14.sp,
+              color: AppColors.primary,
+            ),
             SizedBox(width: 6.w),
             WidgetText(
               text: DateFormat('MMM yyyy').format(_selectedMonth),
@@ -381,9 +455,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   Widget _buildHeaderCard(bool isDark) {
     final remaining = widget.envelope.remainingAmount;
     final budget = widget.envelope.budgetAmount;
-    final progress = budget > 0
-        ? (remaining / budget).clamp(0.0, 1.0)
-        : 0.0;
+    final progress = budget > 0 ? (remaining / budget).clamp(0.0, 1.0) : 0.0;
     final percentLeft = budget > 0
         ? ((remaining / budget) * 100).toInt().clamp(0, 100)
         : 0;
@@ -450,17 +522,19 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
   void _showTransactionDetailModal(dynamic tx) {
     final nameController = TextEditingController(text: tx.productName);
-    final amountController =
-        TextEditingController(text: tx.amount.toStringAsFixed(2));
+    final amountController = TextEditingController(
+      text: tx.amount.toStringAsFixed(2),
+    );
     bool isEditing = false;
 
     // Look up wallet name from the wallets list
     final wallets = ref.read(walletsStreamProvider).value ?? [];
     final walletName = tx.walletId != null
         ? wallets
-            .where((w) => w.id == tx.walletId)
-            .map((w) => w.name)
-            .firstOrNull ?? (tx.walletName != null ? '${tx.walletName} (Deleted)' : 'Unknown')
+                  .where((w) => w.id == tx.walletId)
+                  .map((w) => w.name)
+                  .firstOrNull ??
+              (tx.walletName != null ? '${tx.walletName} (Deleted)' : 'Unknown')
         : null;
 
     showModalBottomSheet(
@@ -473,8 +547,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         return StatefulBuilder(
           builder: (context, setModalState) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
-            final borderColor =
-                isDark ? Colors.grey.shade600 : AppColors.grey;
+            final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
 
             return SafeArea(
               child: Padding(
@@ -482,8 +555,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                   left: 20.w,
                   right: 20.w,
                   top: 16.h,
-                  bottom:
-                      MediaQuery.of(context).viewInsets.bottom + 20.h,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
                 ),
                 child: SingleChildScrollView(
                   child: Column(
@@ -541,26 +613,22 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         TextField(
                           controller: nameController,
                           style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16.sp,
                           ),
                           decoration: InputDecoration(
                             hintText: 'What did you buy?',
                             hintStyle: TextStyle(color: borderColor),
                             enabledBorder: OutlineInputBorder(
-                              borderSide:
-                                  BorderSide(color: borderColor),
-                              borderRadius:
-                                  BorderRadius.circular(12.r),
+                              borderSide: BorderSide(color: borderColor),
+                              borderRadius: BorderRadius.circular(12.r),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderSide: const BorderSide(
-                                  color: AppColors.primary,
-                                  width: 1.5),
-                              borderRadius:
-                                  BorderRadius.circular(12.r),
+                                color: AppColors.primary,
+                                width: 1.5,
+                              ),
+                              borderRadius: BorderRadius.circular(12.r),
                             ),
                           ),
                         )
@@ -583,38 +651,32 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       if (isEditing)
                         TextField(
                           controller: amountController,
-                          keyboardType:
-                              const TextInputType.numberWithOptions(
-                                  decimal: true),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
                           inputFormatters: [CurrencyInputFormatter()],
                           style: TextStyle(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16.sp,
                           ),
                           decoration: InputDecoration(
                             prefixText: '₱ ',
                             prefixStyle: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface,
+                              color: Theme.of(context).colorScheme.onSurface,
                               fontSize: 16.sp,
                             ),
                             hintText: '0.00',
                             hintStyle: TextStyle(color: borderColor),
                             enabledBorder: OutlineInputBorder(
-                              borderSide:
-                                  BorderSide(color: borderColor),
-                              borderRadius:
-                                  BorderRadius.circular(12.r),
+                              borderSide: BorderSide(color: borderColor),
+                              borderRadius: BorderRadius.circular(12.r),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderSide: const BorderSide(
-                                  color: AppColors.primary,
-                                  width: 1.5),
-                              borderRadius:
-                                  BorderRadius.circular(12.r),
+                                color: AppColors.primary,
+                                width: 1.5,
+                              ),
+                              borderRadius: BorderRadius.circular(12.r),
                             ),
                           ),
                         )
@@ -636,8 +698,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       ),
                       SizedBox(height: 6.h),
                       WidgetText(
-                        text: DateFormat('EEEE, MMM d, yyyy • h:mm a')
-                            .format(tx.date),
+                        text: DateFormat(
+                          'EEEE, MMM d, yyyy • h:mm a',
+                        ).format(tx.date),
                         fontSize: 14.sp,
                       ),
                       SizedBox(height: 16.h),
@@ -650,10 +713,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         textColor: Colors.grey,
                       ),
                       SizedBox(height: 6.h),
-                      WidgetText(
-                        text: widget.envelope.name,
-                        fontSize: 14.sp,
-                      ),
+                      WidgetText(text: widget.envelope.name, fontSize: 14.sp),
                       SizedBox(height: 16.h),
 
                       // Wallet
@@ -665,10 +725,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           textColor: Colors.grey,
                         ),
                         SizedBox(height: 6.h),
-                        WidgetText(
-                          text: walletName,
-                          fontSize: 14.sp,
-                        ),
+                        WidgetText(text: walletName, fontSize: 14.sp),
                         SizedBox(height: 16.h),
                       ],
 
@@ -684,16 +741,14 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                   setModalState(() {
                                     isEditing = false;
                                     nameController.text = tx.productName;
-                                    amountController.text =
-                                        tx.amount.toStringAsFixed(2);
+                                    amountController.text = tx.amount
+                                        .toStringAsFixed(2);
                                   });
                                 },
                                 style: OutlinedButton.styleFrom(
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 14.h),
+                                  padding: EdgeInsets.symmetric(vertical: 14.h),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(12.r),
+                                    borderRadius: BorderRadius.circular(12.r),
                                   ),
                                 ),
                                 child: const Text('Cancel'),
@@ -703,48 +758,50 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                             Expanded(
                               child: ElevatedButton(
                                 onPressed: () async {
-                                  final newName =
-                                      nameController.text.trim();
-                                  final newAmount = double.tryParse(
-                                          amountController.text
-                                              .replaceAll(',', '')) ??
+                                  final newName = nameController.text.trim();
+                                  final newAmount =
+                                      double.tryParse(
+                                        amountController.text.replaceAll(
+                                          ',',
+                                          '',
+                                        ),
+                                      ) ??
                                       0.0;
 
                                   if (newName.isEmpty || newAmount <= 0) {
                                     return;
                                   }
 
-                                  final service = ref
-                                      .read(envelopeServiceProvider);
+                                  final service = ref.read(
+                                    envelopeServiceProvider,
+                                  );
                                   if (service == null) return;
+                                  final scaffoldMessenger =
+                                      ScaffoldMessenger.of(context);
 
                                   try {
                                     await service.updateTransaction(
                                       transactionId: tx.id,
-                                      envelopeId:
-                                          widget.envelope.id,
+                                      envelopeId: widget.envelope.id,
                                       oldAmount: tx.amount,
                                       newAmount: newAmount,
                                       newProductName: newName,
                                     );
 
-                                    if (context.mounted) {
-                                      Navigator.pop(context);
-                                      ScaffoldMessenger.of(this.context)
-                                          .showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                              'Transaction updated'),
-                                        ),
-                                      );
-                                    }
+                                    if (!context.mounted) return;
+                                    Navigator.pop(context);
+                                    scaffoldMessenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Transaction updated'),
+                                      ),
+                                    );
                                   } catch (e) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
                                         SnackBar(
-                                          content: Text(
-                                              'Failed to update: $e'),
+                                          content: Text('Failed to update: $e'),
                                         ),
                                       );
                                     }
@@ -753,11 +810,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primary,
                                   foregroundColor: Colors.white,
-                                  padding: EdgeInsets.symmetric(
-                                      vertical: 14.h),
+                                  padding: EdgeInsets.symmetric(vertical: 14.h),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(12.r),
+                                    borderRadius: BorderRadius.circular(12.r),
                                   ),
                                 ),
                                 child: const Text('Save'),
@@ -773,20 +828,20 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                               Navigator.pop(context);
                               _confirmDeleteTransaction(tx);
                             },
-                            icon: const Icon(Ionicons.trash_outline,
-                                color: Colors.red, size: 18),
+                            icon: const Icon(
+                              Ionicons.trash_outline,
+                              color: Colors.red,
+                              size: 18,
+                            ),
                             label: const Text(
                               'Delete Transaction',
                               style: TextStyle(color: Colors.red),
                             ),
                             style: OutlinedButton.styleFrom(
-                              padding:
-                                  EdgeInsets.symmetric(vertical: 14.h),
-                              side:
-                                  const BorderSide(color: Colors.red),
+                              padding: EdgeInsets.symmetric(vertical: 14.h),
+                              side: const BorderSide(color: Colors.red),
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(12.r),
+                                borderRadius: BorderRadius.circular(12.r),
                               ),
                             ),
                           ),
@@ -840,14 +895,16 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Transaction deleted. Balance reverted.')),
+          const SnackBar(
+            content: Text('Transaction deleted. Balance reverted.'),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
       }
     }
   }
