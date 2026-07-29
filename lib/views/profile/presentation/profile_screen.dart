@@ -23,6 +23,7 @@ import 'package:spendsmart/views/profile/presentation/notifications_settings_scr
 import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/contact_support_screen.dart';
+import 'package:spendsmart/views/profile/presentation/faq_screen.dart';
 import 'package:spendsmart/views/profile/presentation/review_screen.dart';
 import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
@@ -279,6 +280,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           title: "Guides",
           subtitle: "Tips and tutorials for budgeting",
           onTap: () => context.navigateTo(const GuidesScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.help_buoy_outline,
+          title: "FAQs",
+          subtitle: "Answers to common questions",
+          onTap: () => context.navigateTo(const FaqScreen()),
         ),
         _buildSettingsTile(
           icon: Ionicons.help_circle_outline,

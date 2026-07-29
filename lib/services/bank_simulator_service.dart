@@ -73,6 +73,7 @@ class BankSimulatorService {
       linkedAt: DateTime.now(),
       lastBalance: balance,
       lastSyncedAt: DateTime.now(),
+      includeInBudget: false,
     );
 
     await _firestore

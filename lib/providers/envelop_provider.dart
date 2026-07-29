@@ -33,15 +33,13 @@ final transactionsStreamProvider =
           .collection('transactions')
           .where('envelopeId', isEqualTo: envelopeId)
           .snapshots()
-          .map(
-            (snapshot) {
-              final list = snapshot.docs
-                  .map((doc) => TransactionModel.fromMap(doc.data()))
-                  .toList();
-              list.sort((a, b) => b.date.compareTo(a.date));
-              return list;
-            },
-          );
+          .map((snapshot) {
+            final list = snapshot.docs
+                .map((doc) => TransactionModel.fromMap(doc.data()))
+                .toList();
+            list.sort((a, b) => b.date.compareTo(a.date));
+            return list;
+          });
     });
 
 final allTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((
@@ -55,7 +53,6 @@ final allTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((
       .doc(service.uid)
       .collection('transactions')
       .orderBy('timestamp', descending: true)
-      .limit(20)
       .snapshots()
       .map(
         (snapshot) => snapshot.docs

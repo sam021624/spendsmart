@@ -7,6 +7,7 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/models/transaction_model.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
@@ -42,6 +43,29 @@ extension _DatePeriodLabel on _DatePeriod {
         return DateTime(now.year, now.month, 1);
     }
   }
+
+  DateTime get endDate {
+    final start = startDate;
+    switch (this) {
+      case _DatePeriod.daily:
+        return start.add(const Duration(days: 1));
+      case _DatePeriod.weekly:
+        return start.add(const Duration(days: 7));
+      case _DatePeriod.monthly:
+        return DateTime(start.year, start.month + 1);
+    }
+  }
+
+  bool contains(DateTime date) {
+    return !date.isBefore(startDate) && date.isBefore(endDate);
+  }
+}
+
+class _SpendingItem {
+  const _SpendingItem({required this.envelope, required this.amount});
+
+  final EnvelopeModel envelope;
+  final double amount;
 }
 
 class InsightsScreen extends ConsumerStatefulWidget {
@@ -93,6 +117,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   @override
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
+    final spendingTransactionsAsync = ref.watch(allTransactionsStreamProvider);
     final billsAsync = ref.watch(allBillsStreamProvider);
     final goalsAsync = ref.watch(goalsStreamProvider);
     final aiTipAsync = ref.watch(aiTipProvider);
@@ -198,9 +223,26 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               envelopesAsync.when(
                 data: (envelopes) {
                   if (envelopes.isEmpty) return _buildEmptyState();
-                  return isPieChart
-                      ? _buildSpendingPieChart(envelopes)
-                      : _buildSpendingBarChart(envelopes);
+                  return spendingTransactionsAsync.when(
+                    data: (transactions) {
+                      final spendingItems = _buildSpendingItems(
+                        envelopes,
+                        transactions,
+                      );
+                      if (spendingItems.every((item) => item.amount <= 0)) {
+                        return _buildEmptyState(
+                          'No spending recorded for ${_selectedPeriod.label.toLowerCase()}.',
+                        );
+                      }
+                      return isPieChart
+                          ? _buildSpendingPieChart(spendingItems)
+                          : _buildSpendingBarChart(spendingItems);
+                    },
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (_, __) =>
+                        _buildEmptyState('Could not load spending data.'),
+                  );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => const SizedBox(),
@@ -441,9 +483,60 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   // ── Chart Widgets ──────────────────────────────────────────────────────────
 
-  Widget _buildSpendingPieChart(List<EnvelopeModel> envelopes) {
-    final totalBudget = envelopes.fold(0.0, (s, e) => s + e.budgetAmount);
-    final totalRemaining = envelopes.fold(0.0, (s, e) => s + e.remainingAmount);
+  List<_SpendingItem> _buildSpendingItems(
+    List<EnvelopeModel> envelopes,
+    List<TransactionModel> transactions,
+  ) {
+    if (_selectedPeriod == _DatePeriod.monthly) {
+      return [
+        for (final envelope in envelopes)
+          _SpendingItem(
+            envelope: envelope,
+            amount: (envelope.budgetAmount - envelope.remainingAmount)
+                .clamp(0.0, double.infinity)
+                .toDouble(),
+          ),
+      ];
+    }
+
+    final totalsByEnvelope = <String, double>{};
+    final envelopeIds = envelopes.map((envelope) => envelope.id).toSet();
+    for (final transaction in transactions) {
+      final envelopeId = transaction.envelopeId;
+      if (envelopeId == null ||
+          !envelopeIds.contains(envelopeId) ||
+          !_selectedPeriod.contains(transaction.date)) {
+        continue;
+      }
+      totalsByEnvelope.update(
+        envelopeId,
+        (total) => total + transaction.amount,
+        ifAbsent: () => transaction.amount,
+      );
+    }
+
+    return [
+      for (final envelope in envelopes)
+        _SpendingItem(
+          envelope: envelope,
+          amount: totalsByEnvelope[envelope.id] ?? 0,
+        ),
+    ];
+  }
+
+  Widget _buildSpendingPieChart(List<_SpendingItem> items) {
+    final totalBudget = items.fold<double>(
+      0,
+      (total, item) => total + item.envelope.budgetAmount,
+    );
+    final totalSpent = items.fold<double>(
+      0,
+      (total, item) => total + item.amount,
+    );
+    final unusedBudget = (totalBudget - totalSpent)
+        .clamp(0.0, double.infinity)
+        .toDouble();
+
     return Column(
       children: [
         SizedBox(
@@ -453,41 +546,58 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               sectionsSpace: 2,
               centerSpaceRadius: 40.r,
               sections: [
-                ...envelopes.map((e) {
-                  final spent = e.budgetAmount - e.remainingAmount;
-                  if (spent <= 0) return null;
-                  return PieChartSectionData(
-                    color: _getCategoryColor(e.name),
-                    value: spent,
-                    title:
-                        "${((spent / totalBudget) * 100).toStringAsFixed(0)}%",
-                    radius: 50.r,
-                    titleStyle: TextStyle(
-                      fontSize: 10.sp,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                ...items
+                    .where((item) => item.amount > 0)
+                    .map(
+                      (item) => PieChartSectionData(
+                        color: _getCategoryColor(item.envelope.name),
+                        value: item.amount,
+                        title:
+                            '${((item.amount / totalBudget) * 100).toStringAsFixed(0)}%',
+                        radius: 50.r,
+                        titleStyle: TextStyle(
+                          fontSize: 10.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
                     ),
-                  );
-                }).whereType<PieChartSectionData>(),
-                PieChartSectionData(
-                  color: Colors.grey.withValues(alpha: 0.2),
-                  value: totalRemaining > 0 ? totalRemaining : 0.1,
-                  title: totalRemaining > 0
-                      ? "${((totalRemaining / totalBudget) * 100).toStringAsFixed(0)}%"
-                      : "",
-                  radius: 45.r,
-                  titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
-                ),
+                if (unusedBudget > 0)
+                  PieChartSectionData(
+                    color: Colors.grey.withValues(alpha: 0.2),
+                    value: unusedBudget,
+                    title:
+                        '${((unusedBudget / totalBudget) * 100).toStringAsFixed(0)}%',
+                    radius: 45.r,
+                    titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
+                  ),
               ],
             ),
           ),
         ),
-        _buildLegend(envelopes),
+        _buildLegend(items, totalBudget, totalSpent, unusedBudget),
       ],
     );
   }
 
-  Widget _buildSpendingBarChart(List<EnvelopeModel> envelopes) {
+  Widget _buildSpendingBarChart(List<_SpendingItem> items) {
+    final totalBudget = items.fold<double>(
+      0,
+      (total, item) => total + item.envelope.budgetAmount,
+    );
+    final totalSpent = items.fold<double>(
+      0,
+      (total, item) => total + item.amount,
+    );
+    final unusedBudget = (totalBudget - totalSpent)
+        .clamp(0.0, double.infinity)
+        .toDouble();
+    final maxBudget = items.fold<double>(
+      0,
+      (max, item) =>
+          item.envelope.budgetAmount > max ? item.envelope.budgetAmount : max,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -496,12 +606,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           child: BarChart(
             BarChartData(
               alignment: BarChartAlignment.spaceAround,
-              maxY:
-                  envelopes.fold(
-                    0.0,
-                    (max, e) => e.budgetAmount > max ? e.budgetAmount : max,
-                  ) *
-                  1.3,
+              maxY: maxBudget * 1.3,
               gridData: const FlGridData(show: false),
               borderData: FlBorderData(show: false),
               titlesData: FlTitlesData(
@@ -512,17 +617,17 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     reservedSize: 40.h,
                     getTitlesWidget: (value, meta) {
                       final index = value.toInt();
-                      if (index >= 0 && index < envelopes.length) {
-                        return Padding(
-                          padding: EdgeInsets.only(top: 10.h),
-                          child: WidgetText(
-                            text: envelopes[index].name,
-                            fontSize: 9.sp,
-                            textColor: Colors.grey,
-                          ),
-                        );
+                      if (index < 0 || index >= items.length) {
+                        return const SizedBox();
                       }
-                      return const SizedBox();
+                      return Padding(
+                        padding: EdgeInsets.only(top: 10.h),
+                        child: WidgetText(
+                          text: items[index].envelope.name,
+                          fontSize: 9.sp,
+                          textColor: Colors.grey,
+                        ),
+                      );
                     },
                   ),
                 ),
@@ -536,19 +641,15 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   sideTitles: SideTitles(showTitles: false),
                 ),
               ),
-              barGroups: envelopes.asMap().entries.map((entry) {
-                final e = entry.value;
-                final spent = (e.budgetAmount - e.remainingAmount).clamp(
-                  0.0,
-                  double.infinity,
-                );
+              barGroups: items.asMap().entries.map((entry) {
+                final item = entry.value;
                 return BarChartGroupData(
                   x: entry.key,
                   showingTooltipIndicators: [0],
                   barRods: [
                     BarChartRodData(
-                      toY: spent,
-                      color: _getCategoryColor(e.name),
+                      toY: item.amount,
+                      color: _getCategoryColor(item.envelope.name),
                       width: 22.w,
                       borderRadius: BorderRadius.only(
                         topLeft: Radius.circular(6.r),
@@ -556,7 +657,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       ),
                       backDrawRodData: BackgroundBarChartRodData(
                         show: true,
-                        toY: e.budgetAmount,
+                        toY: item.envelope.budgetAmount,
                         color: Colors.grey.withValues(alpha: 0.1),
                       ),
                     ),
@@ -573,7 +674,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       BarTooltipItem(
                         formatPesoInt(rod.toY),
                         TextStyle(
-                          color: _getCategoryColor(envelopes[groupIndex].name),
+                          color: _getCategoryColor(
+                            items[groupIndex].envelope.name,
+                          ),
                           fontWeight: FontWeight.bold,
                           fontSize: 10.sp,
                         ),
@@ -583,29 +686,33 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             ),
           ),
         ),
-        _buildLegend(envelopes),
+        _buildLegend(items, totalBudget, totalSpent, unusedBudget),
       ],
     );
   }
 
-  Widget _buildLegend(List<EnvelopeModel> envelopes) {
-    final totalBudget = envelopes.fold(0.0, (s, e) => s + e.budgetAmount);
-    final totalRemaining = envelopes.fold(0.0, (s, e) => s + e.remainingAmount);
+  Widget _buildLegend(
+    List<_SpendingItem> items,
+    double totalBudget,
+    double totalSpent,
+    double unusedBudget,
+  ) {
     return Padding(
       padding: EdgeInsets.only(top: 8.h),
       child: Column(
         children: [
-          ...envelopes.map((e) => _buildLegendItem(e, totalBudget)),
-          _buildUnusedLegendItem(totalRemaining, totalBudget),
-          _buildTotalRow(totalBudget - totalRemaining, totalBudget),
+          ...items.map((item) => _buildLegendItem(item, totalBudget)),
+          _buildUnusedLegendItem(unusedBudget, totalBudget),
+          _buildTotalRow(totalSpent, totalBudget),
         ],
       ),
     );
   }
 
-  Widget _buildLegendItem(EnvelopeModel e, double totalBudget) {
-    final spent = e.budgetAmount - e.remainingAmount;
-    final pct = totalBudget > 0 ? (spent / totalBudget * 100).toInt() : 0;
+  Widget _buildLegendItem(_SpendingItem item, double totalBudget) {
+    final percent = totalBudget > 0
+        ? (item.amount / totalBudget * 100).toInt()
+        : 0;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6.h),
       child: Row(
@@ -614,29 +721,35 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             width: 10.w,
             height: 10.w,
             decoration: BoxDecoration(
-              color: _getCategoryColor(e.name),
+              color: _getCategoryColor(item.envelope.name),
               shape: BoxShape.circle,
             ),
           ),
           SizedBox(width: 10.w),
           Expanded(
             child: WidgetText(
-              text: e.name,
+              text: item.envelope.name,
               fontSize: 13.sp,
               fontWeight: FontWeight.w500,
             ),
           ),
-          WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
           WidgetText(
-            text: formatPeso(spent),
+            text: '$percent%  ',
+            fontSize: 12.sp,
+            textColor: Colors.grey,
+          ),
+          WidgetText(
+            text: formatPeso(item.amount),
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
-            textColor: spent >= e.budgetAmount
+            textColor:
+                item.amount >= item.envelope.budgetAmount &&
+                    item.envelope.budgetAmount > 0
                 ? Colors.red
                 : Theme.of(context).colorScheme.onSurface,
           ),
           WidgetText(
-            text: " / ${formatPeso(e.budgetAmount)}",
+            text: ' / ${formatPeso(item.envelope.budgetAmount)}',
             fontSize: 12.sp,
             textColor: Colors.grey,
           ),
@@ -645,8 +758,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     );
   }
 
-  Widget _buildUnusedLegendItem(double remaining, double totalBudget) {
-    final pct = totalBudget > 0 ? (remaining / totalBudget * 100).toInt() : 0;
+  Widget _buildUnusedLegendItem(double unusedBudget, double totalBudget) {
+    final percent = totalBudget > 0
+        ? (unusedBudget / totalBudget * 100).toInt()
+        : 0;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6.h),
       child: Row(
@@ -660,16 +775,20 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             ),
           ),
           SizedBox(width: 10.w),
-          Expanded(
+          const Expanded(
             child: WidgetText(
-              text: "Unused Budget",
-              fontSize: 13.sp,
+              text: 'Unused Budget',
+              fontSize: 13,
               textColor: Colors.grey,
             ),
           ),
-          WidgetText(text: "$pct%  ", fontSize: 12.sp, textColor: Colors.grey),
           WidgetText(
-            text: formatPeso(remaining),
+            text: '$percent%  ',
+            fontSize: 12.sp,
+            textColor: Colors.grey,
+          ),
+          WidgetText(
+            text: formatPeso(unusedBudget),
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
             textColor: Colors.grey,
@@ -680,13 +799,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Widget _buildTotalRow(double spent, double budget) {
+    final label = _selectedPeriod == _DatePeriod.monthly
+        ? 'Total Monthly Spending'
+        : 'Total ${_selectedPeriod.label} Spending';
     return Row(
       children: [
         Icon(Ionicons.calculator_outline, size: 14.sp, color: Colors.grey),
         SizedBox(width: 10.w),
-        const Expanded(
+        Expanded(
           child: WidgetText(
-            text: "Total Monthly Spending",
+            text: label,
             fontWeight: FontWeight.bold,
             fontSize: 14,
           ),
@@ -698,7 +820,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           textColor: spent > budget ? Colors.red : AppColors.primary,
         ),
         WidgetText(
-          text: " / ${formatPeso(budget)}",
+          text: ' / ${formatPeso(budget)}',
           fontSize: 13.sp,
           textColor: Colors.grey,
         ),

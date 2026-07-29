@@ -103,7 +103,9 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                                 text:
                                     'No transactions for ${DateFormat('MMMM yyyy').format(_selectedMonth)}',
                                 fontSize: 13.sp,
-                                textColor: Colors.grey,
+                                textColor: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             )
                           : ListView.separated(
@@ -138,6 +140,8 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   // ─── Balance Header ──────────────────────────────────────────────────────
 
   Widget _buildMonthSelector() {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return GestureDetector(
       onTap: () async {
         final now = DateTime.now();
@@ -158,7 +162,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
         decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.1),
+          color: colorScheme.primaryContainer,
           borderRadius: BorderRadius.circular(8.r),
         ),
         child: Row(
@@ -167,14 +171,14 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
             Icon(
               Ionicons.calendar_outline,
               size: 14.sp,
-              color: AppColors.primary,
+              color: colorScheme.onPrimaryContainer,
             ),
             SizedBox(width: 6.w),
             WidgetText(
               text: DateFormat('MMM yyyy').format(_selectedMonth),
               fontSize: 12.sp,
               fontWeight: FontWeight.w600,
-              textColor: AppColors.primary,
+              textColor: colorScheme.onPrimaryContainer,
             ),
           ],
         ),
@@ -240,6 +244,8 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   // ─── Empty State ─────────────────────────────────────────────────────────
 
   Widget _buildEmptyState() {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -247,20 +253,20 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
           Icon(
             Ionicons.receipt_outline,
             size: 56.sp,
-            color: Colors.grey.shade400,
+            color: colorScheme.onSurfaceVariant,
           ),
           SizedBox(height: 12.h),
           WidgetText(
             text: 'No transactions yet',
             fontSize: 15.sp,
             fontWeight: FontWeight.w500,
-            textColor: Colors.grey,
+            textColor: colorScheme.onSurfaceVariant,
           ),
           SizedBox(height: 4.h),
           WidgetText(
             text: 'Transactions will appear here once recorded.',
             fontSize: 12.sp,
-            textColor: Colors.grey.shade500,
+            textColor: colorScheme.onSurfaceVariant,
           ),
         ],
       ),
@@ -275,11 +281,15 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     WalletTransactionModel transaction,
     List<EnvelopeModel> envelopes,
   ) {
+    final colorScheme = Theme.of(context).colorScheme;
     final isIncome = transaction.type == WalletTransactionType.income;
     final icon = isIncome
         ? Ionicons.arrow_down_outline
         : Ionicons.arrow_up_outline;
-    final iconColor = isIncome ? Colors.green : Colors.red;
+    final iconColor = isIncome ? colorScheme.primary : colorScheme.error;
+    final iconBackground = isIncome
+        ? colorScheme.primaryContainer
+        : colorScheme.errorContainer;
 
     return Padding(
       padding: EdgeInsets.only(bottom: 8.h),
@@ -292,7 +302,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
         ),
         tileColor: Theme.of(context).cardColor,
         leading: CircleAvatar(
-          backgroundColor: iconColor.withValues(alpha: 0.1),
+          backgroundColor: iconBackground,
           child: Icon(icon, color: iconColor, size: 20),
         ),
         title: WidgetText(
@@ -306,11 +316,11 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
         subtitle: WidgetText(
           text: DateFormat('MMM d, yyyy').format(transaction.date),
           fontSize: 12.sp,
-          textColor: Colors.grey,
+          textColor: colorScheme.onSurfaceVariant,
         ),
         trailing: WidgetText(
           text: _formatTransactionAmount(transaction),
-          textColor: _amountColor(transaction),
+          textColor: _amountColor(context, transaction),
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -414,7 +424,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                   _buildDetailItem(
                     'Amount',
                     _formatTransactionAmount(transaction),
-                    valueColor: _amountColor(transaction),
+                    valueColor: _amountColor(context, transaction),
                     editingController: isEditing ? amountController : null,
                     isAmount: true,
                   ),
@@ -735,9 +745,12 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     }
   }
 
-  Color _amountColor(WalletTransactionModel transaction) {
-    if (transaction.amount == 0) return Colors.grey;
-    if (transaction.type == WalletTransactionType.income) return Colors.green;
-    return Colors.red;
+  Color _amountColor(BuildContext context, WalletTransactionModel transaction) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (transaction.amount == 0) return colorScheme.onSurfaceVariant;
+    if (transaction.type == WalletTransactionType.income) {
+      return colorScheme.primary;
+    }
+    return colorScheme.error;
   }
 }

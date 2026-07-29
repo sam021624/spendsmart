@@ -3,7 +3,9 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 
 class AppTheme {
   static TextTheme _baseTextTheme(Color color) {
-    const style = TextStyle(fontFamilyFallback: ['NotoSans', 'Roboto', 'sans-serif']);
+    const style = TextStyle(
+      fontFamilyFallback: ['NotoSans', 'Roboto', 'sans-serif'],
+    );
     return TextTheme(
       bodyLarge: style.copyWith(color: color),
       bodyMedium: style.copyWith(color: color),
@@ -29,6 +31,7 @@ class AppTheme {
 
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
         elevation: 3,
       ),
 
@@ -120,14 +123,14 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         floatingLabelBehavior: FloatingLabelBehavior.never,
         fillColor: AppColors.lightGrey,
-        hintStyle: const TextStyle(color: AppColors.grey, fontSize: 12),
+        hintStyle: const TextStyle(color: AppColors.darkGrey, fontSize: 12),
         labelStyle: const TextStyle(color: AppColors.darkGrey, fontSize: 12),
         disabledBorder: OutlineInputBorder(
           borderSide: BorderSide.none,
           borderRadius: BorderRadius.circular(16),
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.grey),
           borderRadius: BorderRadius.circular(16),
         ),
         focusedBorder: OutlineInputBorder(

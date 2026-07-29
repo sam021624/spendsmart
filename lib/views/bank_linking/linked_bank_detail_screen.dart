@@ -709,18 +709,11 @@ class _LinkedBankDetailScreenState
                       width: double.infinity,
                       padding: EdgeInsets.all(20.w),
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            AppColors.primary,
-                            AppColors.primary.withValues(alpha: 0.7),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
+                        color: AppColors.primary,
                         borderRadius: BorderRadius.circular(16.r),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.3),
+                            color: AppColors.primary.withValues(alpha: 0.24),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -961,13 +954,12 @@ class _LinkedBankDetailScreenState
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: (isDebit ? Colors.red : Colors.green).withValues(
-              alpha: 0.1,
-            ),
+            backgroundColor: (isDebit ? Colors.red : AppColors.primary)
+                .withValues(alpha: 0.1),
             radius: 18.r,
             child: Icon(
               isDebit ? Ionicons.arrow_up_outline : Ionicons.arrow_down_outline,
-              color: isDebit ? Colors.red : Colors.green,
+              color: isDebit ? Colors.red : AppColors.primary,
               size: 18.sp,
             ),
           ),
@@ -1024,7 +1016,7 @@ class _LinkedBankDetailScreenState
             text: '${isDebit ? '-' : '+'}${formatPeso(amount)}',
             fontSize: 13.sp,
             fontWeight: FontWeight.bold,
-            textColor: isDebit ? Colors.red : Colors.green,
+            textColor: isDebit ? Colors.red : AppColors.primary,
           ),
         ],
       ),

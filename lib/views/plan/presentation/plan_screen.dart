@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
-import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/services/goal_service.dart';
@@ -33,7 +32,7 @@ class PlanScreen extends ConsumerWidget {
             WidgetText(
               text: 'Manage your budgets, goals, and more.',
               fontSize: 14.sp,
-              textColor: Colors.grey,
+              textColor: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             SizedBox(height: 24.h),
 
@@ -44,7 +43,9 @@ class PlanScreen extends ConsumerWidget {
               title: 'Personal goals',
               subtitle: goalsAsync.when(
                 data: (goals) {
-                  final ongoing = goals.where((g) => g.currentAmount < g.targetAmount).length;
+                  final ongoing = goals
+                      .where((g) => g.currentAmount < g.targetAmount)
+                      .length;
                   return 'Track savings goals and milestones${ongoing > 0 ? ' • $ongoing ongoing' : ''}';
                 },
                 loading: () => 'Loading...',
@@ -90,6 +91,8 @@ class PlanScreen extends ConsumerWidget {
     required VoidCallback onTap,
     required bool isDark,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16.r),
@@ -98,12 +101,13 @@ class PlanScreen extends ConsumerWidget {
         decoration: BoxDecoration(
           color: isDark
               ? const Color(0xFF1E1E1E)
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
+              : colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(16.r),
+          border: isDark ? null : Border.all(color: colorScheme.outlineVariant),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22.sp, color: AppColors.primary),
+            Icon(icon, size: 22.sp, color: colorScheme.primary),
             SizedBox(width: 14.w),
             Expanded(
               child: Column(
@@ -118,7 +122,7 @@ class PlanScreen extends ConsumerWidget {
                   WidgetText(
                     text: subtitle,
                     fontSize: 12.sp,
-                    textColor: Colors.grey,
+                    textColor: colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -126,7 +130,7 @@ class PlanScreen extends ConsumerWidget {
             Icon(
               Ionicons.chevron_forward,
               size: 18.sp,
-              color: Colors.grey,
+              color: colorScheme.onSurfaceVariant,
             ),
           ],
         ),

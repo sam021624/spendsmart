@@ -22,7 +22,7 @@ class LinkedBankModel {
     required this.linkedAt,
     this.lastBalance,
     this.lastSyncedAt,
-    this.includeInBudget = true,
+    this.includeInBudget = false,
   });
 
   factory LinkedBankModel.fromMap(Map<String, dynamic> map, String docId) {
@@ -41,15 +41,16 @@ class LinkedBankModel {
   }
 
   Map<String, dynamic> toMap() => {
-        'bankId': bankId,
-        'bankName': bankName,
-        'accountNumber': accountNumber,
-        'accountName': accountName,
-        'accessToken': accessToken,
-        'linkedAt': Timestamp.fromDate(linkedAt),
-        'lastBalance': lastBalance,
-        'lastSyncedAt':
-            lastSyncedAt != null ? Timestamp.fromDate(lastSyncedAt!) : null,
-        'includeInBudget': includeInBudget,
-      };
+    'bankId': bankId,
+    'bankName': bankName,
+    'accountNumber': accountNumber,
+    'accountName': accountName,
+    'accessToken': accessToken,
+    'linkedAt': Timestamp.fromDate(linkedAt),
+    'lastBalance': lastBalance,
+    'lastSyncedAt': lastSyncedAt != null
+        ? Timestamp.fromDate(lastSyncedAt!)
+        : null,
+    'includeInBudget': includeInBudget,
+  };
 }
