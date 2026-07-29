@@ -7,8 +7,6 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
-import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/bill_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
@@ -143,7 +141,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       onTap: () => setState(() => _selectedPeriod = period),
                       child: Container(
                         padding: EdgeInsets.symmetric(
-                            horizontal: 14.w, vertical: 8.h),
+                          horizontal: 14.w,
+                          vertical: 8.h,
+                        ),
                         decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primary
@@ -217,24 +217,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
               envelopesAsync.when(
                 data: (envelopes) {
-                  final user = ref.watch(userDataProvider).value;
-                  final totalBalance = ref.watch(totalAvailableProvider);
-                  final savings = user?.totalSavings ?? 0.0;
-                  if (totalBalance <= 0 && envelopes.isEmpty) {
-                    return _buildEmptyState(
-                      "No budget data yet. Add a wallet and create envelopes to see allocation.",
-                    );
-                  }
-                  if (envelopes.isEmpty) {
-                    return _buildEmptyState(
-                      "Create envelopes to see how your budget is allocated.",
-                    );
-                  }
-                  return _buildBudgetAllocationChart(
-                    envelopes,
-                    totalBalance,
-                    savings,
+                  final savings = (goalsAsync.value ?? []).fold<double>(
+                    0,
+                    (total, goal) => total + goal.currentAmount,
                   );
+                  if (envelopes.isEmpty && savings <= 0) {
+                    return _buildEmptyState(
+                      "Create envelopes or add money to a goal to see allocation.",
+                    );
+                  }
+                  return _buildBudgetAllocationChart(envelopes, savings);
                 },
                 loading: () => const SizedBox(),
                 error: (_, __) => const SizedBox(),
@@ -279,8 +271,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                               icon: Ionicons.shield_checkmark_outline,
                               color: Colors.orange,
                               actionLabel: "Create Goal",
-                              onAction: () =>
-                                  showCreateGoalModal(context, ref),
+                              onAction: () => showCreateGoalModal(context, ref),
                             ),
                             _buildActionCard(
                               title: suggestionsState.rateLimited
@@ -322,90 +313,93 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
                     final suggestionCards = <Widget>[];
 
-                        // Show emergency fund suggestion if no goals exist
-                        if ((goalsAsync.value ?? []).isEmpty) {
-                          suggestionCards.add(_buildActionCard(
-                            title: "Start an Emergency Fund",
-                            subtitle:
-                                "Financial experts recommend 3-6 months of expenses saved. Set a goal to get started.",
-                            icon: Ionicons.shield_checkmark_outline,
-                            color: Colors.orange,
-                            actionLabel: "Create Goal",
-                            onAction: () =>
-                                showCreateGoalModal(context, ref),
-                          ));
-                        }
+                    // Show emergency fund suggestion if no goals exist
+                    if ((goalsAsync.value ?? []).isEmpty) {
+                      suggestionCards.add(
+                        _buildActionCard(
+                          title: "Start an Emergency Fund",
+                          subtitle:
+                              "Financial experts recommend 3-6 months of expenses saved. Set a goal to get started.",
+                          icon: Ionicons.shield_checkmark_outline,
+                          color: Colors.orange,
+                          actionLabel: "Create Goal",
+                          onAction: () => showCreateGoalModal(context, ref),
+                        ),
+                      );
+                    }
 
-                        for (final s in suggestionsState.suggestions) {
-                        final actionType = s['actionType'] as String? ?? 'none';
-                        final color = _colorFromString(
-                          s['color'] as String? ?? 'blue',
-                        );
-                        final billId = s['b llId'] as String?;
-                        final envelopeId = s['envelopeId'] as String?;
-                        final amount = (s['amount'] as num?)?.toDouble();
+                    for (final s in suggestionsState.suggestions) {
+                      final actionType = s['actionType'] as String? ?? 'none';
+                      final color = _colorFromString(
+                        s['color'] as String? ?? 'blue',
+                      );
+                      final billId = s['b llId'] as String?;
+                      final envelopeId = s['envelopeId'] as String?;
+                      final amount = (s['amount'] as num?)?.toDouble();
 
-                        VoidCallback? onAction;
-                        if (actionType == 'pay_bill' && billId != null) {
-                          final matches = bills.where((b) => b.id == billId);
-                          if (matches.isNotEmpty) {
-                            onAction = () =>
-                                controller.markBillPaid(matches.first, context);
-                          }
-                        } else if (actionType == 'reallocate' &&
-                            envelopeId != null &&
-                            amount != null) {
-                          final matches = envelopes.where(
-                            (e) => e.id == envelopeId,
-                          );
-                          if (matches.isNotEmpty) {
-                            onAction = () => controller.reallocateToEnvelope(
-                              matches.first,
-                              amount,
-                              context,
-                            );
-                          }
-                        } else if (actionType == 'move_to_vault' &&
-                            amount != null) {
+                      VoidCallback? onAction;
+                      if (actionType == 'pay_bill' && billId != null) {
+                        final matches = bills.where((b) => b.id == billId);
+                        if (matches.isNotEmpty) {
                           onAction = () =>
-                              controller.moveToVault(amount, context);
-                        } else if (actionType == 'remaining_to_vault' &&
-                            envelopeId != null) {
-                          final matches = envelopes.where(
-                            (e) => e.id == envelopeId && e.remainingAmount > 0,
-                          );
-                          if (matches.isNotEmpty) {
-                            onAction = () => controller.moveRemainingToVault(
-                              matches.first,
-                              context,
-                            );
-                          }
-                        } else if (actionType == 'savings_to_envelope' &&
-                            envelopeId != null &&
-                            amount != null) {
-                          final matches = envelopes.where(
-                            (e) => e.id == envelopeId,
-                          );
-                          if (matches.isNotEmpty) {
-                            onAction = () => controller.savingsToEnvelope(
-                              matches.first,
-                              amount,
-                              context,
-                            );
-                          }
+                              controller.markBillPaid(matches.first, context);
                         }
+                      } else if (actionType == 'reallocate' &&
+                          envelopeId != null &&
+                          amount != null) {
+                        final matches = envelopes.where(
+                          (e) => e.id == envelopeId,
+                        );
+                        if (matches.isNotEmpty) {
+                          onAction = () => controller.reallocateToEnvelope(
+                            matches.first,
+                            amount,
+                            context,
+                          );
+                        }
+                      } else if (actionType == 'move_to_vault' &&
+                          amount != null) {
+                        onAction = () =>
+                            controller.moveToVault(amount, context);
+                      } else if (actionType == 'remaining_to_vault' &&
+                          envelopeId != null) {
+                        final matches = envelopes.where(
+                          (e) => e.id == envelopeId && e.remainingAmount > 0,
+                        );
+                        if (matches.isNotEmpty) {
+                          onAction = () => controller.moveRemainingToVault(
+                            matches.first,
+                            context,
+                          );
+                        }
+                      } else if (actionType == 'savings_to_envelope' &&
+                          envelopeId != null &&
+                          amount != null) {
+                        final matches = envelopes.where(
+                          (e) => e.id == envelopeId,
+                        );
+                        if (matches.isNotEmpty) {
+                          onAction = () => controller.savingsToEnvelope(
+                            matches.first,
+                            amount,
+                            context,
+                          );
+                        }
+                      }
 
-                        suggestionCards.add(_buildActionCard(
+                      suggestionCards.add(
+                        _buildActionCard(
                           title: s['title'] as String? ?? '',
                           subtitle: s['subtitle'] as String? ?? '',
                           icon: _iconFromAction(actionType),
                           color: color,
                           actionLabel: s['actionLabel'] as String?,
                           onAction: onAction,
-                        ));
-                        }
+                        ),
+                      );
+                    }
 
-                        return Column(children: suggestionCards);
+                    return Column(children: suggestionCards);
                   },
                   loading: () => const LinearProgressIndicator(),
                   error: (e, _) => const SizedBox(),
@@ -714,22 +708,19 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   Widget _buildBudgetAllocationChart(
     List<EnvelopeModel> envelopes,
-    double income,
     double savings,
   ) {
     final needsBudget = envelopes
         .where(
           (e) =>
-              e.category == 'Needs' || e.category == 'Need' || e.type == 'bill',
+              e.type == 'bill' ||
+              e.classification.trim().toLowerCase() == 'needs',
         )
         .fold(0.0, (s, e) => s + e.budgetAmount);
     final wantsBudget = envelopes
-        .where((e) => e.category == 'Wants' || e.category == 'Want')
+        .where((e) => e.classification.trim().toLowerCase() == 'wants')
         .fold(0.0, (s, e) => s + e.budgetAmount);
-    final unallocated = (income - needsBudget - wantsBudget - savings).clamp(
-      0.0,
-      income,
-    );
+    final totalAllocated = needsBudget + wantsBudget + savings;
 
     final sections = <PieChartSectionData>[];
     void addSection(Color color, double value) {
@@ -738,7 +729,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         PieChartSectionData(
           color: color,
           value: value,
-          title: "${((value / income) * 100).toStringAsFixed(0)}%",
+          title: "${((value / totalAllocated) * 100).toStringAsFixed(0)}%",
           radius: 50.r,
           titleStyle: TextStyle(
             fontSize: 10.sp,
@@ -752,17 +743,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     addSection(Colors.blue, needsBudget);
     addSection(Colors.orange, wantsBudget);
     addSection(Colors.green, savings);
-    if (unallocated > 0) {
-      sections.add(
-        PieChartSectionData(
-          color: Colors.grey.withValues(alpha: 0.3),
-          value: unallocated,
-          title: "${((unallocated / income) * 100).toStringAsFixed(0)}%",
-          radius: 45.r,
-          titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
-        ),
-      );
-    }
     if (sections.isEmpty) return const SizedBox();
 
     return Column(
@@ -778,11 +758,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
         ),
         SizedBox(height: 12.h),
-        _legendRow(Colors.blue, "Needs", needsBudget, income),
-        _legendRow(Colors.orange, "Wants", wantsBudget, income),
-        _legendRow(Colors.green, "Savings", savings, income),
-        if (unallocated > 0)
-          _legendRow(Colors.grey, "Unallocated", unallocated, income),
+        _legendRow(Colors.blue, "Needs", needsBudget, totalAllocated),
+        _legendRow(Colors.orange, "Wants", wantsBudget, totalAllocated),
+        _legendRow(Colors.green, "Savings", savings, totalAllocated),
       ],
     );
   }

@@ -55,23 +55,23 @@ class PlanScreen extends ConsumerWidget {
             ),
             SizedBox(height: 12.h),
 
-            // Bills
+            // Bill envelopes
             _buildPlanTile(
               context,
               icon: Ionicons.receipt_outline,
-              title: 'Bills',
-              subtitle: 'Manage monthly bills and payments',
+              title: 'Bill envelopes',
+              subtitle: 'Set aside money for bills and mark them paid',
               onTap: () => context.navigateTo(const PlanBillsScreen()),
               isDark: isDark,
             ),
             SizedBox(height: 12.h),
 
-            // Planned payments (recurring expenses)
+            // Recurring expenses
             _buildPlanTile(
               context,
               icon: Ionicons.calendar_outline,
-              title: 'Planned payments',
-              subtitle: 'Recurring and one-time planned expenses',
+              title: 'Recurring expenses',
+              subtitle: 'Schedule recurring bills and subscriptions',
               onTap: () => context.navigateTo(const RecurringExpensesScreen()),
               isDark: isDark,
             ),

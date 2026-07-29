@@ -121,10 +121,10 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
         // Compute 50/30/20 allocation
         final envelopes = ref.read(envelopesStreamProvider).value ?? [];
         final needsEnvelopes = envelopes
-            .where((e) => e.category == 'Needs')
+            .where((e) => e.classification.trim().toLowerCase() == 'needs')
             .toList();
         final wantsEnvelopes = envelopes
-            .where((e) => e.category == 'Wants')
+            .where((e) => e.classification.trim().toLowerCase() == 'wants')
             .toList();
 
         final allocation = EnvelopeService.compute5030Allocation(

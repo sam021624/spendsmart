@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/ready_to_assign_calculator.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import '../models/envelope_model.dart';
@@ -11,6 +12,42 @@ class EnvelopeService {
   final String uid;
 
   EnvelopeService(this.uid);
+
+  /// Uses the same balance inputs as [unallocatedBalanceProvider].
+  Future<double> _getReadyToAssignBalance() async {
+    final userDoc = _firestore.collection('users').doc(uid);
+    final walletsSnap = await userDoc.collection('wallets').get();
+    final envelopesSnap = await userDoc.collection('envelopes').get();
+    final linkedBanksSnap = await userDoc.collection('linkedBanks').get();
+
+    final walletBalance = walletsSnap.docs
+        .where((doc) {
+          final data = doc.data();
+          final isDebit = (data['accountClassification'] ?? 'debit') == 'debit';
+          final includeInBudget = data['includeInBudget'] ?? true;
+          return isDebit && includeInBudget;
+        })
+        .fold(
+          0.0,
+          (total, doc) =>
+              total + ((doc.data()['balance'] ?? 0.0) as num).toDouble(),
+        );
+    final linkedBankBalance = linkedBanksSnap.docs
+        .where((doc) => doc.data()['includeInBudget'] ?? true)
+        .fold(
+          0.0,
+          (total, doc) =>
+              total + ((doc.data()['lastBalance'] ?? 0.0) as num).toDouble(),
+        );
+
+    return calculateReadyToAssign(
+      walletBalance: walletBalance,
+      linkedBankBalance: linkedBankBalance,
+      envelopeRemainingAmounts: envelopesSnap.docs.map(
+        (doc) => ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble(),
+      ),
+    );
+  }
 
   Stream<List<EnvelopeModel>> getEnvelopes() {
     debugPrint("DEBUG: Fetching envelopes for UID: $uid");
@@ -221,43 +258,8 @@ class EnvelopeService {
       throw ArgumentError('Budget amount must be greater than zero.');
     }
 
-    // Server-side validation: compute current unallocated balance
-    final userDoc = _firestore.collection('users').doc(uid);
-
-    final walletsSnap = await userDoc.collection('wallets').get();
-    final envelopesSnap = await userDoc.collection('envelopes').get();
-
-    final totalWalletBalance = walletsSnap.docs
-        .where((doc) {
-          final data = doc.data();
-          final isDebit = (data['accountClassification'] ?? 'debit') == 'debit';
-          final includeInBudget = data['includeInBudget'] ?? true;
-          return isDebit && includeInBudget;
-        })
-        .fold(
-          0.0,
-          (sum, doc) =>
-              sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble(),
-        );
-
-    final totalEnvelopeRemaining = envelopesSnap.docs.fold(
-      0.0,
-      (sum, doc) =>
-          sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble(),
-    );
-
-    final userData = await userDoc.get();
-    final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
-
-    final goalsSnap = await userDoc.collection('goals').get();
-    final totalGoals = goalsSnap.docs.fold(
-      0.0,
-      (sum, doc) =>
-          sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble(),
-    );
-
-    final available =
-        totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+    // Server-side validation uses the same formula as the Ready to Assign UI.
+    final available = await _getReadyToAssignBalance();
 
     if (amount > available) {
       throw ArgumentError(
@@ -265,6 +267,7 @@ class EnvelopeService {
       );
     }
 
+    final userDoc = _firestore.collection('users').doc(uid);
     final docRef = userDoc.collection('envelopes').doc();
 
     await docRef.set({
@@ -305,43 +308,8 @@ class EnvelopeService {
       throw ArgumentError('Amount must be greater than zero.');
     }
 
-    // Server-side validation
-    final userDoc = _firestore.collection('users').doc(uid);
-
-    final walletsSnap = await userDoc.collection('wallets').get();
-    final envelopesSnap = await userDoc.collection('envelopes').get();
-
-    final totalWalletBalance = walletsSnap.docs
-        .where((doc) {
-          final data = doc.data();
-          final isDebit = (data['accountClassification'] ?? 'debit') == 'debit';
-          final includeInBudget = data['includeInBudget'] ?? true;
-          return isDebit && includeInBudget;
-        })
-        .fold(
-          0.0,
-          (sum, doc) =>
-              sum + ((doc.data()['balance'] ?? 0.0) as num).toDouble(),
-        );
-
-    final totalEnvelopeRemaining = envelopesSnap.docs.fold(
-      0.0,
-      (sum, doc) =>
-          sum + ((doc.data()['remainingAmount'] ?? 0.0) as num).toDouble(),
-    );
-
-    final userData = await userDoc.get();
-    final vault = ((userData.data()?['totalSavings'] ?? 0.0) as num).toDouble();
-
-    final goalsSnap = await userDoc.collection('goals').get();
-    final totalGoals = goalsSnap.docs.fold(
-      0.0,
-      (sum, doc) =>
-          sum + ((doc.data()['currentAmount'] ?? 0.0) as num).toDouble(),
-    );
-
-    final available =
-        totalWalletBalance - totalEnvelopeRemaining - totalGoals - vault;
+    // Server-side validation uses the same formula as the Ready to Assign UI.
+    final available = await _getReadyToAssignBalance();
 
     if (amount > available) {
       throw ArgumentError(
@@ -349,6 +317,7 @@ class EnvelopeService {
       );
     }
 
+    final userDoc = _firestore.collection('users').doc(uid);
     final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
 
     await _firestore.runTransaction((transaction) async {
@@ -506,7 +475,7 @@ class EnvelopeService {
           .doc(id)
           .update({'budgetAmount': newBudget, 'remainingAmount': newRemaining});
     } catch (e) {
-      print("Error updating budget: $e");
+      debugPrint("Error updating budget: $e");
     }
   }
 
