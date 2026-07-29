@@ -14,18 +14,24 @@ class WalletService {
   // ---------------------------------------------------------------------------
 
   /// Streams all wallets for the current user, ordered by createdAt ascending.
+  ///
+  /// Sorting happens after reading so legacy wallet documents that do not yet
+  /// contain `createdAt` remain visible.
   Stream<List<WalletModel>> watchWallets() {
     return _firestore
         .collection('users')
         .doc(uid)
         .collection('wallets')
-        .orderBy('createdAt', descending: false)
         .snapshots()
-        .map(
-          (snapshot) => snapshot.docs
+        .map((snapshot) {
+          final wallets = snapshot.docs
               .map((doc) => WalletModel.fromMap(doc.data(), doc.id))
-              .toList(),
-        );
+              .toList();
+          wallets.sort(
+            (first, second) => first.createdAt.compareTo(second.createdAt),
+          );
+          return wallets;
+        });
   }
 
   /// Creates a new wallet with an initial balance of 0.00 (or optional starting balance).

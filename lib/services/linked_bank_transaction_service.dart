@@ -6,7 +6,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/services/envelope_service.dart';
 
-/// Persists simulator transactions and mirrors categorized debits into envelopes.
+class AutoCategorySuggestion {
+  const AutoCategorySuggestion({
+    required this.transactionId,
+    required this.description,
+    required this.amount,
+    required this.date,
+    required this.envelope,
+  });
+
+  final String transactionId;
+  final String description;
+  final double amount;
+  final DateTime date;
+  final EnvelopeModel envelope;
+
+  AutoCategorySuggestion copyWith({EnvelopeModel? envelope}) {
+    return AutoCategorySuggestion(
+      transactionId: transactionId,
+      description: description,
+      amount: amount,
+      date: date,
+      envelope: envelope ?? this.envelope,
+    );
+  }
+}
+
+/// Persists simulator transactions and mirrors confirmed debits into envelopes.
 class LinkedBankTransactionService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -121,16 +147,13 @@ class LinkedBankTransactionService {
     return cachedTransactions;
   }
 
-  /// Imports new transactions, then categorizes unmatched debit entries whose
-  /// description category equals an existing spending-envelope category.
-  Future<void> syncAndAutoCategorize({
-    required String bankId,
-    required List<Map<String, dynamic>> transactions,
-  }) async {
+  /// Returns non-mutating envelope matches for uncategorized bank debits.
+  Future<List<AutoCategorySuggestion>> getAutoCategorySuggestions(
+    String bankId,
+  ) async {
     final uid = _uid;
     if (uid == null) throw Exception('Not authenticated');
 
-    await syncTransactions(bankId: bankId, transactions: transactions);
     final envelopeSnapshot = await _firestore
         .collection('users')
         .doc(uid)
@@ -141,25 +164,62 @@ class LinkedBankTransactionService {
         .where((envelope) => envelope.type == 'spending')
         .toList();
 
-    final snapshot = await _transactions(
+    final transactionSnapshot = await _transactions(
       uid,
     ).where('linkedBankId', isEqualTo: bankId).get();
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
-      if (data['type'] != 'debit' || data['envTransactionId'] != null) continue;
+    final suggestions = <AutoCategorySuggestion>[];
+    for (final document in transactionSnapshot.docs) {
+      final data = document.data();
+      if (data['type'] != 'debit' || data['envTransactionId'] != null) {
+        continue;
+      }
 
       final envelope = _findMatchingEnvelope(
         envelopes,
         data['description'] as String? ?? '',
       );
-      if (envelope != null) {
-        await _assignToEnvelope(
-          transactionRef: doc.reference,
-          data: data,
+      if (envelope == null) continue;
+
+      final rawDate = data['date'];
+      suggestions.add(
+        AutoCategorySuggestion(
+          transactionId: document.id,
+          description: data['description'] as String? ?? 'Transaction',
+          amount: (data['amount'] as num?)?.toDouble() ?? 0,
+          date: rawDate is Timestamp ? rawDate.toDate() : _parseDate(rawDate),
           envelope: envelope,
-        );
-      }
+        ),
+      );
     }
+    suggestions.sort((first, second) => second.date.compareTo(first.date));
+    return suggestions;
+  }
+
+  /// Applies only suggestions the user explicitly confirmed in the review UI.
+  Future<int> applyAutoCategorySuggestions(
+    List<AutoCategorySuggestion> suggestions,
+  ) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    var appliedCount = 0;
+    for (final suggestion in suggestions) {
+      final transactionRef = _transactions(uid).doc(suggestion.transactionId);
+      final transactionSnapshot = await transactionRef.get();
+      if (!transactionSnapshot.exists) continue;
+
+      final data = transactionSnapshot.data()!;
+      if (data['type'] != 'debit' || data['envTransactionId'] != null) {
+        continue;
+      }
+      await _assignToEnvelope(
+        transactionRef: transactionRef,
+        data: data,
+        envelope: suggestion.envelope,
+      );
+      appliedCount++;
+    }
+    return appliedCount;
   }
 
   Future<void> assignTransactionToEnvelope({

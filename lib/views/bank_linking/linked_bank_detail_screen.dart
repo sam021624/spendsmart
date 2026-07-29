@@ -1,4 +1,8 @@
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -7,10 +11,13 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
+import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/linked_bank_model.dart';
+import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
+import 'package:spendsmart/services/linked_bank_withdrawal_service.dart';
 import 'package:spendsmart/services/linked_bank_transaction_service.dart';
 import 'package:spendsmart/services/envelope_service.dart';
 import 'package:spendsmart/services/biometric_service.dart';
@@ -88,29 +95,13 @@ class _LinkedBankDetailScreenState
         widget.bank.bankId,
         limit: 50,
       );
-      final liveLinkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
-      final currentBank = liveLinkedBanks
-          .where((bank) => bank.bankId == widget.bank.bankId)
-          .firstOrNull;
-      final isIncluded =
-          _budgetInclusionOverride ??
-          currentBank?.includeInBudget ??
-          widget.bank.includeInBudget;
-
       try {
-        if (isIncluded) {
-          await transactionService.syncAndAutoCategorize(
-            bankId: widget.bank.bankId,
-            transactions: transactions,
-          );
-        } else {
-          await transactionService.syncTransactions(
-            bankId: widget.bank.bankId,
-            transactions: transactions,
-          );
-        }
+        await transactionService.syncTransactions(
+          bankId: widget.bank.bankId,
+          transactions: transactions,
+        );
       } catch (e) {
-        debugPrint('[BankSim] transaction categorization error: $e');
+        debugPrint('[BankSim] transaction import error: $e');
       }
       final displayTransactions = await transactionService
           .getDisplayTransactions(
@@ -157,16 +148,23 @@ class _LinkedBankDetailScreenState
           widget.bank.bankId,
           limit: 50,
         );
-        await transactionService.syncAndAutoCategorize(
+        await transactionService.syncTransactions(
           bankId: widget.bank.bankId,
           transactions: transactions,
         );
+        final displayTransactions = await transactionService
+            .getDisplayTransactions(
+              bankId: widget.bank.bankId,
+              transactions: transactions,
+            );
         if (mounted) {
+          setState(() => _transactions = displayTransactions);
           WidgetSnackbar.showSuccess(
             context: context,
             message:
-                'Budget tracking enabled. Matching debit transactions were categorized.',
+                'Budget tracking enabled. Review suggested matches before applying them.',
           );
+          await _showAutoCategoryReview();
         }
       } else {
         if (envelopeService == null) {
@@ -181,7 +179,7 @@ class _LinkedBankDetailScreenState
           WidgetSnackbar.showSuccess(
             context: context,
             message:
-                'Budget tracking disabled. Imported transactions were removed from envelopes.',
+                'Budget tracking disabled. Applied categories were removed; imported transactions remain.',
           );
         }
       }
@@ -196,6 +194,204 @@ class _LinkedBankDetailScreenState
     } finally {
       if (mounted) {
         setState(() => _isUpdatingBudgetInclusion = false);
+      }
+    }
+  }
+
+  Future<void> _showAutoCategoryReview() async {
+    final transactionService = ref.read(linkedBankTransactionServiceProvider);
+
+    try {
+      final suggestions = await transactionService.getAutoCategorySuggestions(
+        widget.bank.bankId,
+      );
+      if (!mounted) return;
+
+      if (suggestions.isEmpty) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message: 'No matching transactions need review.',
+        );
+        return;
+      }
+
+      final envelopeService = ref.read(envelopeServiceProvider);
+      if (envelopeService == null) {
+        throw Exception('Envelope service is not available.');
+      }
+      final envelopes = (await envelopeService.getEnvelopes().first)
+          .where((envelope) => envelope.type == 'spending')
+          .toList();
+      if (!mounted) return;
+      if (envelopes.isEmpty) {
+        if (mounted) {
+          WidgetSnackbar.showError(
+            context: context,
+            message: 'Create a spending envelope before reviewing suggestions.',
+          );
+        }
+        return;
+      }
+
+      final selectedEnvelopes = {
+        for (final suggestion in suggestions)
+          suggestion.transactionId: suggestion.envelope,
+      };
+      final reviewedSuggestions =
+          await showModalBottomSheet<List<AutoCategorySuggestion>>(
+            context: context,
+            isScrollControlled: true,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+            ),
+            builder: (sheetContext) => SafeArea(
+              child: Padding(
+                padding: EdgeInsets.all(20.w),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WidgetText(
+                      text: 'Review suggested categories',
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: 6.h),
+                    WidgetText(
+                      text:
+                          'Review these matches before they are added to your envelopes.',
+                      fontSize: 12.sp,
+                      textColor: Colors.grey,
+                    ),
+                    SizedBox(height: 16.h),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: 320.h),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: suggestions.length,
+                        separatorBuilder: (_, __) => Divider(height: 16.h),
+                        itemBuilder: (_, index) {
+                          final suggestion = suggestions[index];
+                          final selectedEnvelope =
+                              selectedEnvelopes[suggestion.transactionId] ??
+                              suggestion.envelope;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 18.r,
+                                    backgroundColor: AppColors.primary
+                                        .withValues(alpha: 0.1),
+                                    child: Icon(
+                                      Ionicons.pricetag_outline,
+                                      size: 18.sp,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  SizedBox(width: 12.w),
+                                  Expanded(
+                                    child: WidgetText(
+                                      text: suggestion.description,
+                                      fontSize: 13.sp,
+                                      fontWeight: FontWeight.w600,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  SizedBox(width: 8.w),
+                                  WidgetText(
+                                    text: formatPeso(suggestion.amount),
+                                    fontSize: 12.sp,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 8.h),
+                              DropdownButtonFormField<String>(
+                                initialValue: selectedEnvelope.id,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Envelope',
+                                  isDense: true,
+                                ),
+                                items: envelopes
+                                    .map(
+                                      (envelope) => DropdownMenuItem(
+                                        value: envelope.id,
+                                        child: Text(envelope.name),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (envelopeId) {
+                                  if (envelopeId == null) return;
+                                  selectedEnvelopes[suggestion.transactionId] =
+                                      envelopes.firstWhere(
+                                        (envelope) => envelope.id == envelopeId,
+                                      );
+                                },
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: WidgetButton(
+                            text: 'Cancel',
+                            color: AppColors.white,
+                            textColor: AppColors.primary,
+                            onPressed: () => Navigator.pop(sheetContext),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: WidgetButton(
+                            text: 'Apply',
+                            onPressed: () {
+                              final reviewed = suggestions
+                                  .map(
+                                    (suggestion) => suggestion.copyWith(
+                                      envelope:
+                                          selectedEnvelopes[suggestion
+                                              .transactionId] ??
+                                          suggestion.envelope,
+                                    ),
+                                  )
+                                  .toList();
+                              Navigator.pop(sheetContext, reviewed);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+      if (reviewedSuggestions == null) return;
+
+      final appliedCount = await transactionService
+          .applyAutoCategorySuggestions(reviewedSuggestions);
+      await _loadData(forceRefresh: true);
+      if (mounted) {
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message:
+              '$appliedCount transaction${appliedCount == 1 ? '' : 's'} added to envelopes.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Could not apply suggested categories: $e',
+        );
       }
     }
   }
@@ -348,6 +544,475 @@ class _LinkedBankDetailScreenState
         Navigator.pop(context);
       }
     }
+  }
+
+  void _debugWithdrawal(String message) {
+    if (kDebugMode) {
+      debugPrint('[LinkedBankWithdrawal] $message');
+    }
+  }
+
+  String _redactUserId(String userId) {
+    if (userId.length <= 6) return '***';
+    return '***${userId.substring(userId.length - 6)}';
+  }
+
+  void _debugWithdrawalWallets({
+    required String marker,
+    required List<QueryDocumentSnapshot<Map<String, dynamic>>> documents,
+    required List<WalletModel> wallets,
+  }) {
+    if (!kDebugMode) return;
+
+    final walletsById = {for (final wallet in wallets) wallet.id: wallet};
+    debugPrint(
+      '[LinkedBankWithdrawal] $marker wallet documents: ${documents.length}',
+    );
+    for (final document in documents) {
+      final raw = document.data();
+      final wallet = walletsById[document.id];
+      debugPrint(
+        '[LinkedBankWithdrawal] $marker wallet=${document.id} '
+        'rawType(type=${raw['type']}, walletType=${raw['walletType']}, wallet_type=${raw['wallet_type']}) '
+        'rawClassification(accountClassification=${raw['accountClassification']}, accountType=${raw['accountType']}, account_type=${raw['account_type']}) '
+        'parsed(type=${wallet?.type.name}, classification=${wallet?.accountClassification.name}, eligible=${wallet?.isEligibleCashWithdrawalDestination})',
+      );
+    }
+  }
+
+  bool _isRepairableLegacyCashWallet(WalletModel wallet) {
+    final normalizedName = wallet.name.trim().toLowerCase().replaceAll(
+      RegExp(r'\s+'),
+      ' ',
+    );
+    return wallet.type == WalletType.other &&
+        wallet.isDebit &&
+        (normalizedName == 'cash' ||
+            normalizedName == 'cash wallet' ||
+            normalizedName == 'physical cash');
+  }
+
+  Future<bool> _repairLegacyCashWallet(WalletModel wallet) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const WidgetText(
+          text: 'Update Cash wallet type?',
+          fontWeight: FontWeight.bold,
+        ),
+        content: WidgetText(
+          text:
+              '“${wallet.name}” is currently saved as Other. Update it to Cash so it can receive linked-bank withdrawals? This will not change its balance, transactions, or budget setting.',
+          textColor: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          WidgetButton(
+            text: 'Update',
+            width: 150.w,
+            height: 44.h,
+            icon: const Icon(Ionicons.checkmark_outline),
+            onPressed: () async {
+              try {
+                await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(FirebaseAuth.instance.currentUser!.uid)
+                    .collection('wallets')
+                    .doc(wallet.id)
+                    .update({'type': WalletType.cash.name});
+                _debugWithdrawal(
+                  'WD-DEBUG-1 repaired wallet=${wallet.id} type=other -> cash',
+                );
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext, true);
+                }
+              } on FirebaseException catch (error) {
+                _debugWithdrawal(
+                  'WD-DEBUG-1 wallet repair failed: ${error.code} - ${error.message}',
+                );
+                if (mounted) {
+                  WidgetSnackbar.showError(
+                    context: context,
+                    message:
+                        'Unable to update the Cash wallet type: ${error.message ?? error.code}',
+                  );
+                }
+              }
+            },
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _showCashWithdrawalSheet() async {
+    const debugMarker = 'WD-DEBUG-1';
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _debugWithdrawal('$debugMarker no authenticated Firebase user');
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Sign in again before withdrawing funds. [$debugMarker]',
+      );
+      return;
+    }
+
+    _debugWithdrawal(
+      '$debugMarker started for uid suffix: ${_redactUserId(user.uid)}',
+    );
+
+    List<WalletModel> wallets;
+    try {
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .collection('wallets')
+          .get();
+      wallets = snapshot.docs
+          .map((document) => WalletModel.fromMap(document.data(), document.id))
+          .toList();
+      _debugWithdrawalWallets(
+        marker: debugMarker,
+        documents: snapshot.docs,
+        wallets: wallets,
+      );
+    } on FirebaseException catch (error, stackTrace) {
+      _debugWithdrawal(
+        '$debugMarker wallet query failed: ${error.code} - ${error.message}',
+      );
+      if (kDebugMode) debugPrintStack(stackTrace: stackTrace);
+      if (!mounted) return;
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'Unable to load Cash wallets. [$debugMarker: ${error.code}]',
+      );
+      return;
+    }
+
+    final cashWallets = wallets
+        .where((wallet) => wallet.isEligibleCashWithdrawalDestination)
+        .toList();
+    _debugWithdrawal(
+      '$debugMarker eligible Cash wallets: ${cashWallets.length}/${wallets.length}',
+    );
+    if (!mounted) return;
+    if (cashWallets.isEmpty) {
+      final repairCandidates = wallets
+          .where(_isRepairableLegacyCashWallet)
+          .toList();
+      _debugWithdrawal(
+        '$debugMarker repairable legacy Cash wallets: ${repairCandidates.length}',
+      );
+      if (repairCandidates.length == 1) {
+        final repaired = await _repairLegacyCashWallet(repairCandidates.single);
+        if (repaired && mounted) {
+          await _showCashWithdrawalSheet();
+        }
+        return;
+      }
+
+      WidgetSnackbar.showError(
+        context: context,
+        message: 'No eligible Cash wallet found. [$debugMarker]',
+      );
+      return;
+    }
+
+    final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+    final sourceBank =
+        linkedBanks
+            .where((bank) => bank.bankId == widget.bank.bankId)
+            .firstOrNull ??
+        widget.bank;
+    final amountController = TextEditingController();
+    WalletModel? selectedCashWallet = cashWallets.length == 1
+        ? cashWallets.first
+        : null;
+    LinkedBankWithdrawalQuote? quote;
+    String? amountError;
+    String? operationId;
+    var isQuoting = false;
+    var isSubmitting = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20.w,
+            20.h,
+            20.w,
+            MediaQuery.of(context).viewInsets.bottom + 20.h,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetText(
+                  text: 'Withdraw to Cash',
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 6.h),
+                WidgetText(
+                  text:
+                      'Withdraw from ${sourceBank.bankName} into a Cash wallet.',
+                  fontSize: 13.sp,
+                  textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                SizedBox(height: 20.h),
+                DropdownButtonFormField<WalletModel>(
+                  initialValue: selectedCashWallet,
+                  decoration: const InputDecoration(
+                    labelText: 'Deposit into Cash wallet',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: cashWallets
+                      .map(
+                        (wallet) => DropdownMenuItem(
+                          value: wallet,
+                          child: Text(
+                            '${wallet.name} • ${formatPeso(wallet.balance)}',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: isSubmitting
+                      ? null
+                      : (wallet) =>
+                            setSheetState(() => selectedCashWallet = wallet),
+                ),
+                SizedBox(height: 14.h),
+                TextField(
+                  controller: amountController,
+                  enabled: !isSubmitting && !isQuoting,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [CurrencyInputFormatter()],
+                  onChanged: (_) => setSheetState(() {
+                    quote = null;
+                    amountError = null;
+                    operationId = null;
+                  }),
+                  decoration: InputDecoration(
+                    labelText: 'Withdrawal amount',
+                    prefixText: '₱ ',
+                    errorText: amountError,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                WidgetButton(
+                  text: isQuoting ? 'Getting quote...' : 'Get withdrawal quote',
+                  height: 52.h,
+                  icon: const Icon(Ionicons.receipt_outline),
+                  color: Colors.white,
+                  onPressed: isQuoting || isSubmitting
+                      ? null
+                      : () async {
+                          final amount = CurrencyInputFormatter.parse(
+                            amountController.text,
+                          );
+                          if (amount <= 0) {
+                            setSheetState(() {
+                              amountError =
+                                  'Enter an amount greater than ₱0.00.';
+                            });
+                            return;
+                          }
+
+                          setSheetState(() {
+                            amountError = null;
+                            isQuoting = true;
+                            quote = null;
+                            operationId = null;
+                          });
+                          try {
+                            final nextQuote = await ref
+                                .read(linkedBankWithdrawalServiceProvider)
+                                .quote(
+                                  linkedBankId: sourceBank.bankId,
+                                  amount: amount,
+                                );
+                            if (!sheetContext.mounted) return;
+                            if (!nextQuote.hasSufficientFunds ||
+                                (_balance != null &&
+                                    nextQuote.totalDebit > _balance! + 0.001)) {
+                              setSheetState(() {
+                                amountError =
+                                    'Amount plus fee exceeds the available balance.';
+                              });
+                              return;
+                            }
+                            setSheetState(() => quote = nextQuote);
+                          } catch (error) {
+                            if (sheetContext.mounted) {
+                              setSheetState(() {
+                                amountError = 'Unable to get quote: $error';
+                              });
+                            }
+                          } finally {
+                            if (sheetContext.mounted) {
+                              setSheetState(() => isQuoting = false);
+                            }
+                          }
+                        },
+                ),
+                if (quote != null) ...[
+                  SizedBox(height: 16.h),
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(14.w),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12.r),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildWithdrawalQuoteRow(
+                          context,
+                          label: 'Withdrawal amount',
+                          value: formatPeso(quote!.principal),
+                        ),
+                        SizedBox(height: 8.h),
+                        _buildWithdrawalQuoteRow(
+                          context,
+                          label: 'Withdrawal fee',
+                          value: formatPeso(quote!.fee),
+                        ),
+                        Divider(height: 20.h),
+                        _buildWithdrawalQuoteRow(
+                          context,
+                          label: 'Total debited',
+                          value: formatPeso(quote!.totalDebit),
+                          bold: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 16.h),
+                  WidgetButton(
+                    text: isSubmitting
+                        ? 'Withdrawing...'
+                        : 'Confirm withdrawal',
+                    height: 52.h,
+                    icon: const Icon(Ionicons.cash_outline),
+                    onPressed: selectedCashWallet == null || isSubmitting
+                        ? null
+                        : () async {
+                            final amount = CurrencyInputFormatter.parse(
+                              amountController.text,
+                            );
+                            if ((quote!.principal - amount).abs() > 0.001) {
+                              setSheetState(() {
+                                quote = null;
+                                amountError =
+                                    'The amount changed. Get a new withdrawal quote.';
+                              });
+                              return;
+                            }
+
+                            setSheetState(() => isSubmitting = true);
+                            final authorized = await _authorizeBankTransfer(
+                              actionLabel: 'withdrawal',
+                            );
+                            if (!authorized) {
+                              if (sheetContext.mounted) {
+                                setSheetState(() => isSubmitting = false);
+                              }
+                              return;
+                            }
+
+                            try {
+                              operationId ??= _newWithdrawalOperationId();
+                              final receipt = await ref
+                                  .read(linkedBankWithdrawalServiceProvider)
+                                  .withdraw(
+                                    operationId: operationId!,
+                                    linkedBankId: sourceBank.bankId,
+                                    cashWalletId: selectedCashWallet!.id,
+                                    amount: amount,
+                                  );
+                              if (!sheetContext.mounted) return;
+                              Navigator.pop(sheetContext);
+                              await _loadData(forceRefresh: true);
+                              if (mounted) {
+                                WidgetSnackbar.showSuccess(
+                                  context: this.context,
+                                  message:
+                                      '${formatPeso(receipt.principal)} added to ${receipt.cashWalletName}.',
+                                );
+                              }
+                            } catch (error) {
+                              if (sheetContext.mounted) {
+                                setSheetState(() => isSubmitting = false);
+                              }
+                              if (mounted) {
+                                WidgetSnackbar.showError(
+                                  context: this.context,
+                                  message: 'Withdrawal failed: $error',
+                                );
+                              }
+                            }
+                          },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    amountController.dispose();
+  }
+
+  Widget _buildWithdrawalQuoteRow(
+    BuildContext context, {
+    required String label,
+    required String value,
+    bool bold = false,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        WidgetText(
+          text: label,
+          fontSize: 13.sp,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w500,
+          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        WidgetText(
+          text: value,
+          fontSize: 13.sp,
+          fontWeight: bold ? FontWeight.bold : FontWeight.w600,
+        ),
+      ],
+    );
+  }
+
+  String _newWithdrawalOperationId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
   Future<void> _showBankTransferSheet() async {
@@ -599,7 +1264,7 @@ class _LinkedBankDetailScreenState
     // Let them be collected after Flutter has finished unmounting the route.
   }
 
-  Future<bool> _authorizeBankTransfer() async {
+  Future<bool> _authorizeBankTransfer({String actionLabel = 'transfer'}) async {
     if (await BiometricService.hasEnrolledBiometrics()) {
       final authenticated =
           await BiometricService.authenticateForBankTransfer();
@@ -617,13 +1282,13 @@ class _LinkedBankDetailScreenState
       if (mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: 'Sign in again to confirm this bank transfer.',
+          message: 'Sign in again to confirm this $actionLabel.',
         );
       }
       return false;
     }
 
-    final password = await _promptTransferPassword();
+    final password = await _promptTransferPassword(actionLabel: actionLabel);
     if (password == null || password.isEmpty) return false;
 
     try {
@@ -637,22 +1302,31 @@ class _LinkedBankDetailScreenState
       if (mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: 'Incorrect password. Transfer was not completed.',
+          message:
+              'Incorrect password. ${actionLabel[0].toUpperCase()}${actionLabel.substring(1)} was not completed.',
         );
       }
       return false;
     }
   }
 
-  Future<String?> _promptTransferPassword() {
+  Future<String?> _promptTransferPassword({String actionLabel = 'transfer'}) {
     return showDialog<String>(
       context: context,
-      builder: (_) => const _BankTransferPasswordDialog(),
+      builder: (_) => _BankTransferPasswordDialog(actionLabel: actionLabel),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
+    final currentBank = linkedBanks
+        .where((bank) => bank.bankId == widget.bank.bankId)
+        .firstOrNull;
+    final isIncluded =
+        _budgetInclusionOverride ??
+        currentBank?.includeInBudget ??
+        widget.bank.includeInBudget;
     final filteredTransactions = _transactions.where((transaction) {
       final isCategorized = transaction['isCategorized'] == true;
       return switch (_transactionFilter) {
@@ -854,13 +1528,36 @@ class _LinkedBankDetailScreenState
                         ),
                       ),
                     ),
+                    SizedBox(height: 12.h),
+                    WidgetButton(
+                      text: 'Withdraw to Cash',
+                      height: 52.h,
+                      color: Colors.white,
+                      textColor: AppColors.primary,
+                      icon: const Icon(
+                        Ionicons.cash_outline,
+                        color: AppColors.primary,
+                      ),
+                      onPressed: _showCashWithdrawalSheet,
+                    ),
                     SizedBox(height: 24.h),
 
                     // Transactions
-                    WidgetText(
-                      text: 'Transactions',
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.bold,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        WidgetText(
+                          text: 'Transactions',
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        if (isIncluded)
+                          TextButton.icon(
+                            onPressed: _showAutoCategoryReview,
+                            icon: Icon(Ionicons.pricetag_outline, size: 16.sp),
+                            label: const Text('Review suggestions'),
+                          ),
+                      ],
                     ),
                     SizedBox(height: 10.h),
                     Wrap(
@@ -1025,7 +1722,9 @@ class _LinkedBankDetailScreenState
 }
 
 class _BankTransferPasswordDialog extends StatefulWidget {
-  const _BankTransferPasswordDialog();
+  const _BankTransferPasswordDialog({this.actionLabel = 'transfer'});
+
+  final String actionLabel;
 
   @override
   State<_BankTransferPasswordDialog> createState() =>
@@ -1035,6 +1734,18 @@ class _BankTransferPasswordDialog extends StatefulWidget {
 class _BankTransferPasswordDialogState
     extends State<_BankTransferPasswordDialog> {
   final _controller = TextEditingController();
+  bool _hasText = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() {
+      final hasText = _controller.text.isNotEmpty;
+      if (hasText != _hasText) {
+        setState(() => _hasText = hasText);
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -1042,12 +1753,19 @@ class _BankTransferPasswordDialogState
     super.dispose();
   }
 
-  void _confirm() => Navigator.pop(context, _controller.text);
+  void _confirm() {
+    final text = _controller.text;
+    if (text.isEmpty) return;
+    Navigator.pop(context, text);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final label = widget.actionLabel;
+    final titleLabel = 'Confirm ${label[0].toUpperCase()}${label.substring(1)}';
+
     return AlertDialog(
-      title: const Text('Confirm bank transfer'),
+      title: Text(titleLabel),
       content: TextField(
         controller: _controller,
         autofocus: true,
@@ -1060,7 +1778,15 @@ class _BankTransferPasswordDialogState
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
-        ElevatedButton(onPressed: _confirm, child: const Text('Confirm')),
+        ElevatedButton(
+          onPressed: _hasText ? _confirm : null,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: Colors.grey.shade300,
+          ),
+          child: const Text('Confirm'),
+        ),
       ],
     );
   }

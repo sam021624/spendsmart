@@ -214,21 +214,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         bankId,
       );
 
-      if (linkedBank.includeInBudget) {
-        try {
-          final transactions = await service.fetchTransactions(
-            bankId,
-            limit: 50,
-          );
-          await ref
-              .read(linkedBankTransactionServiceProvider)
-              .syncAndAutoCategorize(
-                bankId: bankId,
-                transactions: transactions,
-              );
-        } catch (e) {
-          debugPrint('[BankSim] initial transaction categorization error: $e');
-        }
+      try {
+        final transactions = await service.fetchTransactions(bankId, limit: 50);
+        await ref
+            .read(linkedBankTransactionServiceProvider)
+            .syncTransactions(bankId: bankId, transactions: transactions);
+      } catch (e) {
+        debugPrint('[BankSim] initial transaction import error: $e');
       }
 
       if (mounted) {

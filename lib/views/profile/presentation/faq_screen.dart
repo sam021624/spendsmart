@@ -14,10 +14,14 @@ class FaqScreen extends StatelessWidget {
         .doc('main_content')
         .snapshots()
         .map((document) {
-          final landingContent = document.data()?['landingContent'];
-          if (landingContent is! Map) return <_FaqItem>[];
+          final data = document.data();
+          if (data == null) return <_FaqItem>[];
 
-          final rawItems = landingContent['faqItems'];
+          final landingContent = data['landingContent'];
+          final nestedItems = landingContent is Map
+              ? landingContent['faqItems']
+              : null;
+          final rawItems = nestedItems is List ? nestedItems : data['faqItems'];
           if (rawItems is! List) return <_FaqItem>[];
 
           final faqs = <_FaqItem>[];
