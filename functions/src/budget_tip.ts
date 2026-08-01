@@ -65,7 +65,7 @@ export const getBudgetTip = onCall(
     try {
       const configDoc = await admin.firestore().collection("config").doc("ai_prompts").get();
       if (configDoc.exists) {
-        systemPrompt = configDoc.data()?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
+        systemPrompt = configDoc.data()?.system_prompts ?? DEFAULT_SYSTEM_PROMPT;
         userPromptTemplate = configDoc.data()?.userPromptTemplate ?? DEFAULT_USER_PROMPT_TEMPLATE;
       }
     } catch (_) {}

@@ -145,19 +145,27 @@ export const parseExpenseChat = onCall(
       return `- ${data.name}: ₱${(data.balance ?? 0).toFixed(2)} (${data.accountClassification ?? "debit"})`;
     }).join("\n") || "No wallets.";
 
-    const apiKey = process.env.OPENROUTER_API_KEY;
-    const response = await axios.post(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        // model: "openai/gpt-4o-mini",
-        model: "openai/gpt-5-mini",
-        max_tokens: 600,
-        reasoning: { effort: "low", exclude: true },
-        temperature: 0.5,
-        messages: [
-          {
-            role: "system",
-            content: `You are SpendSmart's friendly AI financial assistant. You help users log expenses and manage their envelope budgets.
+    // Fetch chatbot system prompt from CMS
+    let chatbotSystemPrompt = "";
+    try {
+      const configDoc = await admin.firestore().collection("config").doc("ai_prompts").get();
+      if (configDoc.exists) {
+        chatbotSystemPrompt = configDoc.data()?.chatbotSystemPrompt ?? "";
+      }
+    } catch (_) {}
+
+    // Build the system prompt with dynamic data
+    let systemPrompt: string;
+    if (chatbotSystemPrompt) {
+      systemPrompt = chatbotSystemPrompt
+        .replace("{{guidesSummary}}", guidesSummary)
+        .replace("{{walletList}}", walletList)
+        .replace("{{envelopeList}}", envelopeList || "No envelopes yet.")
+        .replace("{{txList}}", txList)
+        .replace("{{unallocated}}", unallocated.toFixed(2));
+    } else {
+      // Fallback to hardcoded prompt
+      systemPrompt = `You are SpendSmart's friendly AI financial assistant. You help users log expenses and manage their envelope budgets.
 
 APP FEATURES (SpendSmart):
 - Envelope Budgeting: Create spending envelopes (Food, Transport, Shopping, etc.) with budgets allocated from "Ready to Assign" balance
@@ -211,7 +219,22 @@ Rules:
 - Use "create_envelope" ONLY when the user explicitly asks to create or add an envelope — not when logging an expense
 - reply should be warm, short, and friendly
 - For "chat", answer naturally based on the user's financial data above. If the user asks about app features, explain them clearly from the APP FEATURES list. If they ask about budgeting tips, reference the BEGINNER GUIDES content.
-- Never return plain text, always return JSON`,
+- Never return plain text, always return JSON`;
+    }
+
+    const apiKey = process.env.OPENROUTER_API_KEY;
+    const response = await axios.post(
+      "https://openrouter.ai/api/v1/chat/completions",
+      {
+        // model: "openai/gpt-4o-mini",
+        model: "openai/gpt-5-mini",
+        max_tokens: 600,
+        reasoning: { effort: "low", exclude: true },
+        temperature: 0.5,
+        messages: [
+          {
+            role: "system",
+            content: systemPrompt,
           },
           { role: "user", content: message },
         ],
@@ -315,7 +338,9 @@ ${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.ta
 `;
 
     const apiKey = process.env.OPENROUTER_API_KEY;
-    const suggestionSystemPrompt = `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
+
+    // Fetch suggestions system prompt from CMS
+    const DEFAULT_SUGGESTIONS_PROMPT = `You are a financial advisor. Based on the user's data, return 1-3 actionable suggestions as a JSON array.
 
 Each suggestion must follow this exact schema:
 {
@@ -341,6 +366,15 @@ Rules:
 - Focus on helping the user save more and spend less on discretionary categories
 
 Return ONLY a valid JSON array. No markdown, no explanation.`;
+
+    let suggestionSystemPrompt = DEFAULT_SUGGESTIONS_PROMPT;
+    try {
+      const configDoc = await admin.firestore().collection("config").doc("ai_prompts").get();
+      if (configDoc.exists) {
+        suggestionSystemPrompt = configDoc.data()?.suggestionsSystemPrompt ?? DEFAULT_SUGGESTIONS_PROMPT;
+      }
+    } catch (_) {}
+
     let response;
     try {
       response = await axios.post(
