@@ -21,59 +21,78 @@ Future<void> handleGoPremium(BuildContext context) async {
     builder: (context) => SafeArea(
       child: Padding(
         padding: EdgeInsets.all(24.w),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            WidgetText(
-              text: 'Go Premium',
-              fontSize: 22.sp,
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(height: 8.h),
-            WidgetText(
-              text:
-                  'Unlock all features and take full control of your finances.',
-              fontSize: 14.sp,
-              textColor: AppColors.darkGrey,
-            ),
-            SizedBox(height: 20.h),
-            _buildBenefitItem(
-              Ionicons.sparkles_outline,
-              'AI Budgeting Assistant',
-            ),
-            SizedBox(height: 12.h),
-            _buildBenefitItem(Ionicons.link_outline, 'Automatic Bank Linking'),
-            SizedBox(height: 12.h),
-            _buildBenefitItem(Ionicons.infinite_outline, 'Unlimited Envelopes'),
-            SizedBox(height: 12.h),
-            _buildBenefitItem(
-              Ionicons.analytics_outline,
-              'Smart Spending Insights',
-            ),
-            SizedBox(height: 24.h),
-            SizedBox(
-              width: double.infinity,
-              height: 48.h,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.r),
+        child: FutureBuilder<DocumentSnapshot>(
+          future: FirebaseFirestore.instance
+              .collection('config')
+              .doc('premium_content')
+              .get(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: 32.h),
+                child: const Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            final data =
+                snapshot.data?.data() as Map<String, dynamic>? ?? {};
+            final title = data['title'] as String? ?? 'Go Premium';
+            final subtitle = data['subTitle'] as String? ??
+                'Unlock all features and take full control of your finances.';
+            final benefits =
+                List<String>.from(data['benefits'] ?? <String>[]);
+            final buttonText = data['buttonText'] as String? ?? 'See Plans';
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetText(
+                  text: title,
+                  fontSize: 22.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 8.h),
+                WidgetText(
+                  text: subtitle,
+                  fontSize: 14.sp,
+                  textColor: AppColors.darkGrey,
+                ),
+                SizedBox(height: 20.h),
+                ...benefits.map(
+                  (benefit) => Padding(
+                    padding: EdgeInsets.only(bottom: 12.h),
+                    child: _buildBenefitItem(
+                      _iconForBenefit(benefit),
+                      benefit,
+                    ),
                   ),
                 ),
-                child: WidgetText(
-                  text: 'See Plans',
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  textColor: AppColors.white,
+                SizedBox(height: 12.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: WidgetText(
+                      text: buttonText,
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w600,
+                      textColor: AppColors.white,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            SizedBox(height: 8.h),
-          ],
+                SizedBox(height: 8.h),
+              ],
+            );
+          },
         ),
       ),
     ),
@@ -197,6 +216,20 @@ Widget _buildBenefitItem(IconData icon, String text) {
       ),
     ],
   );
+}
+
+IconData _iconForBenefit(String benefit) {
+  final lower = benefit.toLowerCase();
+  if (lower.contains('ai') || lower.contains('assistant')) {
+    return Ionicons.sparkles_outline;
+  } else if (lower.contains('bank') || lower.contains('link')) {
+    return Ionicons.link_outline;
+  } else if (lower.contains('unlimited') || lower.contains('envelope')) {
+    return Ionicons.infinite_outline;
+  } else if (lower.contains('insight') || lower.contains('analytics') || lower.contains('spending')) {
+    return Ionicons.analytics_outline;
+  }
+  return Ionicons.checkmark_circle_outline;
 }
 
 Widget _buildPlanTile(

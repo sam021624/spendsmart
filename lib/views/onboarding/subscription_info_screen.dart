@@ -22,159 +22,176 @@ class SubscriptionInfoScreen extends ConsumerWidget {
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Progress indicator
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4.r),
-                child: LinearProgressIndicator(
-                  value: (onboardingState.currentStep + 1) /
-                      onboardingState.totalSteps,
-                  backgroundColor: AppColors.grey.withValues(alpha: 0.3),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.primary,
-                  ),
-                  minHeight: 4.h,
-                  semanticsLabel:
-                      'Step ${onboardingState.currentStep + 1} of ${onboardingState.totalSteps}',
-                ),
-              ),
-              SizedBox(height: 32.h),
+          child: FutureBuilder<List<DocumentSnapshot>>(
+            future: Future.wait([
+              FirebaseFirestore.instance
+                  .collection('config')
+                  .doc('premium_content')
+                  .get(),
+              FirebaseFirestore.instance
+                  .collection('config')
+                  .doc('plan_pricing')
+                  .get(),
+            ]),
+            builder: (context, snapshot) {
+              final contentData =
+                  snapshot.data?[0].data() as Map<String, dynamic>? ?? {};
+              final pricingData =
+                  snapshot.data?[1].data() as Map<String, dynamic>? ?? {};
 
-              // Header
-              WidgetText(
-                text: 'Your Free Trial',
-                fontSize: 24.sp,
-                fontWeight: FontWeight.bold,
-              ),
-              SizedBox(height: 8.h),
-              RichText(
-                text: TextSpan(
-                  style: TextStyle(fontSize: 16.sp, color: AppColors.darkGrey),
-                  children: [
-                    const TextSpan(text: 'Enjoy '),
-                    TextSpan(
-                      text: '30 days',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primary,
-                        fontSize: 16.sp,
+              final trialTitle =
+                  contentData['trialTitle'] as String? ?? 'Your Free Trial';
+              final trialDays = contentData['trialDays'] ?? 30;
+              final trialSubtitle = contentData['trialSubtitle'] as String? ??
+                  'of premium features free!';
+              final benefits =
+                  List<String>.from(contentData['benefits'] ?? <String>[]);
+
+              final monthlyPrice =
+                  (pricingData['monthly'] ?? 99).toDouble();
+              final annualPrice =
+                  (pricingData['annual'] ?? 999).toDouble();
+              final monthlySavings =
+                  ((1 - (annualPrice / 12) / monthlyPrice) * 100).round();
+              final savingsLabel =
+                  monthlySavings > 0 ? 'Save $monthlySavings%' : null;
+
+              final plans = [
+                SubscriptionPlanModel(
+                  id: 'monthly',
+                  name: 'Monthly',
+                  price: monthlyPrice,
+                  billingPeriod: 'month',
+                  benefits: [],
+                ),
+                SubscriptionPlanModel(
+                  id: 'annual',
+                  name: 'Annual',
+                  price: annualPrice,
+                  billingPeriod: 'year',
+                  benefits: [],
+                  savingsLabel: savingsLabel,
+                ),
+              ];
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Progress indicator
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4.r),
+                    child: LinearProgressIndicator(
+                      value: (onboardingState.currentStep + 1) /
+                          onboardingState.totalSteps,
+                      backgroundColor: AppColors.grey.withValues(alpha: 0.3),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppColors.primary,
                       ),
-                    ),
-                    const TextSpan(text: ' of premium features free!'),
-                  ],
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              // Subtext
-              WidgetText(
-                text: 'Your trial begins after verifying your email',
-                fontSize: 13.sp,
-                textColor: AppColors.darkGrey,
-              ),
-              SizedBox(height: 24.h),
-
-              // Benefits list
-              _buildBenefitItem(Ionicons.sparkles_outline, 'AI Budgeting Assistant'),
-              SizedBox(height: 12.h),
-              _buildBenefitItem(Ionicons.link_outline, 'Automatic Bank Linking'),
-              SizedBox(height: 12.h),
-              _buildBenefitItem(Ionicons.infinite_outline, 'Unlimited Envelopes'),
-              SizedBox(height: 12.h),
-              _buildBenefitItem(Ionicons.analytics_outline, 'Smart Spending Insights'),
-              SizedBox(height: 24.h),
-
-              // Plan cards — fetched from Firestore
-              FutureBuilder<DocumentSnapshot>(
-                future: FirebaseFirestore.instance
-                    .collection('config')
-                    .doc('plan_pricing')
-                    .get(),
-                builder: (context, snapshot) {
-                  final data =
-                      snapshot.data?.data() as Map<String, dynamic>?;
-                  final monthlyPrice = (data?['monthly'] ?? 99).toDouble();
-                  final annualPrice = (data?['annual'] ?? 999).toDouble();
-
-                  final monthlySavings =
-                      ((1 - (annualPrice / 12) / monthlyPrice) * 100).round();
-                  final savingsLabel =
-                      monthlySavings > 0 ? 'Save $monthlySavings%' : null;
-
-                  final plans = [
-                    SubscriptionPlanModel(
-                      id: 'monthly',
-                      name: 'Monthly',
-                      price: monthlyPrice,
-                      billingPeriod: 'month',
-                      benefits: [],
-                    ),
-                    SubscriptionPlanModel(
-                      id: 'annual',
-                      name: 'Annual',
-                      price: annualPrice,
-                      billingPeriod: 'year',
-                      benefits: [],
-                      savingsLabel: savingsLabel,
-                    ),
-                  ];
-
-                  return Column(
-                    children: plans
-                        .map((plan) => Padding(
-                              padding: EdgeInsets.only(bottom: 12.h),
-                              child: _buildPlanCard(context, plan),
-                            ))
-                        .toList(),
-                  );
-                },
-              ),
-
-              const Spacer(),
-
-              // Subscribe Now button
-              SizedBox(
-                width: double.infinity,
-                height: 48.h,
-                child: ElevatedButton(
-                  onPressed: () => handleGoPremium(context),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.r),
+                      minHeight: 4.h,
+                      semanticsLabel:
+                          'Step ${onboardingState.currentStep + 1} of ${onboardingState.totalSteps}',
                     ),
                   ),
-                  child: WidgetText(
-                    text: 'Subscribe Now',
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
-                    textColor: AppColors.white,
-                  ),
-                ),
-              ),
-              SizedBox(height: 12.h),
+                  SizedBox(height: 32.h),
 
-              // Skip for Now button
-              SizedBox(
-                width: double.infinity,
-                height: 48.h,
-                child: TextButton(
-                  onPressed: () {
-                    ref.read(onboardingStepProvider.notifier).nextStep();
-                    context.navigateTo(const WalletSetupScreen());
-                  },
-                  child: WidgetText(
-                    text: 'Skip for Now',
-                    fontSize: 14.sp,
+                  // Header
+                  WidgetText(
+                    text: trialTitle,
+                    fontSize: 24.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  SizedBox(height: 8.h),
+                  RichText(
+                    text: TextSpan(
+                      style:
+                          TextStyle(fontSize: 16.sp, color: AppColors.darkGrey),
+                      children: [
+                        const TextSpan(text: 'Enjoy '),
+                        TextSpan(
+                          text: '$trialDays days',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                            fontSize: 16.sp,
+                          ),
+                        ),
+                        TextSpan(text: ' $trialSubtitle'),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+
+                  // Subtext
+                  WidgetText(
+                    text: 'Your trial begins after verifying your email',
+                    fontSize: 13.sp,
                     textColor: AppColors.darkGrey,
                   ),
-                ),
-              ),
-              SizedBox(height: 8.h),
-            ],
+                  SizedBox(height: 24.h),
+
+                  // Benefits list
+                  ...benefits.map(
+                    (benefit) => Padding(
+                      padding: EdgeInsets.only(bottom: 12.h),
+                      child: _buildBenefitItem(
+                        _iconForBenefit(benefit),
+                        benefit,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Plan cards
+                  ...plans.map((plan) => Padding(
+                        padding: EdgeInsets.only(bottom: 12.h),
+                        child: _buildPlanCard(context, plan),
+                      )),
+
+                  const Spacer(),
+
+                  // Subscribe Now button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48.h,
+                    child: ElevatedButton(
+                      onPressed: () => handleGoPremium(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      child: WidgetText(
+                        text: 'Subscribe Now',
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w600,
+                        textColor: AppColors.white,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+
+                  // Skip for Now button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48.h,
+                    child: TextButton(
+                      onPressed: () {
+                        ref.read(onboardingStepProvider.notifier).nextStep();
+                        context.navigateTo(const WalletSetupScreen());
+                      },
+                      child: WidgetText(
+                        text: 'Skip for Now',
+                        fontSize: 14.sp,
+                        textColor: AppColors.darkGrey,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -195,6 +212,22 @@ class SubscriptionInfoScreen extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  IconData _iconForBenefit(String benefit) {
+    final lower = benefit.toLowerCase();
+    if (lower.contains('ai') || lower.contains('assistant')) {
+      return Ionicons.sparkles_outline;
+    } else if (lower.contains('bank') || lower.contains('link')) {
+      return Ionicons.link_outline;
+    } else if (lower.contains('unlimited') || lower.contains('envelope')) {
+      return Ionicons.infinite_outline;
+    } else if (lower.contains('insight') ||
+        lower.contains('analytics') ||
+        lower.contains('spending')) {
+      return Ionicons.analytics_outline;
+    }
+    return Ionicons.checkmark_circle_outline;
   }
 
   Widget _buildPlanCard(BuildContext context, SubscriptionPlanModel plan) {
