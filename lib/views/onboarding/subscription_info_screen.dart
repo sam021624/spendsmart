@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -16,7 +17,6 @@ class SubscriptionInfoScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final onboardingState = ref.watch(onboardingStepProvider);
-    final plans = SubscriptionPlanModel.defaults;
 
     return Scaffold(
       body: SafeArea(
@@ -86,11 +86,51 @@ class SubscriptionInfoScreen extends ConsumerWidget {
               _buildBenefitItem(Ionicons.analytics_outline, 'Smart Spending Insights'),
               SizedBox(height: 24.h),
 
-              // Plan cards
-              ...plans.map((plan) => Padding(
-                    padding: EdgeInsets.only(bottom: 12.h),
-                    child: _buildPlanCard(context, plan),
-                  )),
+              // Plan cards — fetched from Firestore
+              FutureBuilder<DocumentSnapshot>(
+                future: FirebaseFirestore.instance
+                    .collection('config')
+                    .doc('plan_pricing')
+                    .get(),
+                builder: (context, snapshot) {
+                  final data =
+                      snapshot.data?.data() as Map<String, dynamic>?;
+                  final monthlyPrice = (data?['monthly'] ?? 99).toDouble();
+                  final annualPrice = (data?['annual'] ?? 999).toDouble();
+
+                  final monthlySavings =
+                      ((1 - (annualPrice / 12) / monthlyPrice) * 100).round();
+                  final savingsLabel =
+                      monthlySavings > 0 ? 'Save $monthlySavings%' : null;
+
+                  final plans = [
+                    SubscriptionPlanModel(
+                      id: 'monthly',
+                      name: 'Monthly',
+                      price: monthlyPrice,
+                      billingPeriod: 'month',
+                      benefits: [],
+                    ),
+                    SubscriptionPlanModel(
+                      id: 'annual',
+                      name: 'Annual',
+                      price: annualPrice,
+                      billingPeriod: 'year',
+                      benefits: [],
+                      savingsLabel: savingsLabel,
+                    ),
+                  ];
+
+                  return Column(
+                    children: plans
+                        .map((plan) => Padding(
+                              padding: EdgeInsets.only(bottom: 12.h),
+                              child: _buildPlanCard(context, plan),
+                            ))
+                        .toList(),
+                  );
+                },
+              ),
 
               const Spacer(),
 

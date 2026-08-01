@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -89,32 +90,74 @@ Future<void> handleGoPremium(BuildContext context) async {
     builder: (context) => SafeArea(
       child: Padding(
         padding: EdgeInsets.all(20.w),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            WidgetText(
-              text: "Choose a Plan",
-              fontSize: 18.sp,
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(height: 16.h),
-            ...SubscriptionPlanModel.defaults.map(
-              (p) => Padding(
-                padding: EdgeInsets.only(bottom: 8.h),
-                child: _buildPlanTile(
-                  context,
-                  title: p.name,
-                  price: p.billingPeriod == 'year'
-                      ? 'PHP ${p.price.toInt()} / year  •  ${p.savingsLabel ?? ''}'
-                      : 'PHP ${p.price.toInt()} / month',
-                  plan: p.id,
-                  highlight: p.billingPeriod == 'year',
-                ),
+        child: FutureBuilder<DocumentSnapshot>(
+          future: FirebaseFirestore.instance
+              .collection('config')
+              .doc('plan_pricing')
+              .get(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: 32.h),
+                child: const Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            final data = snapshot.data?.data() as Map<String, dynamic>?;
+            final monthlyPrice = (data?['monthly'] ?? 99).toDouble();
+            final annualPrice = (data?['annual'] ?? 999).toDouble();
+
+            final monthlySavings =
+                ((1 - (annualPrice / 12) / monthlyPrice) * 100).round();
+            final savingsLabel =
+                monthlySavings > 0 ? 'Save $monthlySavings%' : null;
+
+            final plans = [
+              SubscriptionPlanModel(
+                id: 'monthly',
+                name: 'Monthly',
+                price: monthlyPrice,
+                billingPeriod: 'month',
+                benefits: [],
               ),
-            ),
-            SizedBox(height: 8.h),
-          ],
+              SubscriptionPlanModel(
+                id: 'annual',
+                name: 'Annual',
+                price: annualPrice,
+                billingPeriod: 'year',
+                benefits: [],
+                savingsLabel: savingsLabel,
+              ),
+            ];
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WidgetText(
+                  text: "Choose a Plan",
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+                SizedBox(height: 16.h),
+                ...plans.map(
+                  (p) => Padding(
+                    padding: EdgeInsets.only(bottom: 8.h),
+                    child: _buildPlanTile(
+                      context,
+                      title: p.name,
+                      price: p.billingPeriod == 'year'
+                          ? 'PHP ${p.price.toInt()} / year  •  ${p.savingsLabel ?? ''}'
+                          : 'PHP ${p.price.toInt()} / month',
+                      plan: p.id,
+                      highlight: p.billingPeriod == 'year',
+                    ),
+                  ),
+                ),
+                SizedBox(height: 8.h),
+              ],
+            );
+          },
         ),
       ),
     ),

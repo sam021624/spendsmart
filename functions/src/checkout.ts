@@ -8,6 +8,36 @@ function generateTxId(): string {
   return `TXN-${timestamp}-${random}`;
 }
 
+export const updatePlanPricing = onCall({ cors: true } ,async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Login required.");
+  }
+
+  const userDoc = await admin.firestore().collection("users").doc(request.auth.uid).get();
+  const role = userDoc.data()?.role;
+  if (role !== "admin") {
+    throw new HttpsError("permission-denied", "Admin access required.");
+  }
+
+  const { monthly, annual, grandfathering } = request.data;
+
+  if (typeof monthly !== "number" || typeof annual !== "number") {
+    throw new HttpsError("invalid-argument", "Monthly and annual must be numbers.");
+  }
+
+  await admin.firestore().doc("config/plan_pricing").set(
+    {
+      monthly,
+      annual,
+      grandfathering: grandfathering ?? true,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  return { success: true };
+});
+
 export const createCheckout = onCall(
   { secrets: ["PAYMONGO_SK_KEY"] },
   async (request) => {
@@ -19,10 +49,21 @@ export const createCheckout = onCall(
     }
 
     const isAnnual = plan === "annual";
-    const amount = isAnnual ? 99900 : 9900;
-    const planName = isAnnual ? "SpendSmart Premium (Annual)" : "SpendSmart Premium (Monthly)";
+
+    // Read dynamic pricing from Firestore
+    const configSnap = await admin.firestore().doc("config/plan_pricing").get();
+    const pricing = configSnap.data();
+    const amount = isAnnual
+      ? (pricing?.annual ?? 999) * 100
+      : (pricing?.monthly ?? 99) * 100;
+
+    const planName = isAnnual
+      ? "SpendSmart Premium (Annual)"
+      : "SpendSmart Premium (Monthly)";
+
     const secretKey = process.env.PAYMONGO_SK_KEY;
     const authHeader = `Basic ${Buffer.from(secretKey + ":").toString("base64")}`;
+
     const userId = request.auth.uid;
     const txId = generateTxId();
 
@@ -43,16 +84,18 @@ export const createCheckout = onCall(
         { headers: { "Content-Type": "application/json", Authorization: authHeader } }
       );
 
-      // Write a pending transaction record so the webhook can update it
-      await admin.firestore()
-        .collection("users").doc(userId)
-        .collection("paymentTransactions").doc(txId)
+      await admin
+        .firestore()
+        .collection("users")
+        .doc(userId)
+        .collection("paymentTransactions")
+        .doc(txId)
         .set({
           txId,
           plan,
           planName,
           billingPeriod: isAnnual ? "year" : "month",
-          amount: isAnnual ? 999 : 99,
+          amount: isAnnual ? (pricing?.annual ?? 999) : (pricing?.monthly ?? 99),
           currency: "PHP",
           status: "pending",
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -69,11 +112,15 @@ export const createCheckout = onCall(
 );
 
 export const paymongoWebhook = onRequest(async (req, res) => {
-  if (req.method !== "POST") { res.status(405).send("Method Not Allowed"); return; }
+  if (req.method !== "POST") {
+    res.status(405).send("Method Not Allowed");
+    return;
+  }
 
   const event = req.body;
   console.log("[webhook] Received event type:", event?.data?.attributes?.type);
   console.log("[webhook] Full body:", JSON.stringify(event));
+
   const eventType = event?.data?.attributes?.type;
 
   if (eventType === "checkout_session.payment.paid") {
@@ -82,7 +129,17 @@ export const paymongoWebhook = onRequest(async (req, res) => {
     const plan = session?.attributes?.metadata?.plan;
     const txId = session?.attributes?.metadata?.txId;
     const paymongoPaymentId = session?.id ?? "";
-    console.log("[webhook] Payment paid — userId:", userId, "plan:", plan, "txId:", txId, "paymongoPaymentId:", paymongoPaymentId);
+
+    console.log(
+      "[webhook] Payment paid — userId:",
+      userId,
+      "plan:",
+      plan,
+      "txId:",
+      txId,
+      "paymongoPaymentId:",
+      paymongoPaymentId
+    );
 
     if (!userId) {
       console.error("[webhook] Missing userId in metadata");
@@ -96,20 +153,21 @@ export const paymongoWebhook = onRequest(async (req, res) => {
 
     const batch = admin.firestore().batch();
 
-    // Upgrade user
     batch.update(admin.firestore().collection("users").doc(userId), {
       accountType: "premium",
       subscriptionExpiry: expiry,
     });
+
     console.log(`[webhook] Queued user upgrade for ${userId} until ${expiry}`);
 
-    // Update transaction record
     if (txId) {
-      const txRef = admin.firestore()
-        .collection("users").doc(userId)
-        .collection("paymentTransactions").doc(txId);
+      const txRef = admin
+        .firestore()
+        .collection("users")
+        .doc(userId)
+        .collection("paymentTransactions")
+        .doc(txId);
 
-      // Check if the pending doc exists first
       const txSnap = await txRef.get();
       console.log(`[webhook] Transaction doc exists: ${txSnap.exists} for txId=${txId}`);
 
@@ -122,12 +180,16 @@ export const paymongoWebhook = onRequest(async (req, res) => {
           subscriptionExpiry: expiry,
         });
       } else {
-        // Doc doesn't exist — create it (handles edge case where createCheckout write failed)
-        console.warn(`[webhook] Pending transaction not found for txId=${txId}, creating new record`);
+        console.warn(
+          `[webhook] Pending transaction not found for txId=${txId}, creating new record`
+        );
         batch.set(txRef, {
           txId,
           plan,
-          planName: plan === "annual" ? "SpendSmart Premium (Annual)" : "SpendSmart Premium (Monthly)",
+          planName:
+            plan === "annual"
+              ? "SpendSmart Premium (Annual)"
+              : "SpendSmart Premium (Monthly)",
           billingPeriod: plan === "annual" ? "year" : "month",
           amount: plan === "annual" ? 999 : 99,
           currency: "PHP",
