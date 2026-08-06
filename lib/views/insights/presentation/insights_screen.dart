@@ -76,7 +76,6 @@ class InsightsScreen extends ConsumerStatefulWidget {
 }
 
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
-  bool isPieChart = true;
   _DatePeriod _selectedPeriod = _DatePeriod.monthly;
 
   Future<void> _exportTransactions() async {
@@ -203,18 +202,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
-                  TextButton.icon(
-                    onPressed: () => setState(() => isPieChart = !isPieChart),
-                    icon: Icon(
-                      isPieChart ? Ionicons.bar_chart : Ionicons.pie_chart,
-                      size: 16.sp,
-                    ),
-                    label: WidgetText(
-                      text: isPieChart ? "Show Bar" : "Show Pie",
-                      fontSize: 12.sp,
-                      textColor: Colors.blue,
-                    ),
-                  ),
                 ],
               ),
 
@@ -234,9 +221,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                           'No spending recorded for ${_selectedPeriod.label.toLowerCase()}.',
                         );
                       }
-                      return isPieChart
-                          ? _buildSpendingPieChart(spendingItems)
-                          : _buildSpendingBarChart(spendingItems);
+                      return _buildSpendingPieChart(spendingItems);
                     },
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
@@ -572,117 +557,6 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     titleStyle: TextStyle(fontSize: 10.sp, color: Colors.grey),
                   ),
               ],
-            ),
-          ),
-        ),
-        _buildLegend(items, totalBudget, totalSpent, unusedBudget),
-      ],
-    );
-  }
-
-  Widget _buildSpendingBarChart(List<_SpendingItem> items) {
-    final totalBudget = items.fold<double>(
-      0,
-      (total, item) => total + item.envelope.budgetAmount,
-    );
-    final totalSpent = items.fold<double>(
-      0,
-      (total, item) => total + item.amount,
-    );
-    final unusedBudget = (totalBudget - totalSpent)
-        .clamp(0.0, double.infinity)
-        .toDouble();
-    final maxBudget = items.fold<double>(
-      0,
-      (max, item) =>
-          item.envelope.budgetAmount > max ? item.envelope.budgetAmount : max,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 250.h,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: maxBudget * 1.3,
-              gridData: const FlGridData(show: false),
-              borderData: FlBorderData(show: false),
-              titlesData: FlTitlesData(
-                show: true,
-                bottomTitles: AxisTitles(
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: 40.h,
-                    getTitlesWidget: (value, meta) {
-                      final index = value.toInt();
-                      if (index < 0 || index >= items.length) {
-                        return const SizedBox();
-                      }
-                      return Padding(
-                        padding: EdgeInsets.only(top: 10.h),
-                        child: WidgetText(
-                          text: items[index].envelope.name,
-                          fontSize: 9.sp,
-                          textColor: Colors.grey,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                leftTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-              ),
-              barGroups: items.asMap().entries.map((entry) {
-                final item = entry.value;
-                return BarChartGroupData(
-                  x: entry.key,
-                  showingTooltipIndicators: [0],
-                  barRods: [
-                    BarChartRodData(
-                      toY: item.amount,
-                      color: _getCategoryColor(item.envelope.name),
-                      width: 22.w,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(6.r),
-                        topRight: Radius.circular(6.r),
-                      ),
-                      backDrawRodData: BackgroundBarChartRodData(
-                        show: true,
-                        toY: item.envelope.budgetAmount,
-                        color: Colors.grey.withValues(alpha: 0.1),
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
-              barTouchData: BarTouchData(
-                enabled: false,
-                touchTooltipData: BarTouchTooltipData(
-                  getTooltipColor: (_) => Colors.transparent,
-                  tooltipPadding: EdgeInsets.zero,
-                  tooltipMargin: 8,
-                  getTooltipItem: (group, groupIndex, rod, rodIndex) =>
-                      BarTooltipItem(
-                        formatPesoInt(rod.toY),
-                        TextStyle(
-                          color: _getCategoryColor(
-                            items[groupIndex].envelope.name,
-                          ),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 10.sp,
-                        ),
-                      ),
-                ),
-              ),
             ),
           ),
         ),

@@ -139,11 +139,16 @@ class _LinkedBankDetailScreenState
 
     final bankService = ref.read(bankSimulatorServiceProvider);
     final transactionService = ref.read(linkedBankTransactionServiceProvider);
-    final envelopeService = ref.read(envelopeServiceProvider);
 
     try {
+      await bankService.toggleIncludeInBudget(widget.bank.bankId, include);
+      final updatedCount = await transactionService
+          .setCategorizedTransactionsBudgetImpact(
+            bankId: widget.bank.bankId,
+            enabled: include,
+          );
+
       if (include) {
-        await bankService.toggleIncludeInBudget(widget.bank.bankId, true);
         final transactions = await bankService.fetchTransactions(
           widget.bank.bankId,
           limit: 50,
@@ -159,29 +164,25 @@ class _LinkedBankDetailScreenState
             );
         if (mounted) {
           setState(() => _transactions = displayTransactions);
+          final restoredMessage = updatedCount == 0
+              ? ''
+              : ' Restored $updatedCount saved categor${updatedCount == 1 ? 'y' : 'ies'}.';
           WidgetSnackbar.showSuccess(
             context: context,
             message:
-                'Budget tracking enabled. Review suggested matches before applying them.',
+                'Budget tracking enabled.$restoredMessage Review new matches before applying them.',
           );
           await _showAutoCategoryReview();
         }
-      } else {
-        if (envelopeService == null) {
-          throw Exception('Envelope service is not available.');
-        }
-        await transactionService.removeCategorizations(
-          bankId: widget.bank.bankId,
-          envelopeService: envelopeService,
+      } else if (mounted) {
+        final preservedMessage = updatedCount == 0
+            ? 'Existing categories were already reference-only.'
+            : '$updatedCount categor${updatedCount == 1 ? 'y' : 'ies'} kept as reference-only.';
+        WidgetSnackbar.showSuccess(
+          context: context,
+          message:
+              'Budget tracking disabled. $preservedMessage They will remain in envelopes and can be restored later.',
         );
-        await bankService.toggleIncludeInBudget(widget.bank.bankId, false);
-        if (mounted) {
-          WidgetSnackbar.showSuccess(
-            context: context,
-            message:
-                'Budget tracking disabled. Applied categories were removed; imported transactions remain.',
-          );
-        }
       }
     } catch (e) {
       if (mounted) {

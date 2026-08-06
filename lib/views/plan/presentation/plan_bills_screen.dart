@@ -347,10 +347,14 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                   ),
                   SizedBox(height: 8.h),
                   walletsAsync.when(
-                    data: (wallets) => Wrap(
-                      spacing: 8.w,
-                      runSpacing: 8.h,
-                      children: wallets.map((wallet) {
+                    data: (wallets) {
+                      final budgetWallets = wallets
+                          .where((w) => w.includeInBudget)
+                          .toList();
+                      return Wrap(
+                        spacing: 8.w,
+                        runSpacing: 8.h,
+                        children: budgetWallets.map((wallet) {
                         final isSelected = selectedWallet?.id == wallet.id;
                         return GestureDetector(
                           onTap: () =>
@@ -400,7 +404,8 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                           ),
                         );
                       }).toList(),
-                    ),
+                    );
+                    },
                     loading: () => const CircularProgressIndicator(),
                     error: (_, __) =>
                         const WidgetText(text: 'Failed to load wallets'),

@@ -8,6 +8,16 @@ class TransactionModel {
   final String? walletId;
   final String? walletName;
   final String? envelopeId;
+  final String? source;
+  final String? importSource;
+  final String? linkedBankId;
+  final String? linkedBankTransactionId;
+
+  bool get isSimulatorLinkedBankTransaction =>
+      source == 'bank' &&
+      importSource == 'simulator' &&
+      linkedBankTransactionId != null &&
+      linkedBankTransactionId!.isNotEmpty;
 
   TransactionModel({
     required this.id,
@@ -17,6 +27,10 @@ class TransactionModel {
     this.walletId,
     this.walletName,
     this.envelopeId,
+    this.source,
+    this.importSource,
+    this.linkedBankId,
+    this.linkedBankTransactionId,
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> map) {
@@ -31,6 +45,10 @@ class TransactionModel {
       walletId: map['walletId'] as String?,
       walletName: map['walletName'] as String?,
       envelopeId: map['envelopeId'] as String?,
+      source: map['source'] as String?,
+      importSource: map['importSource'] as String?,
+      linkedBankId: map['linkedBankId'] as String?,
+      linkedBankTransactionId: map['linkedBankTransactionId'] as String?,
     );
   }
 }

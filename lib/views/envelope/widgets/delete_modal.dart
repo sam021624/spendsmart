@@ -5,8 +5,9 @@ import 'package:spendsmart/providers/envelop_provider.dart';
 void confirmDeleteEnvelope(
   BuildContext context,
   WidgetRef ref,
-  String envelopeId,
-) {
+  String envelopeId, {
+  bool popAfterDelete = false,
+}) {
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
@@ -26,7 +27,9 @@ void confirmDeleteEnvelope(
             await ref.read(envelopeServiceProvider)!.deleteEnvelope(envelopeId);
             if (context.mounted) {
               Navigator.pop(context); // Close dialog
-              Navigator.pop(context); // Go back to EnvelopeScreen
+              if (popAfterDelete) {
+                Navigator.pop(context); // Go back to EnvelopeScreen
+              }
             }
           },
           child: const Text("Delete", style: TextStyle(color: Colors.white)),

@@ -254,7 +254,8 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                   if (value == 'edit') {
                     showAdjustBudgetModal(context, ref, envelope);
                   } else if (value == 'delete') {
-                    confirmDeleteEnvelope(context, ref, widget.envelopeId);
+                    confirmDeleteEnvelope(context, ref, widget.envelopeId,
+                        popAfterDelete: true);
                   }
                 },
                 itemBuilder: (context) => [

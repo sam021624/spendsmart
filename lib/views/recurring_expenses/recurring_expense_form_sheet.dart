@@ -157,21 +157,26 @@ class _RecurringExpenseFormSheetState
 
               // Wallet picker
               walletsAsync.when(
-                data: (wallets) => _buildDropdown<WalletModel>(
-                  label: 'Select Wallet',
-                  icon: Ionicons.wallet_outline,
-                  items: wallets,
-                  selectedId: _selectedWalletId,
-                  getId: (w) => w.id,
-                  getLabel: (w) => w.name,
-                  onChanged: (wallet) {
-                    setState(() {
-                      _selectedWalletId = wallet?.id;
-                      _selectedWalletName = wallet?.name;
-                    });
-                  },
-                  isDark: isDark,
-                ),
+                data: (wallets) {
+                  final budgetWallets = wallets
+                      .where((w) => w.includeInBudget)
+                      .toList();
+                  return _buildDropdown<WalletModel>(
+                    label: 'Select Wallet',
+                    icon: Ionicons.wallet_outline,
+                    items: budgetWallets,
+                    selectedId: _selectedWalletId,
+                    getId: (w) => w.id,
+                    getLabel: (w) => w.name,
+                    onChanged: (wallet) {
+                      setState(() {
+                        _selectedWalletId = wallet?.id;
+                        _selectedWalletName = wallet?.name;
+                      });
+                    },
+                    isDark: isDark,
+                  );
+                },
                 loading: () => const LinearProgressIndicator(),
                 error: (_, __) => WidgetText(
                   text: 'Failed to load wallets',
@@ -182,21 +187,26 @@ class _RecurringExpenseFormSheetState
 
               // Envelope picker
               envelopesAsync.when(
-                data: (envelopes) => _buildDropdown<EnvelopeModel>(
-                  label: 'Select Envelope',
-                  icon: Ionicons.mail_outline,
-                  items: envelopes,
-                  selectedId: _selectedEnvelopeId,
-                  getId: (e) => e.id,
-                  getLabel: (e) => e.name,
-                  onChanged: (envelope) {
-                    setState(() {
-                      _selectedEnvelopeId = envelope?.id;
-                      _selectedEnvelopeName = envelope?.name;
-                    });
-                  },
-                  isDark: isDark,
-                ),
+                data: (envelopes) {
+                  final filtered = envelopes
+                      .where((e) => e.type != 'bill')
+                      .toList();
+                  return _buildDropdown<EnvelopeModel>(
+                    label: 'Select Envelope',
+                    icon: Ionicons.mail_outline,
+                    items: filtered,
+                    selectedId: _selectedEnvelopeId,
+                    getId: (e) => e.id,
+                    getLabel: (e) => e.name,
+                    onChanged: (envelope) {
+                      setState(() {
+                        _selectedEnvelopeId = envelope?.id;
+                        _selectedEnvelopeName = envelope?.name;
+                      });
+                    },
+                    isDark: isDark,
+                  );
+                },
                 loading: () => const LinearProgressIndicator(),
                 error: (_, __) => WidgetText(
                   text: 'Failed to load envelopes',

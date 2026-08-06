@@ -669,6 +669,7 @@ class EnvelopeService {
 
   /// Updates an existing transaction's productName and/or amount.
   /// Adjusts the envelope's remainingAmount by the difference.
+  /// Also adjusts the linked wallet balance and wallet transaction if present.
   Future<void> updateTransaction({
     required String transactionId,
     required String envelopeId,
@@ -676,25 +677,44 @@ class EnvelopeService {
     required double newAmount,
     required String newProductName,
   }) async {
-    final envelopeDoc = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('envelopes')
-        .doc(envelopeId);
-    final transactionDoc = _firestore
-        .collection('users')
-        .doc(uid)
+    final userDoc = _firestore.collection('users').doc(uid);
+    final envelopeDoc = userDoc.collection('envelopes').doc(envelopeId);
+    final transactionDoc = userDoc
         .collection('transactions')
         .doc(transactionId);
 
     await _firestore.runTransaction((transaction) async {
+      // --- All reads first ---
       final envSnapshot = await transaction.get(envelopeDoc);
       if (!envSnapshot.exists) throw Exception("Envelope not found!");
 
+      final txSnapshot = await transaction.get(transactionDoc);
+      if (!txSnapshot.exists) throw Exception("Transaction not found!");
+
+      final txData = txSnapshot.data()!;
+      final walletId = txData['walletId'] as String?;
+      final walletTransactionId = txData['walletTransactionId'] as String?;
+
+      DocumentSnapshot<Map<String, dynamic>>? walletSnapshot;
+      DocumentReference<Map<String, dynamic>>? walletRef;
+      DocumentSnapshot<Map<String, dynamic>>? walletTxSnapshot;
+      DocumentReference<Map<String, dynamic>>? walletTxRef;
+
+      if (walletId != null && walletId.isNotEmpty) {
+        walletRef = userDoc.collection('wallets').doc(walletId);
+        walletSnapshot = await transaction.get(walletRef);
+
+        if (walletTransactionId != null && walletTransactionId.isNotEmpty) {
+          walletTxRef = walletRef
+              .collection('transactions')
+              .doc(walletTransactionId);
+          walletTxSnapshot = await transaction.get(walletTxRef);
+        }
+      }
+
+      // --- All writes after reads ---
       final currentRemaining = (envSnapshot.data()?['remainingAmount'] ?? 0.0)
           .toDouble();
-
-      // Adjust: revert old amount, apply new amount
       final newRemaining = currentRemaining + oldAmount - newAmount;
 
       transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
@@ -703,43 +723,63 @@ class EnvelopeService {
         'amount': newAmount,
         'productName': newProductName,
       });
+
+      // Adjust the linked wallet balance and wallet transaction
+      if (walletRef != null &&
+          walletSnapshot != null &&
+          walletSnapshot.exists) {
+        final walletBalance = (walletSnapshot.data()?['balance'] ?? 0.0)
+            .toDouble();
+        final difference = newAmount - oldAmount;
+        transaction.update(walletRef, {'balance': walletBalance - difference});
+
+        // Update the wallet sub-transaction amount
+        if (walletTxRef != null &&
+            walletTxSnapshot != null &&
+            walletTxSnapshot.exists) {
+          transaction.update(walletTxRef, {
+            'amount': newAmount,
+            'description': newProductName,
+          });
+        }
+      }
     });
   }
 
-  /// Deletes a transaction and reverts the envelope's remainingAmount.
-  /// Also reverts the wallet balance if the transaction has a walletId.
+  /// Deletes a transaction and reverts the envelope's remainingAmount when
+  /// that transaction currently affects the budget.
+  ///
+  /// For simulator-linked bank transactions, deletion also removes the bank
+  /// category markers so the imported transaction returns to Uncategorized.
   Future<void> deleteTransaction({
     required String transactionId,
     required String envelopeId,
     required double amount,
   }) async {
-    final envelopeDoc = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('envelopes')
-        .doc(envelopeId);
-    final transactionDoc = _firestore
-        .collection('users')
-        .doc(uid)
+    final userDoc = _firestore.collection('users').doc(uid);
+    final envelopeDoc = userDoc.collection('envelopes').doc(envelopeId);
+    final transactionDoc = userDoc
         .collection('transactions')
         .doc(transactionId);
 
-    // Resolve the exact linked wallet transaction when available. Older
-    // records did not store the ID, so retain their description/amount fallback.
+    // Resolve related documents before the atomic transaction. Older wallet
+    // records may not include a direct wallet-transaction ID, so retain the
+    // description-and-amount fallback only for real app wallets.
     final txSnap = await transactionDoc.get();
-    final walletId = txSnap.data()?['walletId'] as String?;
-    final productName = txSnap.data()?['productName'] as String?;
-    final linkedWalletTransactionId =
-        txSnap.data()?['walletTransactionId'] as String?;
+    final txData = txSnap.data();
+    final walletId = txData?['walletId'] as String?;
+    final productName = txData?['productName'] as String?;
+    final linkedWalletTransactionId = txData?['walletTransactionId'] as String?;
+    final hasBudgetImpact = txData?['budgetImpactActive'] != false;
+    final isSimulatorBankTransaction =
+        txData?['source'] == 'bank' && txData?['importSource'] == 'simulator';
+    final linkedBankTransactionId =
+        txData?['linkedBankTransactionId'] as String?;
 
     DocumentReference<Map<String, dynamic>>? walletTxRef;
     DocumentReference<Map<String, dynamic>>? walletRef;
     if (walletId != null && walletId.isNotEmpty) {
-      walletRef = _firestore
-          .collection('users')
-          .doc(uid)
-          .collection('wallets')
-          .doc(walletId);
+      walletRef = userDoc.collection('wallets').doc(walletId);
 
       if (linkedWalletTransactionId != null &&
           linkedWalletTransactionId.isNotEmpty) {
@@ -759,14 +799,21 @@ class EnvelopeService {
       }
     }
 
+    final linkedBankTransactionRef =
+        isSimulatorBankTransaction &&
+            linkedBankTransactionId != null &&
+            linkedBankTransactionId.isNotEmpty
+        ? userDoc
+              .collection('linkedBankTransactions')
+              .doc(linkedBankTransactionId)
+        : null;
+
     await _firestore.runTransaction((transaction) async {
       // ALL READS FIRST
       final envSnapshot = await transaction.get(envelopeDoc);
       if (!envSnapshot.exists) throw Exception("Envelope not found!");
 
       final currentRemaining = (envSnapshot.data()?['remainingAmount'] ?? 0.0)
-          .toDouble();
-      final budgetAmount = (envSnapshot.data()?['budgetAmount'] ?? 0.0)
           .toDouble();
 
       double? walletBalance;
@@ -777,9 +824,18 @@ class EnvelopeService {
         }
       }
 
+      DocumentSnapshot<Map<String, dynamic>>? linkedBankTransactionSnapshot;
+      if (linkedBankTransactionRef != null) {
+        linkedBankTransactionSnapshot = await transaction.get(
+          linkedBankTransactionRef,
+        );
+      }
+
       // ALL WRITES AFTER
-      final newRemaining = (currentRemaining + amount).clamp(0.0, budgetAmount);
-      transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
+      if (hasBudgetImpact) {
+        final newRemaining = currentRemaining + amount;
+        transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
+      }
 
       transaction.delete(transactionDoc);
 
@@ -789,6 +845,19 @@ class EnvelopeService {
       if (walletRef != null && walletBalance != null && walletTxRef != null) {
         transaction.update(walletRef, {'balance': walletBalance + amount});
         transaction.delete(walletTxRef);
+      }
+
+      // A simulator bank transaction has no app wallet to refund. Instead,
+      // clear its category link so it reappears as Uncategorized in the bank.
+      if (linkedBankTransactionRef != null &&
+          linkedBankTransactionSnapshot != null &&
+          linkedBankTransactionSnapshot.exists) {
+        transaction.update(linkedBankTransactionRef, {
+          'envelopeId': FieldValue.delete(),
+          'envelopeName': FieldValue.delete(),
+          'envTransactionId': FieldValue.delete(),
+          'budgetImpactActive': FieldValue.delete(),
+        });
       }
     });
   }

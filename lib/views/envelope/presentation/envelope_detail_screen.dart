@@ -9,7 +9,9 @@ import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
+import 'package:spendsmart/services/bank_simulator_service.dart';
 import 'package:spendsmart/models/envelope_model.dart';
+import 'package:spendsmart/models/transaction_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
@@ -290,7 +292,12 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
               if (value == 'edit') {
                 showAdjustBudgetModal(context, ref, widget.envelope);
               } else if (value == 'delete') {
-                confirmDeleteEnvelope(context, ref, widget.envelope.id);
+                confirmDeleteEnvelope(
+                  context,
+                  ref,
+                  widget.envelope.id,
+                  popAfterDelete: true,
+                );
               }
             },
             itemBuilder: (context) => [
@@ -541,7 +548,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     );
     bool isEditing = false;
 
-    // Look up wallet name from the wallets list
+    // Look up the local wallet or linked bank that funded the expense.
     final wallets = ref.read(walletsStreamProvider).value ?? [];
     final walletName = tx.walletId != null
         ? wallets
@@ -549,6 +556,14 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                   .map((w) => w.name)
                   .firstOrNull ??
               (tx.walletName != null ? '${tx.walletName} (Deleted)' : 'Unknown')
+        : null;
+    final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
+    final linkedBankName = tx is TransactionModel && tx.linkedBankId != null
+        ? linkedBanks
+                  .where((bank) => bank.bankId == tx.linkedBankId)
+                  .map((bank) => bank.bankName)
+                  .firstOrNull ??
+              'Linked bank (Unlinked)'
         : null;
 
     showModalBottomSheet(
@@ -730,16 +745,21 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       WidgetText(text: widget.envelope.name, fontSize: 14.sp),
                       SizedBox(height: 16.h),
 
-                      // Wallet
-                      if (walletName != null) ...[
+                      // Payment source
+                      if (walletName != null || linkedBankName != null) ...[
                         WidgetText(
-                          text: 'Deducted from',
+                          text: walletName != null
+                              ? 'Deducted from'
+                              : 'Linked bank account',
                           fontSize: 13.sp,
                           fontWeight: FontWeight.w500,
                           textColor: Colors.grey,
                         ),
                         SizedBox(height: 6.h),
-                        WidgetText(text: walletName, fontSize: 14.sp),
+                        WidgetText(
+                          text: walletName ?? linkedBankName!,
+                          fontSize: 14.sp,
+                        ),
                         SizedBox(height: 16.h),
                       ],
 
@@ -810,15 +830,11 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                       ),
                                     );
                                   } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text('Failed to update: $e'),
-                                        ),
-                                      );
-                                    }
+                                    scaffoldMessenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text('Failed to update: $e'),
+                                      ),
+                                    );
                                   }
                                 },
                                 style: ElevatedButton.styleFrom(
@@ -873,13 +889,22 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   }
 
   void _confirmDeleteTransaction(dynamic tx) async {
+    final isLinkedBankTransaction =
+        tx is TransactionModel && tx.isSimulatorLinkedBankTransaction;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Transaction'),
+        title: Text(
+          isLinkedBankTransaction
+              ? 'Remove Linked Bank Record?'
+              : 'Delete Transaction',
+        ),
         content: Text(
-          'Delete "${tx.productName}" for ${formatPeso(tx.amount)}? '
-          'The envelope balance will be reverted.',
+          isLinkedBankTransaction
+              ? 'Remove "${tx.productName}" for ${formatPeso(tx.amount)} from this envelope? '
+                    'Only the envelope record will be deleted. Your linked bank account balance will not change, and the bank transaction will become uncategorized.'
+              : 'Delete "${tx.productName}" for ${formatPeso(tx.amount)}? '
+                    'The envelope balance will be reverted.',
         ),
         actions: [
           TextButton(
@@ -889,7 +914,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
+            child: Text(isLinkedBankTransaction ? 'Remove' : 'Delete'),
           ),
         ],
       ),
@@ -909,8 +934,12 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Transaction deleted. Balance reverted.'),
+          SnackBar(
+            content: Text(
+              isLinkedBankTransaction
+                  ? 'Linked bank record removed and transaction uncategorized.'
+                  : 'Transaction deleted. Balance reverted.',
+            ),
           ),
         );
       }

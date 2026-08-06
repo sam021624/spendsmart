@@ -279,11 +279,14 @@ class LinkedBankTransactionService {
     );
   }
 
-  /// Removes only simulator-generated envelope records for this bank and
-  /// restores each affected envelope's remaining amount.
-  Future<void> removeCategorizations({
+  /// Turns the budget effect of existing simulator categorizations on or off
+  /// without removing their envelope history or bank category assignment.
+  ///
+  /// A disabled category remains visible in its envelope as a reference-only
+  /// transaction. Re-enabling the bank restores its original budget impact.
+  Future<int> setCategorizedTransactionsBudgetImpact({
     required String bankId,
-    required EnvelopeService envelopeService,
+    required bool enabled,
   }) async {
     final uid = _uid;
     if (uid == null) throw Exception('Not authenticated');
@@ -291,13 +294,145 @@ class LinkedBankTransactionService {
     final snapshot = await _transactions(
       uid,
     ).where('linkedBankId', isEqualTo: bankId).get();
-    for (final doc in snapshot.docs) {
-      await _removeCategorization(
-        transactionRef: doc.reference,
-        data: doc.data(),
-        envelopeService: envelopeService,
+    final affectedEnvelopeIds = <String>{};
+    var changedCount = 0;
+
+    for (final document in snapshot.docs) {
+      final changed = await _setCategorizationBudgetImpact(
+        transactionRef: document.reference,
+        enabled: enabled,
       );
+      if (changed) {
+        changedCount++;
+        final envelopeId = document.data()['envelopeId'] as String?;
+        if (envelopeId != null && envelopeId.isNotEmpty) {
+          affectedEnvelopeIds.add(envelopeId);
+        }
+      }
     }
+
+    // Previous versions clamped reversed deductions to zero. Reconcile only
+    // the current budget cycle after a toggle to repair any balance drift that
+    // clamp caused while still preserving reference-only bank transactions.
+    for (final envelopeId in affectedEnvelopeIds) {
+      await _reconcileCurrentCycleRemainingAmount(envelopeId);
+    }
+
+    return changedCount;
+  }
+
+  Future<bool> _setCategorizationBudgetImpact({
+    required DocumentReference<Map<String, dynamic>> transactionRef,
+    required bool enabled,
+  }) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    return _firestore.runTransaction((transaction) async {
+      // Read every document before making a write.
+      final bankTransactionSnapshot = await transaction.get(transactionRef);
+      if (!bankTransactionSnapshot.exists) return false;
+
+      final bankTransaction = bankTransactionSnapshot.data()!;
+      final envelopeId = bankTransaction['envelopeId'] as String?;
+      final envelopeTransactionId =
+          bankTransaction['envTransactionId'] as String?;
+      if (envelopeId == null || envelopeTransactionId == null) return false;
+
+      final isCurrentlyBudgeted =
+          bankTransaction['budgetImpactActive'] != false;
+      if (isCurrentlyBudgeted == enabled) return false;
+
+      final envelopeRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('envelopes')
+          .doc(envelopeId);
+      final envelopeTransactionRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('transactions')
+          .doc(envelopeTransactionId);
+
+      final envelopeSnapshot = await transaction.get(envelopeRef);
+      final envelopeTransactionSnapshot = await transaction.get(
+        envelopeTransactionRef,
+      );
+      if (!envelopeSnapshot.exists || !envelopeTransactionSnapshot.exists) {
+        return false;
+      }
+
+      final remaining =
+          (envelopeSnapshot.data()?['remainingAmount'] as num?)?.toDouble() ??
+          0.0;
+      final amount =
+          (envelopeTransactionSnapshot.data()?['amount'] as num?)?.toDouble() ??
+          0.0;
+      final updatedRemaining = enabled
+          ? remaining - amount
+          : remaining + amount;
+
+      transaction.update(envelopeRef, {'remainingAmount': updatedRemaining});
+      transaction.update(envelopeTransactionRef, {
+        'budgetImpactActive': enabled,
+      });
+      transaction.update(transactionRef, {'budgetImpactActive': enabled});
+      return true;
+    });
+  }
+
+  /// Restores the balance for the current envelope period from active expense
+  /// records. Linked-bank records marked reference-only are deliberately
+  /// excluded while Include in Budget is off.
+  Future<void> _reconcileCurrentCycleRemainingAmount(String envelopeId) async {
+    final uid = _uid;
+    if (uid == null) throw Exception('Not authenticated');
+
+    final userDoc = _firestore.collection('users').doc(uid);
+    final envelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+    final envelopeSnapshot = await envelopeRef.get();
+    if (!envelopeSnapshot.exists) return;
+
+    final envelopeData = envelopeSnapshot.data()!;
+    final periodStart =
+        _asDateTime(envelopeData['lastRolloverAt']) ??
+        _asDateTime(envelopeData['createdAt']);
+    final transactionsSnapshot = await userDoc
+        .collection('transactions')
+        .where('envelopeId', isEqualTo: envelopeId)
+        .get();
+
+    var activeSpent = 0.0;
+    for (final transaction in transactionsSnapshot.docs) {
+      final data = transaction.data();
+      if (data['budgetImpactActive'] == false) continue;
+
+      final transactionDate = _asDateTime(data['timestamp']);
+      if (periodStart != null &&
+          transactionDate != null &&
+          transactionDate.isBefore(periodStart)) {
+        continue;
+      }
+      activeSpent += (data['amount'] as num?)?.toDouble() ?? 0.0;
+    }
+
+    await _firestore.runTransaction((transaction) async {
+      final currentEnvelope = await transaction.get(envelopeRef);
+      if (!currentEnvelope.exists) return;
+
+      final budgetAmount =
+          (currentEnvelope.data()?['budgetAmount'] as num?)?.toDouble() ?? 0.0;
+      transaction.update(envelopeRef, {
+        'remainingAmount': budgetAmount - activeSpent,
+      });
+    });
+  }
+
+  DateTime? _asDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
   }
 
   Future<void> _removeCategorization({
@@ -318,6 +453,7 @@ class LinkedBankTransactionService {
       'envelopeId': FieldValue.delete(),
       'envelopeName': FieldValue.delete(),
       'envTransactionId': FieldValue.delete(),
+      'budgetImpactActive': FieldValue.delete(),
     });
   }
 
@@ -359,12 +495,14 @@ class LinkedBankTransactionService {
         'importSource': 'simulator',
         'linkedBankId': data['linkedBankId'],
         'linkedBankTransactionId': data['id'],
+        'budgetImpactActive': true,
         'timestamp': FieldValue.serverTimestamp(),
       });
       transaction.update(transactionRef, {
         'envelopeId': envelope.id,
         'envelopeName': envelope.name,
         'envTransactionId': envelopeTransactionRef.id,
+        'budgetImpactActive': true,
       });
     });
   }
