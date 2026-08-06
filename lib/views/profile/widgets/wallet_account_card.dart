@@ -58,8 +58,11 @@ Widget walletTypeIcon(WalletType type, {double size = 24}) {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) =>
-              Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+          errorBuilder: (_, __, ___) => Icon(
+            Ionicons.phone_portrait_outline,
+            color: Colors.white,
+            size: size,
+          ),
         ),
       );
     case WalletType.maya:
@@ -70,8 +73,11 @@ Widget walletTypeIcon(WalletType type, {double size = 24}) {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) =>
-              Icon(Ionicons.phone_portrait_outline, color: Colors.white, size: size),
+          errorBuilder: (_, __, ___) => Icon(
+            Ionicons.phone_portrait_outline,
+            color: Colors.white,
+            size: size,
+          ),
         ),
       );
     case WalletType.bpi:
@@ -141,8 +147,7 @@ class WalletAccountCard extends StatelessWidget {
     final displayType = effectiveWalletType(wallet);
     final cardColor = walletTypeColor(displayType);
     final balanceLabel = wallet.isDebit ? 'BALANCE' : 'USED CREDIT';
-    final displayBalance =
-        wallet.isCredit ? -wallet.balance : wallet.balance;
+    final displayBalance = wallet.isCredit ? -wallet.balance : wallet.balance;
 
     return GestureDetector(
       onLongPress: onLongPress,
@@ -192,25 +197,30 @@ class WalletAccountCard extends StatelessWidget {
               textColor: Colors.white70,
             ),
 
-            // Excluded from budget indicator
-            if (wallet.isDebit && !wallet.includeInBudget) ...[
-              SizedBox(height: 4.h),
-              Row(
-                children: [
-                  Icon(
-                    Ionicons.eye_off_outline,
-                    color: Colors.white54,
-                    size: 10.sp,
-                  ),
-                  SizedBox(width: 4.w),
-                  WidgetText(
-                    text: 'Excluded from budget',
-                    fontSize: 9.sp,
-                    textColor: Colors.white54,
-                  ),
-                ],
-              ),
-            ],
+            // Reserve this row on every card so the balance remains aligned.
+            SizedBox(
+              height: 14.h,
+              child: wallet.isDebit && !wallet.includeInBudget
+                  ? Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.eye_off_outline,
+                            color: Colors.white54,
+                            size: 10.sp,
+                          ),
+                          SizedBox(width: 4.w),
+                          WidgetText(
+                            text: 'Excluded from budget',
+                            fontSize: 9.sp,
+                            textColor: Colors.white54,
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
 
             // Interest rate indicator
             if (wallet.interestRate != null) ...[

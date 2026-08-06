@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,17 @@ class BankSimulatorService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  String _newIdempotencyKey() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   /// Generates the login URL for the WebView.
   String getLoginUrl(String bankId) {
@@ -190,11 +202,13 @@ class BankSimulatorService {
       throw ArgumentError('Transfer amount must be greater than zero.');
     }
 
+    final idempotencyKey = _newIdempotencyKey();
     final response = await http.post(
       Uri.parse('$_baseUrl/transfers'),
       headers: {
         'Authorization': 'Bearer ${sourceBank.accessToken}',
         'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
       },
       body: jsonEncode({
         'amount': amount,

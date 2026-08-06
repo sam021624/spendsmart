@@ -819,6 +819,8 @@ class _LinkedBankDetailScreenState
                 SizedBox(height: 12.h),
                 WidgetButton(
                   text: isQuoting ? 'Getting quote...' : 'Get withdrawal quote',
+                  color: AppColors.primary,
+                  textColor: Colors.white,
                   icon: const Icon(Ionicons.receipt_outline),
                   onPressed: isQuoting || isSubmitting
                       ? null
@@ -911,6 +913,8 @@ class _LinkedBankDetailScreenState
                     text: isSubmitting
                         ? 'Withdrawing...'
                         : 'Confirm withdrawal',
+                    color: AppColors.primary,
+                    textColor: Colors.white,
                     icon: const Icon(Ionicons.cash_outline),
                     onPressed: selectedCashWallet == null || isSubmitting
                         ? null
@@ -971,7 +975,7 @@ class _LinkedBankDetailScreenState
                             }
                           },
                   ),
-                  SizedBox(height: 8.h,)
+                  SizedBox(height: 8.h),
                 ],
               ],
             ),
@@ -1164,97 +1168,83 @@ class _LinkedBankDetailScreenState
                   ),
                 ),
                 SizedBox(height: 8.h),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: destinationBank == null || isSubmitting
-                        ? null
-                        : () async {
-                            final amount = CurrencyInputFormatter.parse(
-                              amountController.text,
-                            );
-                            if (amount <= 0) {
-                              setSheetState(() {
-                                amountError =
-                                    'Enter a transfer amount greater than ₱0.00.';
-                              });
-                              return;
-                            }
-                            if (_balance != null && amount > _balance!) {
-                              setSheetState(() {
-                                amountError =
-                                    'Amount exceeds the available balance.';
-                              });
-                              return;
-                            }
-
+                WidgetButton(
+                  text: isSubmitting ? 'Transferring...' : 'Transfer',
+                  height: 52.h,
+                  color: AppColors.primary,
+                  textColor: Colors.white,
+                  icon: const Icon(Ionicons.swap_horizontal_outline),
+                  onPressed: destinationBank == null || isSubmitting
+                      ? null
+                      : () async {
+                          final amount = CurrencyInputFormatter.parse(
+                            amountController.text,
+                          );
+                          if (amount <= 0) {
                             setSheetState(() {
-                              amountError = null;
-                              isSubmitting = true;
+                              amountError =
+                                  'Enter a transfer amount greater than ₱0.00.';
                             });
+                            return;
+                          }
+                          if (_balance != null && amount > _balance!) {
+                            setSheetState(() {
+                              amountError =
+                                  'Amount exceeds the available balance.';
+                            });
+                            return;
+                          }
 
-                            final authorized = await _authorizeBankTransfer();
-                            if (!authorized) {
-                              if (sheetContext.mounted) {
-                                setSheetState(() => isSubmitting = false);
-                              }
-                              return;
+                          setSheetState(() {
+                            amountError = null;
+                            isSubmitting = true;
+                          });
+
+                          final authorized = await _authorizeBankTransfer();
+                          if (!authorized) {
+                            if (sheetContext.mounted) {
+                              setSheetState(() => isSubmitting = false);
                             }
+                            return;
+                          }
 
-                            try {
-                              final destination = destinationBank!;
-                              final description = descriptionController.text
-                                  .trim();
-                              await ref
-                                  .read(bankSimulatorServiceProvider)
-                                  .transferToLinkedBank(
-                                    sourceBank: sourceBank,
-                                    destinationBank: destination,
-                                    amount: amount,
-                                    description: description.isEmpty
-                                        ? 'Transfer to ${destination.bankName}'
-                                        : description,
-                                  );
+                          try {
+                            final destination = destinationBank!;
+                            final description = descriptionController.text
+                                .trim();
+                            await ref
+                                .read(bankSimulatorServiceProvider)
+                                .transferToLinkedBank(
+                                  sourceBank: sourceBank,
+                                  destinationBank: destination,
+                                  amount: amount,
+                                  description: description.isEmpty
+                                      ? 'Transfer to ${destination.bankName}'
+                                      : description,
+                                );
 
-                              if (!sheetContext.mounted) return;
-                              Navigator.pop(sheetContext);
-                              await _loadData();
-                              if (mounted) {
-                                WidgetSnackbar.showSuccess(
-                                  context: this.context,
-                                  message:
-                                      '${formatPeso(amount)} sent to ${destination.bankName}.',
-                                );
-                              }
-                            } catch (e) {
-                              if (sheetContext.mounted) {
-                                setSheetState(() => isSubmitting = false);
-                              }
-                              if (mounted) {
-                                WidgetSnackbar.showError(
-                                  context: this.context,
-                                  message: 'Transfer failed: $e',
-                                );
-                              }
+                            if (!sheetContext.mounted) return;
+                            Navigator.pop(sheetContext);
+                            await _loadData();
+                            if (mounted) {
+                              WidgetSnackbar.showSuccess(
+                                context: this.context,
+                                message:
+                                    '${formatPeso(amount)} sent to ${destination.bankName}.',
+                              );
                             }
-                          },
-                    icon: isSubmitting
-                        ? SizedBox(
-                            width: 18.w,
-                            height: 18.w,
-                            child: const CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Ionicons.swap_horizontal_outline),
-                    label: Text(isSubmitting ? 'Transferring...' : 'Transfer'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.symmetric(vertical: 14.h),
-                    ),
-                  ),
+                          } catch (e) {
+                            if (sheetContext.mounted) {
+                              setSheetState(() => isSubmitting = false);
+                            }
+                            if (mounted) {
+                              WidgetSnackbar.showError(
+                                context: this.context,
+                                message: 'Transfer failed: $e',
+                              );
+                            }
+                          }
+                        },
                 ),
               ],
             ),
@@ -1543,9 +1533,7 @@ class _LinkedBankDetailScreenState
                     WidgetButton(
                       text: 'Withdraw to Cash',
                       color: Colors.white,
-                      icon: const Icon(
-                        Ionicons.cash_outline,
-                      ),
+                      icon: const Icon(Ionicons.cash_outline),
                       onPressed: _showCashWithdrawalSheet,
                     ),
                     SizedBox(height: 16.h),
@@ -1787,28 +1775,18 @@ class _BankTransferPasswordDialogState
             ),
           ),
           SizedBox(height: 16.h),
-          Row(
-            children: [
-              Expanded(
-                child: WidgetButton(
-                  text: 'Cancel',
-                  height: 44.h,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest,
-                  textColor: Theme.of(context).colorScheme.onSurface,
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-              SizedBox(width: 12.w),
-              Expanded(
-                child: WidgetButton(
-                  text: 'Confirm',
-                  height: 44.h,
-                  onPressed: _hasText ? _confirm : null,
-                ),
-              ),
-            ],
+          WidgetButton(
+            text: 'Confirm',
+            height: 44.h,
+            onPressed: _hasText ? _confirm : null,
+          ),
+          SizedBox(height: 10.h),
+          WidgetButton(
+            text: 'Cancel',
+            height: 44.h,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            textColor: Theme.of(context).colorScheme.onSurface,
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       ),

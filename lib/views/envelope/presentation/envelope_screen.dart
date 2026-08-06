@@ -620,12 +620,11 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
   }
 
   Widget _buildEnvelopeListItem(EnvelopeModel envelope) {
-    final spentAmount = (envelope.budgetAmount - envelope.remainingAmount)
-        .clamp(0.0, double.infinity);
-    final progress = envelope.budgetAmount > 0
-        ? (spentAmount / envelope.budgetAmount).clamp(0.0, 1.0)
-        : 0.0;
     final remaining = envelope.remainingAmount;
+    final availableAmount = remaining.clamp(0.0, double.infinity);
+    final progress = envelope.budgetAmount > 0
+        ? (availableAmount / envelope.budgetAmount).clamp(0.0, 1.0)
+        : 0.0;
     final isOverspent = remaining < 0;
 
     return InkWell(
@@ -710,7 +709,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Name + spent/budget
+            // Name + available balance/limit
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -721,7 +720,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 ),
                 WidgetText(
                   text:
-                      "${formatPeso(spentAmount)} / ${formatPeso(envelope.budgetAmount)}",
+                      "${formatPeso(availableAmount)} / ${formatPeso(envelope.budgetAmount)}",
                   fontSize: 13.sp,
                   textColor: Colors.blue,
                   fontWeight: FontWeight.w600,
@@ -756,24 +755,6 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 textColor: isOverspent ? Colors.red : Colors.grey,
               ),
             ),
-            // Rollover indicator
-            if (envelope.lastRolloverAmount != null &&
-                envelope.lastRolloverAmount != 0)
-              Padding(
-                padding: EdgeInsets.only(top: 4.h),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: WidgetText(
-                    text: envelope.lastRolloverAmount! > 0
-                        ? '+${formatPeso(envelope.lastRolloverAmount!)} rolled over'
-                        : '${formatPeso(envelope.lastRolloverAmount!)} debt carried',
-                    fontSize: 10.sp,
-                    textColor: envelope.lastRolloverAmount! > 0
-                        ? Colors.green
-                        : Colors.orange,
-                  ),
-                ),
-              ),
           ],
         ),
       ),

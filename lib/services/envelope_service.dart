@@ -92,6 +92,31 @@ class EnvelopeService {
         if (!current.exists) return;
 
         final data = current.data()!;
+        final budgetAmount = ((data['budgetAmount'] ?? 0.0) as num).toDouble();
+        final remainingAmount = ((data['remainingAmount'] ?? 0.0) as num)
+            .toDouble();
+        final previousRolloverAmount = (data['lastRolloverAmount'] as num?)
+            ?.toDouble();
+
+        // Repair the exact shape written by the retired scheduled formula:
+        // remaining = budget + previous rollover. This preserves a real
+        // carried balance while eliminating the duplicated budget amount.
+        final isLegacyRolloverMismatch =
+            data['lastResetAt'] != null &&
+            previousRolloverAmount != null &&
+            (remainingAmount - (budgetAmount + previousRolloverAmount)).abs() <
+                0.001;
+        if (isLegacyRolloverMismatch) {
+          transaction.update(envelope.reference, {
+            'budgetAmount': previousRolloverAmount,
+            'remainingAmount': previousRolloverAmount,
+            'lastRolloverAmount': FieldValue.delete(),
+            'lastRolloverAt': data['lastResetAt'],
+            'lastResetAt': FieldValue.delete(),
+          });
+          return;
+        }
+
         final lastRolloverAt =
             _asDateTime(data['lastRolloverAt']) ??
             _asDateTime(data['createdAt']);
@@ -107,13 +132,14 @@ class EnvelopeService {
           return;
         }
 
-        final carriedAmount = ((data['remainingAmount'] ?? 0.0) as num)
-            .toDouble();
+        // The amount left at the end of a period becomes both the next
+        // period's limit and its starting balance.
         transaction.update(envelope.reference, {
-          'budgetAmount': carriedAmount,
-          'remainingAmount': carriedAmount,
-          'lastRolloverAmount': carriedAmount,
+          'budgetAmount': remainingAmount,
+          'remainingAmount': remainingAmount,
+          'lastRolloverAmount': FieldValue.delete(),
           'lastRolloverAt': Timestamp.fromDate(rolloverAt),
+          'lastResetAt': FieldValue.delete(),
         });
       });
     }

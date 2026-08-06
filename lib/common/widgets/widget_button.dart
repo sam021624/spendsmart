@@ -11,6 +11,7 @@ class WidgetButton extends StatefulWidget {
     this.width,
     this.color,
     this.textColor,
+    this.adaptWhiteBackgroundForDarkMode = true,
     this.child,
     this.icon,
   });
@@ -21,6 +22,10 @@ class WidgetButton extends StatefulWidget {
   final double? width;
   final double? height;
   final Color? color;
+
+  /// Replaces a white secondary background with a dark surface in dark mode.
+  /// Set this to false for controls that are intentionally always white.
+  final bool adaptWhiteBackgroundForDarkMode;
   final Widget? child;
   final Widget? icon;
 
@@ -46,7 +51,9 @@ class _WidgetButtonState extends State<WidgetButton> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final hasWhiteBackground = widget.color == Colors.white;
-    final defaultBg = hasWhiteBackground && isDark
+    final adaptsWhiteBackground =
+        hasWhiteBackground && widget.adaptWhiteBackgroundForDarkMode;
+    final defaultBg = adaptsWhiteBackground && isDark
         ? theme.colorScheme.surfaceContainerHighest
         : widget.color ?? AppColors.primary;
     final defaultTextColor =

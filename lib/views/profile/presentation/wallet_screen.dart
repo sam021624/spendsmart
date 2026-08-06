@@ -860,31 +860,37 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
             ),
-            SizedBox(height: 2.h),
+            SizedBox(height: 4.h),
             WidgetText(
               text: maskedAccount,
               fontSize: 11.sp,
               textColor: Colors.white70,
             ),
-            if (!bank.includeInBudget) ...[
-              SizedBox(height: 4.h),
-              Row(
-                children: [
-                  Icon(
-                    Ionicons.eye_off_outline,
-                    color: Colors.white54,
-                    size: 10.sp,
-                  ),
-                  SizedBox(width: 4.w),
-                  WidgetText(
-                    text: 'Excluded from budget',
-                    fontSize: 9.sp,
-                    textColor: Colors.white54,
-                  ),
-                ],
-              ),
-            ],
-            SizedBox(height: 10.h),
+            // Reserve this row on every card so the balance remains aligned.
+            SizedBox(
+              height: 14.h,
+              child: !bank.includeInBudget
+                  ? Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.eye_off_outline,
+                            color: Colors.white54,
+                            size: 10.sp,
+                          ),
+                          SizedBox(width: 4.w),
+                          WidgetText(
+                            text: 'Excluded from budget',
+                            fontSize: 9.sp,
+                            textColor: Colors.white54,
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
+            SizedBox(height: 8.h),
             // Balance
             WidgetText(
               text: 'BALANCE',

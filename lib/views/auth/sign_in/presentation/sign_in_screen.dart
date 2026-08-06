@@ -124,8 +124,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
       // Check if account is locked via cloud function
       try {
-        final checkCallable =
-            FirebaseFunctions.instance.httpsCallable('checkAccountStatus');
+        final checkCallable = FirebaseFunctions.instance.httpsCallable(
+          'checkAccountStatus',
+        );
         final checkResult = await checkCallable.call({'email': email});
         final isLocked = checkResult.data['isLocked'] as bool? ?? false;
 
@@ -155,8 +156,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         _failedAttempts = 0;
         // Reactivate account via cloud function
         try {
-          final callable =
-              FirebaseFunctions.instance.httpsCallable('unlockAccount');
+          final callable = FirebaseFunctions.instance.httpsCallable(
+            'unlockAccount',
+          );
           await callable.call();
         } catch (e) {
           debugPrint('[SignIn] Failed to unlock account: $e');
@@ -177,8 +179,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         if (_failedAttempts >= 3) {
           // Lock the account via cloud function
           try {
-            final callable =
-                FirebaseFunctions.instance.httpsCallable('lockAccount');
+            final callable = FirebaseFunctions.instance.httpsCallable(
+              'lockAccount',
+            );
             await callable.call({'email': email});
           } catch (e) {
             debugPrint('[SignIn] Failed to lock account: $e');
@@ -220,7 +223,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         // Reactivate account on successful OAuth login
         _failedAttempts = 0;
         try {
-          final callable = FirebaseFunctions.instance.httpsCallable('unlockAccount');
+          final callable = FirebaseFunctions.instance.httpsCallable(
+            'unlockAccount',
+          );
           await callable.call();
         } catch (e) {
           debugPrint('[SignIn] Failed to unlock account: $e');
@@ -368,6 +373,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             onPressed: _isLoading ? null : _triggerBiometricLogin,
             color: Colors.white,
             textColor: AppColors.primary,
+            adaptWhiteBackgroundForDarkMode: false,
           ),
           SizedBox(height: 16.h),
         ],
@@ -403,6 +409,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           onPressed: _isLoading ? null : submitGoogleLogin,
           color: Colors.white,
           textColor: Colors.black,
+          adaptWhiteBackgroundForDarkMode: false,
         ),
 
         SizedBox(height: 8.h),
@@ -411,6 +418,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           onPressed: () => context.navigateTo(const SignUpScreen()),
           color: Colors.white,
           textColor: Colors.black,
+          adaptWhiteBackgroundForDarkMode: false,
         ),
         SizedBox(height: 16.h),
       ],
