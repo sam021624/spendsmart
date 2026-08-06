@@ -607,15 +607,19 @@ class _LinkedBankDetailScreenState
           textColor: Theme.of(dialogContext).colorScheme.onSurfaceVariant,
         ),
         actions: [
-          TextButton(
+          WidgetButton(
+            text: 'Cancel',
+            width: 92.w,
+            height: 40.h,
+            color: Theme.of(dialogContext).colorScheme.surfaceContainerHighest,
+            textColor: Theme.of(dialogContext).colorScheme.onSurface,
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
           ),
           WidgetButton(
             text: 'Update',
-            width: 150.w,
-            height: 44.h,
-            icon: const Icon(Ionicons.checkmark_outline),
+            width: 108.w,
+            height: 40.h,
+            icon: const Icon(Ionicons.checkmark_outline, color: Colors.white),
             onPressed: () async {
               try {
                 await FirebaseFirestore.instance
@@ -815,9 +819,7 @@ class _LinkedBankDetailScreenState
                 SizedBox(height: 12.h),
                 WidgetButton(
                   text: isQuoting ? 'Getting quote...' : 'Get withdrawal quote',
-                  height: 52.h,
                   icon: const Icon(Ionicons.receipt_outline),
-                  color: Colors.white,
                   onPressed: isQuoting || isSubmitting
                       ? null
                       : () async {
@@ -909,7 +911,6 @@ class _LinkedBankDetailScreenState
                     text: isSubmitting
                         ? 'Withdrawing...'
                         : 'Confirm withdrawal',
-                    height: 52.h,
                     icon: const Icon(Ionicons.cash_outline),
                     onPressed: selectedCashWallet == null || isSubmitting
                         ? null
@@ -970,6 +971,7 @@ class _LinkedBankDetailScreenState
                             }
                           },
                   ),
+                  SizedBox(height: 8.h,)
                 ],
               ],
             ),
@@ -1266,18 +1268,26 @@ class _LinkedBankDetailScreenState
   }
 
   Future<bool> _authorizeBankTransfer({String actionLabel = 'transfer'}) async {
-    if (await BiometricService.hasEnrolledBiometrics()) {
+    final biometricsEnabled = await BiometricService.isEnabled();
+    final hasEnrolledBiometrics =
+        biometricsEnabled && await BiometricService.hasEnrolledBiometrics();
+
+    if (hasEnrolledBiometrics) {
       final authenticated =
           await BiometricService.authenticateForBankTransfer();
-      if (!authenticated && mounted) {
+      if (authenticated) return true;
+
+      if (mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: 'Biometric authentication was not completed.',
+          message:
+              'Biometric authentication was not completed. Use your app password to continue.',
         );
       }
-      return authenticated;
     }
 
+    // App password is used when biometrics are disabled, unavailable, or not
+    // completed by the user.
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.email == null) {
       if (mounted) {
@@ -1532,16 +1542,13 @@ class _LinkedBankDetailScreenState
                     SizedBox(height: 12.h),
                     WidgetButton(
                       text: 'Withdraw to Cash',
-                      height: 52.h,
                       color: Colors.white,
-                      textColor: AppColors.primary,
                       icon: const Icon(
                         Ionicons.cash_outline,
-                        color: AppColors.primary,
                       ),
                       onPressed: _showCashWithdrawalSheet,
                     ),
-                    SizedBox(height: 24.h),
+                    SizedBox(height: 16.h),
 
                     // Transactions
                     Row(
@@ -1767,28 +1774,44 @@ class _BankTransferPasswordDialogState
 
     return AlertDialog(
       title: Text(titleLabel),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        obscureText: true,
-        onSubmitted: (_) => _confirm(),
-        decoration: const InputDecoration(hintText: 'Enter your app password'),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        ElevatedButton(
-          onPressed: _hasText ? _confirm : null,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: Colors.grey.shade300,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            obscureText: true,
+            onSubmitted: (_) => _confirm(),
+            decoration: const InputDecoration(
+              hintText: 'Enter your app password',
+            ),
           ),
-          child: const Text('Confirm'),
-        ),
-      ],
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              Expanded(
+                child: WidgetButton(
+                  text: 'Cancel',
+                  height: 44.h,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                  textColor: Theme.of(context).colorScheme.onSurface,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: WidgetButton(
+                  text: 'Confirm',
+                  height: 44.h,
+                  onPressed: _hasText ? _confirm : null,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

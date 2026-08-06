@@ -43,13 +43,15 @@ class _WidgetButtonState extends State<WidgetButton> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final defaultBg = widget.color ?? AppColors.primary;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final hasWhiteBackground = widget.color == Colors.white;
+    final defaultBg = hasWhiteBackground && isDark
+        ? theme.colorScheme.surfaceContainerHighest
+        : widget.color ?? AppColors.primary;
     final defaultTextColor =
         widget.textColor ??
-        (widget.color == Colors.white
-            ? (isDark ? Colors.white : AppColors.black)
-            : Colors.white);
+        (hasWhiteBackground ? theme.colorScheme.onSurface : Colors.white);
 
     final bool isDisabled = widget.onPressed == null || _isProcessing;
 
@@ -60,14 +62,18 @@ class _WidgetButtonState extends State<WidgetButton> {
         onPressed: isDisabled ? null : _handlePress,
         style: ElevatedButton.styleFrom(
           backgroundColor: defaultBg,
+          foregroundColor: defaultTextColor,
           disabledBackgroundColor: isDark
               ? Colors.grey.shade800
               : Colors.grey.shade200,
+          disabledForegroundColor: isDark ? Colors.grey.shade600 : Colors.grey,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: widget.color == Colors.white
+            side: hasWhiteBackground
                 ? BorderSide(
-                    color: isDark ? Colors.grey.shade600 : Colors.grey.shade300,
+                    color: isDark
+                        ? theme.colorScheme.outline
+                        : Colors.grey.shade300,
                     width: 1,
                   )
                 : BorderSide.none,

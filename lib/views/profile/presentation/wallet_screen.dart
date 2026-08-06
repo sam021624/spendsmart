@@ -850,7 +850,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           children: [
             // Bank icon
             BankLogo(bankId: bank.bankId, size: 24.sp),
-            const Spacer(),
+            SizedBox(height: 10.h),
             // Bank name
             WidgetText(
               text: bank.bankName,
@@ -866,7 +866,25 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               fontSize: 11.sp,
               textColor: Colors.white70,
             ),
-            SizedBox(height: 8.h),
+            if (!bank.includeInBudget) ...[
+              SizedBox(height: 4.h),
+              Row(
+                children: [
+                  Icon(
+                    Ionicons.eye_off_outline,
+                    color: Colors.white54,
+                    size: 10.sp,
+                  ),
+                  SizedBox(width: 4.w),
+                  WidgetText(
+                    text: 'Excluded from budget',
+                    fontSize: 9.sp,
+                    textColor: Colors.white54,
+                  ),
+                ],
+              ),
+            ],
+            SizedBox(height: 10.h),
             // Balance
             WidgetText(
               text: 'BALANCE',
