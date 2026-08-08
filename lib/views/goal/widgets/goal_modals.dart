@@ -11,7 +11,6 @@ import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/models/goal_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
-import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
@@ -562,28 +561,16 @@ void showContributeToGoalModal(
                         ? null
                         : () async {
                             final wallet = selectedBudgetWallet!;
-                            final walletService = ref.read(
-                              walletServiceProvider,
-                            );
                             final goalService = ref.read(goalServiceProvider);
-                            if (walletService == null || goalService == null) {
+                            if (goalService == null) {
                               return;
                             }
 
-                            await walletService.addTransaction(
-                              walletId: wallet.id,
-                              type: WalletTransactionType.expense,
-                              amount: amount,
-                              description: 'Savings: ${goal.title}',
-                              date: DateTime.now(),
-                              currentBalance: wallet.balance,
-                            );
-
-                            await goalService.contributeToGoal(
-                              goal,
-                              amount,
+                            await goalService.contributeFromWallet(
+                              goal: goal,
                               walletId: wallet.id,
                               walletName: wallet.name,
+                              amount: amount,
                             );
 
                             if (context.mounted) Navigator.pop(context);

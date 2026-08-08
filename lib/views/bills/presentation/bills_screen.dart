@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
+import 'package:spendsmart/common/widgets/month_filter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -29,17 +30,38 @@ class BillsScreen extends ConsumerStatefulWidget {
 class _BillsScreenState extends ConsumerState<BillsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  late DateTime _selectedMonth;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    final now = DateTime.now();
+    _selectedMonth = DateTime(now.year, now.month);
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  Future<void> _selectMonth() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedMonth,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+      helpText: 'Select Bill Month',
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedMonth = DateTime(picked.year, picked.month));
+    }
+  }
+
+  bool _isInSelectedMonth(DateTime date) {
+    return date.year == _selectedMonth.year &&
+        date.month == _selectedMonth.month;
   }
 
   void _showCreateBillModal() async {
@@ -66,7 +88,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
     final DateTime? pickedDate = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime.now(),
+      firstDate: DateTime(2020),
       lastDate: DateTime(2030),
       helpText: "Select Bill Due Date",
     );
@@ -186,8 +208,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child:
-                const WidgetText(text: 'Confirm', textColor: AppColors.white),
+            child: const WidgetText(
+              text: 'Confirm',
+              textColor: AppColors.white,
+            ),
             onPressed: () async {
               final actualAmount = CurrencyInputFormatter.parse(
                 actualAmountController.text,
@@ -227,19 +251,12 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
               (e) => e.id == widget.envelopeId,
               orElse: () => envelopes.first,
             );
-            return WidgetText(
-              text: envelope.name,
-              fontWeight: FontWeight.bold,
-            );
+            return WidgetText(text: envelope.name, fontWeight: FontWeight.bold);
           },
-          loading: () => const WidgetText(
-            text: "Bills",
-            fontWeight: FontWeight.bold,
-          ),
-          error: (_, __) => const WidgetText(
-            text: "Bills",
-            fontWeight: FontWeight.bold,
-          ),
+          loading: () =>
+              const WidgetText(text: "Bills", fontWeight: FontWeight.bold),
+          error: (_, __) =>
+              const WidgetText(text: "Bills", fontWeight: FontWeight.bold),
         ),
         actions: [
           allEnvelopesAsync.when(
@@ -254,8 +271,12 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                   if (value == 'edit') {
                     showAdjustBudgetModal(context, ref, envelope);
                   } else if (value == 'delete') {
-                    confirmDeleteEnvelope(context, ref, widget.envelopeId,
-                        popAfterDelete: true);
+                    confirmDeleteEnvelope(
+                      context,
+                      ref,
+                      widget.envelopeId,
+                      popAfterDelete: true,
+                    );
                   }
                 },
                 itemBuilder: (context) => [
@@ -279,8 +300,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                           size: 18,
                         ),
                         SizedBox(width: 8),
-                        Text("Delete Envelope",
-                            style: TextStyle(color: Colors.red)),
+                        Text(
+                          "Delete Envelope",
+                          style: TextStyle(color: Colors.red),
+                        ),
                       ],
                     ),
                   ),
@@ -296,10 +319,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
           indicatorColor: AppColors.primary,
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
-          labelStyle: TextStyle(
-            fontSize: 14.sp,
-            fontWeight: FontWeight.w600,
-          ),
+          labelStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600),
           unselectedLabelStyle: TextStyle(
             fontSize: 14.sp,
             fontWeight: FontWeight.normal,
@@ -320,10 +340,15 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Error: $err")),
         data: (bills) {
-          final pendingBills =
-              bills.where((b) => !b.isPaid).toList();
-          final completedBills =
-              bills.where((b) => b.isPaid).toList();
+          final filteredBills = bills
+              .where((bill) => _isInSelectedMonth(bill.createdAt))
+              .toList();
+          final pendingBills = filteredBills
+              .where((bill) => !bill.isPaid)
+              .toList();
+          final completedBills = filteredBills
+              .where((bill) => bill.isPaid)
+              .toList();
 
           // Sort pending by due date ascending
           pendingBills.sort((a, b) => a.dueDate.compareTo(b.dueDate));
@@ -332,8 +357,9 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
 
           return Column(
             children: [
+              MonthFilter(selectedMonth: _selectedMonth, onTap: _selectMonth),
               // Budget summary card
-              _buildBudgetSummaryCard(bills),
+              _buildBudgetSummaryCard(filteredBills),
               // Tab content
               Expanded(
                 child: TabBarView(
@@ -379,15 +405,18 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
 
   Widget _buildBudgetSummaryCard(List<BillModel> bills) {
     final envelopes = ref.watch(envelopesStreamProvider).value ?? [];
-    final envelope = envelopes.where((e) => e.id == widget.envelopeId).firstOrNull;
+    final envelope = envelopes
+        .where((e) => e.id == widget.envelopeId)
+        .firstOrNull;
 
     if (envelope == null) return const SizedBox.shrink();
 
     final totalBudget = envelope.budgetAmount;
     final remaining = envelope.remainingAmount;
     final spent = (totalBudget - remaining).clamp(0.0, double.infinity);
-    final progress =
-        totalBudget > 0 ? (spent / totalBudget).clamp(0.0, 1.0) : 0.0;
+    final progress = totalBudget > 0
+        ? (spent / totalBudget).clamp(0.0, 1.0)
+        : 0.0;
     final paidCount = bills.where((b) => b.isPaid).length;
     final totalCount = bills.length;
 
@@ -573,8 +602,7 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                   onSelected: (value) {
                     if (value == 'edit') showEditBillModal(context, ref, bill);
                     if (value == 'delete') {
-                      confirmDeleteBill(
-                          context, ref, bill, widget.envelopeId);
+                      confirmDeleteBill(context, ref, bill, widget.envelopeId);
                     }
                   },
                   itemBuilder: (context) => [
@@ -593,8 +621,11 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Ionicons.trash_outline,
-                              size: 16, color: Colors.red),
+                          Icon(
+                            Ionicons.trash_outline,
+                            size: 16,
+                            color: Colors.red,
+                          ),
                           SizedBox(width: 8),
                           Text("Delete", style: TextStyle(color: Colors.red)),
                         ],
@@ -611,11 +642,10 @@ class _BillsScreenState extends ConsumerState<BillsScreen>
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: canAfford ? () => _confirmPayment(bill) : null,
-                  icon: Icon(
-                    Ionicons.checkmark_circle_outline,
-                    size: 18.sp,
+                  icon: Icon(Ionicons.checkmark_circle_outline, size: 18.sp),
+                  label: Text(
+                    canAfford ? 'Mark as Paid' : 'Insufficient Budget',
                   ),
-                  label: Text(canAfford ? 'Mark as Paid' : 'Insufficient Budget'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: canAfford
                         ? AppColors.primary

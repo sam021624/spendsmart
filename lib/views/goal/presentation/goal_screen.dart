@@ -21,6 +21,7 @@ class GoalsScreen extends ConsumerStatefulWidget {
 class _GoalsScreenState extends ConsumerState<GoalsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final Set<String> _completionWalletChecksInFlight = {};
 
   @override
   void initState() {
@@ -50,10 +51,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
           indicatorColor: AppColors.primary,
           labelColor: AppColors.primary,
           unselectedLabelColor: Colors.grey,
-          labelStyle: TextStyle(
-            fontSize: 14.sp,
-            fontWeight: FontWeight.w600,
-          ),
+          labelStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600),
           unselectedLabelStyle: TextStyle(
             fontSize: 14.sp,
             fontWeight: FontWeight.normal,
@@ -75,6 +73,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => Center(child: Text("Error: $err")),
         data: (goals) {
+          _ensureCompletionWallets(goals);
           final pendingGoals = goals
               .where((g) => g.currentAmount < g.targetAmount)
               .toList();
@@ -119,6 +118,29 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
         },
       ),
     );
+  }
+
+  void _ensureCompletionWallets(List<GoalModel> goals) {
+    final service = ref.read(goalServiceProvider);
+    if (service == null) return;
+
+    for (final goal in goals) {
+      final needsCompletionWallet =
+          goal.targetAmount > 0 &&
+          goal.currentAmount >= goal.targetAmount &&
+          goal.completedWalletId == null;
+      if (!needsCompletionWallet ||
+          !_completionWalletChecksInFlight.add(goal.id)) {
+        continue;
+      }
+
+      service
+          .ensureCompletedGoalWallet(goal.id)
+          .then(
+            (_) => _completionWalletChecksInFlight.remove(goal.id),
+            onError: (_, __) => _completionWalletChecksInFlight.remove(goal.id),
+          );
+    }
   }
 
   Widget _buildEmptyState({

@@ -279,9 +279,13 @@ class EnvelopeService {
     String classification = 'needs',
     String resetPeriod = 'monthly',
     DateTime? dueDate,
+    bool isRecurringBill = false,
   }) async {
     if (amount <= 0) {
       throw ArgumentError('Budget amount must be greater than zero.');
+    }
+    if (isRecurringBill && dueDate == null) {
+      throw ArgumentError('A recurring bill requires a due date.');
     }
 
     // Server-side validation uses the same formula as the Ready to Assign UI.
@@ -295,6 +299,17 @@ class EnvelopeService {
 
     final userDoc = _firestore.collection('users').doc(uid);
     final docRef = userDoc.collection('envelopes').doc();
+    final recurrenceMetadata = isRecurringBill
+        ? {
+            'isRecurringTemplate': true,
+            'recurrenceActive': true,
+            'recurrenceSeriesId': docRef.id,
+            'recurrenceDay': dueDate!.day,
+            'recurringAmount': amount,
+            'lastRecurringOccurrenceMonth':
+                '${dueDate.year}-${dueDate.month.toString().padLeft(2, '0')}',
+          }
+        : <String, dynamic>{};
 
     await docRef.set({
       'id': docRef.id,
@@ -308,6 +323,7 @@ class EnvelopeService {
       'fundedFromWalletId': null,
       'dueDate': dueDate?.toIso8601String(),
       'createdAt': FieldValue.serverTimestamp(),
+      ...recurrenceMetadata,
     });
 
     await ActivityLogService.log(

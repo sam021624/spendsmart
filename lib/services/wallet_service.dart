@@ -44,6 +44,7 @@ class WalletService {
     required WalletType type,
     required AccountClassification accountClassification,
     required String name,
+    bool includeInBudget = true,
     double? interestRate,
     double? initialBalance,
   }) async {
@@ -73,6 +74,7 @@ class WalletService {
       'accountClassification': accountClassification.name,
       'name': name,
       'balance': startingBalance,
+      'includeInBudget': includeInBudget,
       'createdAt': FieldValue.serverTimestamp(),
     };
 

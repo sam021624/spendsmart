@@ -7,10 +7,9 @@ import { logger } from "firebase-functions/v2";
  * Handles envelope budget rollover based on each envelope's `resetPeriod`.
  *
  * ROLLOVER LOGIC:
- * - Unspent budget carries forward (surplus rolls over)
- * - Overspent budget carries forward as debt (reduces next period's available)
- * - Formula: newRemaining = budgetAmount + previousRemaining
- *   (if previousRemaining was -100, new period starts with budget - 100)
+ * - The ending balance becomes the next period's limit and starting balance.
+ * - For example, ₱1,000 with ₱300 left becomes ₱300 / ₱300.
+ * - A negative ending balance remains a carried debt.
  *
  * Reset periods:
  * - daily: rolls over every day
@@ -84,52 +83,37 @@ export const resetEnvelopes = onSchedule(
 
         const budgetAmount = (data.budgetAmount as number) ?? 0;
         const currentRemaining = (data.remainingAmount as number) ?? 0;
+        const previousRolloverAmount =
+          typeof data.lastRolloverAmount === "number"
+            ? data.lastRolloverAmount
+            : null;
 
-        // ROLLOVER: carry forward the difference
-        // If user underspent (remaining > 0): surplus rolls over
-        // If user overspent (remaining < 0): debt carries forward
-        const carriedOver = currentRemaining - budgetAmount; // How much was left/owed from spending
-        const newRemaining = budgetAmount + carriedOver; // = currentRemaining (but conceptually: fresh budget + carry)
-
-        // Actually, the correct rollover is:
-        // newRemaining = budgetAmount + (currentRemaining)
-        // where currentRemaining is what's left (positive = surplus, negative = debt)
-        // But since remaining IS the leftover, the new period should be:
-        // newRemaining = budgetAmount + surplus (or - debt)
-        // surplus = currentRemaining (what wasn't spent)
-        // So: newRemaining = budgetAmount + currentRemaining
-        // Wait — that doubles the budget. Let me think again.
-        //
-        // At period start: remaining = budget (e.g. 5000)
-        // User spends 3000: remaining = 2000 (surplus of 2000)
-        // User spends 6000: remaining = -1000 (overspent by 1000)
-        //
-        // Rollover means:
-        // - Surplus: next period gets budget + surplus = 5000 + 2000 = 7000
-        // - Overspent: next period gets budget - debt = 5000 - 1000 = 4000
-        //
-        // Formula: newRemaining = budgetAmount + currentRemaining
-        // Wait no — currentRemaining is already the surplus/debt.
-        // If remaining = 2000 and budget = 5000: surplus = 2000
-        // New remaining = 5000 + 2000 = 7000 ✓
-        //
-        // If remaining = -1000 and budget = 5000: debt = 1000
-        // New remaining = 5000 + (-1000) = 4000 ✓
-        //
-        // So the formula IS: newRemaining = budgetAmount + currentRemaining
-
-        const rolledOverRemaining = budgetAmount + currentRemaining;
+        // Repair the exact state written by the former additive formula:
+        // remaining = budget + previous rollover. It duplicated the budget
+        // rather than using the ending balance as the next period's limit.
+        const isLegacyRolloverMismatch =
+          data.lastResetAt != null &&
+          previousRolloverAmount !== null &&
+          Math.abs(
+            currentRemaining - (budgetAmount + previousRolloverAmount),
+          ) < 0.001;
+        const carriedAmount =
+          isLegacyRolloverMismatch && previousRolloverAmount !== null
+            ? previousRolloverAmount
+            : currentRemaining;
 
         batch.update(envDoc.ref, {
-          remainingAmount: rolledOverRemaining,
-          lastResetAt: admin.firestore.FieldValue.serverTimestamp(),
-          lastRolloverAmount: currentRemaining, // Store what was carried for transparency
+          budgetAmount: carriedAmount,
+          remainingAmount: carriedAmount,
+          lastRolloverAt: admin.firestore.FieldValue.serverTimestamp(),
+          lastRolloverAmount: admin.firestore.FieldValue.delete(),
+          lastResetAt: admin.firestore.FieldValue.delete(),
         });
 
         rolloverDetails.push({
           name: data.name as string,
-          carried: currentRemaining,
-          newAvailable: rolledOverRemaining,
+          carried: carriedAmount,
+          newAvailable: carriedAmount,
         });
 
         count++;

@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class EnvelopeModel {
   final String id;
   final String name;
@@ -8,6 +10,11 @@ class EnvelopeModel {
   final String classification; // 'needs' or 'wants'
   final String resetPeriod; // 'daily', 'weekly', 'bi-weekly', 'monthly'
   final DateTime? dueDate;
+  final DateTime createdAt;
+  final bool isRecurringTemplate;
+  final bool isRecurringOccurrence;
+  final bool recurrenceActive;
+  final int? recurrenceDay;
   final bool isPaid;
   final String? fundedFromWalletId; // wallet that funded this envelope
   final String? paidFromWalletId; // wallet used to pay this bill
@@ -25,13 +32,18 @@ class EnvelopeModel {
     this.classification = 'needs',
     this.resetPeriod = 'monthly',
     this.dueDate,
+    DateTime? createdAt,
+    this.isRecurringTemplate = false,
+    this.isRecurringOccurrence = false,
+    this.recurrenceActive = false,
+    this.recurrenceDay,
     this.isPaid = false,
     this.fundedFromWalletId,
     this.paidFromWalletId,
     this.paidWalletTransactionId,
     this.paidAt,
     this.lastRolloverAmount,
-  });
+  }) : createdAt = createdAt ?? DateTime.now();
 
   Map<String, dynamic> toMap() => {
     'id': id,
@@ -43,6 +55,11 @@ class EnvelopeModel {
     'classification': classification,
     'resetPeriod': resetPeriod,
     'dueDate': dueDate?.toIso8601String(),
+    'createdAt': createdAt.toIso8601String(),
+    'isRecurringTemplate': isRecurringTemplate,
+    'isRecurringOccurrence': isRecurringOccurrence,
+    'recurrenceActive': recurrenceActive,
+    'recurrenceDay': recurrenceDay,
     'isPaid': isPaid,
     'fundedFromWalletId': fundedFromWalletId,
     'paidFromWalletId': paidFromWalletId,
@@ -61,13 +78,25 @@ class EnvelopeModel {
     classification: map['classification'] ?? 'needs',
     resetPeriod: map['resetPeriod'] ?? 'monthly',
     isPaid: map['isPaid'] ?? false,
-    dueDate: map['dueDate'] != null ? DateTime.parse(map['dueDate']) : null,
+    dueDate: _asDateTime(map['dueDate']),
+    createdAt: _asDateTime(map['createdAt']),
+    isRecurringTemplate: map['isRecurringTemplate'] ?? false,
+    isRecurringOccurrence: map['isRecurringOccurrence'] ?? false,
+    recurrenceActive: map['recurrenceActive'] ?? false,
+    recurrenceDay: (map['recurrenceDay'] as num?)?.toInt(),
     fundedFromWalletId: map['fundedFromWalletId'],
     paidFromWalletId: map['paidFromWalletId'],
     paidWalletTransactionId: map['paidWalletTransactionId'],
-    paidAt: map['paidAt'] != null ? DateTime.parse(map['paidAt']) : null,
+    paidAt: _asDateTime(map['paidAt']),
     lastRolloverAmount: (map['lastRolloverAmount'] as num?)?.toDouble(),
   );
+
+  static DateTime? _asDateTime(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
 
   @override
   bool operator ==(Object other) =>

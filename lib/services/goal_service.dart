@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import '../models/goal_model.dart';
+import '../models/wallet_model.dart';
+import '../models/wallet_transaction_model.dart';
 
 class GoalService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -55,7 +57,7 @@ class GoalService {
       currentAmount: 0.0,
       deadline: deadline,
       iconCode: iconCode,
-      colorValue: color.value,
+      colorValue: color.toARGB32(),
     );
 
     await docRef.set(newGoal.toMap());
@@ -89,7 +91,7 @@ class GoalService {
       currentAmount: initialAmount,
       deadline: deadline,
       iconCode: iconCode,
-      colorValue: color.value,
+      colorValue: color.toARGB32(),
     );
 
     await docRef.set(newGoal.toMap());
@@ -132,6 +134,218 @@ class GoalService {
           'Saved \u20B1${amount.toStringAsFixed(2)} toward "${goal.title}"',
       metadata: {'goalId': goal.id, 'amount': amount},
     );
+  }
+
+  String _completedGoalWalletName(String goalTitle) {
+    final name = 'Goal: ${goalTitle.trim()}';
+    return name.length <= 50 ? name : name.substring(0, 50);
+  }
+
+  String _completedGoalWalletDescription(String goalTitle) {
+    final description = 'Completed goal: ${goalTitle.trim()}';
+    return description.length <= 200
+        ? description
+        : description.substring(0, 200);
+  }
+
+  /// Updates a goal's saved amount and, exactly once, turns the completed
+  /// amount into a spendable wallet that participates in the budget.
+  String? _updateGoalAndCreateCompletionWallet({
+    required Transaction transaction,
+    required DocumentReference<Map<String, dynamic>> goalRef,
+    required Map<String, dynamic> goalData,
+    required double newCurrentAmount,
+  }) {
+    final targetAmount = ((goalData['targetAmount'] ?? 0.0) as num).toDouble();
+    final rawCompletedWalletId = goalData['completedWalletId'];
+    final completedWalletId =
+        rawCompletedWalletId is String && rawCompletedWalletId.isNotEmpty
+        ? rawCompletedWalletId
+        : null;
+    final goalUpdate = <String, dynamic>{'currentAmount': newCurrentAmount};
+
+    if (targetAmount <= 0 ||
+        newCurrentAmount < targetAmount ||
+        completedWalletId != null) {
+      transaction.update(goalRef, goalUpdate);
+      return null;
+    }
+
+    final goalTitle = goalData['title'] as String? ?? 'Savings goal';
+    final walletRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('wallets')
+        .doc();
+
+    transaction.set(walletRef, {
+      'type': WalletType.other.name,
+      'accountClassification': AccountClassification.debit.name,
+      'name': _completedGoalWalletName(goalTitle),
+      'balance': targetAmount,
+      'includeInBudget': true,
+      'completedGoalId': goalRef.id,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    transaction.set(walletRef.collection('transactions').doc(), {
+      'type': WalletTransactionType.income.name,
+      'amount': targetAmount,
+      'description': _completedGoalWalletDescription(goalTitle),
+      'date': Timestamp.fromDate(DateTime.now()),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    goalUpdate['completedWalletId'] = walletRef.id;
+    goalUpdate['completedAt'] = FieldValue.serverTimestamp();
+    transaction.update(goalRef, goalUpdate);
+    return walletRef.id;
+  }
+
+  /// Creates the spendable budget wallet for a legacy goal that is already
+  /// complete. The completion marker makes this safe to call repeatedly.
+  Future<String?> ensureCompletedGoalWallet(String goalId) async {
+    final goalRef = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('goals')
+        .doc(goalId);
+
+    final completedWalletId = await _firestore.runTransaction<String?>((
+      transaction,
+    ) async {
+      final goalSnapshot = await transaction.get(goalRef);
+      if (!goalSnapshot.exists) {
+        throw Exception('Goal not found.');
+      }
+
+      final goalData = goalSnapshot.data()!;
+      final currentAmount = ((goalData['currentAmount'] ?? 0.0) as num)
+          .toDouble();
+      final targetAmount = ((goalData['targetAmount'] ?? 0.0) as num)
+          .toDouble();
+      final existingWalletId = goalData['completedWalletId'] as String?;
+      if (currentAmount < targetAmount ||
+          targetAmount <= 0 ||
+          (existingWalletId != null && existingWalletId.isNotEmpty)) {
+        return null;
+      }
+
+      return _updateGoalAndCreateCompletionWallet(
+        transaction: transaction,
+        goalRef: goalRef,
+        goalData: goalData,
+        newCurrentAmount: currentAmount,
+      );
+    });
+
+    if (completedWalletId != null) {
+      await ActivityLogService.log(
+        type: ActivityType.walletCreated,
+        description: 'Created spendable wallet for completed goal',
+        metadata: {'goalId': goalId, 'walletId': completedWalletId},
+      );
+    }
+    return completedWalletId;
+  }
+
+  /// Atomically moves funds from a budget wallet into a goal. If this is the
+  /// final contribution, the completed amount is created as a spendable wallet.
+  Future<void> contributeFromWallet({
+    required GoalModel goal,
+    required String walletId,
+    required String walletName,
+    required double amount,
+  }) async {
+    if (amount < 0.01 || (amount * 100).round() / 100 != amount) {
+      throw ArgumentError('Goal contribution must be at least ₱0.01.');
+    }
+
+    final userRef = _firestore.collection('users').doc(uid);
+    final goalRef = userRef.collection('goals').doc(goal.id);
+    final sourceWalletRef = userRef.collection('wallets').doc(walletId);
+    final sourceTransactionRef = sourceWalletRef
+        .collection('transactions')
+        .doc();
+    final contributionRef = goalRef.collection('contributions').doc();
+
+    final completedWalletId = await _firestore.runTransaction<String?>((
+      transaction,
+    ) async {
+      final goalSnapshot = await transaction.get(goalRef);
+      final sourceWalletSnapshot = await transaction.get(sourceWalletRef);
+      if (!goalSnapshot.exists) {
+        throw Exception('Goal not found.');
+      }
+      if (!sourceWalletSnapshot.exists) {
+        throw Exception('Source wallet not found.');
+      }
+
+      final goalData = goalSnapshot.data()!;
+      final sourceWalletData = sourceWalletSnapshot.data()!;
+      final currentAmount = ((goalData['currentAmount'] ?? 0.0) as num)
+          .toDouble();
+      final targetAmount = ((goalData['targetAmount'] ?? 0.0) as num)
+          .toDouble();
+      final remainingAmount = targetAmount - currentAmount;
+      if (remainingAmount < 0.01 || amount > remainingAmount) {
+        throw ArgumentError('Contribution exceeds the amount remaining.');
+      }
+
+      final accountClassification =
+          (sourceWalletData['accountClassification'] as String? ?? 'debit')
+              .toLowerCase()
+              .replaceAll(RegExp(r'[\s-]+'), '_');
+      final isDebit =
+          accountClassification == 'debit' ||
+          accountClassification == 'debit_account' ||
+          accountClassification == 'debitaccount';
+      if (!isDebit || sourceWalletData['includeInBudget'] == false) {
+        throw ArgumentError(
+          'Savings must come from a budget-included debit wallet.',
+        );
+      }
+
+      final walletBalance = ((sourceWalletData['balance'] ?? 0.0) as num)
+          .toDouble();
+      if (amount > walletBalance) {
+        throw ArgumentError('Contribution exceeds the wallet balance.');
+      }
+
+      final createdWalletId = _updateGoalAndCreateCompletionWallet(
+        transaction: transaction,
+        goalRef: goalRef,
+        goalData: goalData,
+        newCurrentAmount: currentAmount + amount,
+      );
+      transaction.update(sourceWalletRef, {'balance': walletBalance - amount});
+      transaction.set(sourceTransactionRef, {
+        'type': WalletTransactionType.expense.name,
+        'amount': amount,
+        'description': 'Savings: ${goal.title}',
+        'date': Timestamp.fromDate(DateTime.now()),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      transaction.set(contributionRef, {
+        'amount': amount,
+        'walletId': walletId,
+        'walletName': walletName,
+        'date': FieldValue.serverTimestamp(),
+      });
+      return createdWalletId;
+    });
+
+    await ActivityLogService.log(
+      type: ActivityType.goalAllocated,
+      description: 'Saved ₱${amount.toStringAsFixed(2)} toward "${goal.title}"',
+      metadata: {'goalId': goal.id, 'amount': amount, 'walletId': walletId},
+    );
+    if (completedWalletId != null) {
+      await ActivityLogService.log(
+        type: ActivityType.walletCreated,
+        description: 'Created spendable wallet for "${goal.title}"',
+        metadata: {'goalId': goal.id, 'walletId': completedWalletId},
+      );
+    }
   }
 
   Future<void> updateGoal({
@@ -236,11 +450,11 @@ class GoalService {
         .doc(goal.id)
         .collection('contributions')
         .add({
-      'amount': amountToAllocate,
-      'walletId': null,
-      'walletName': 'Savings Vault',
-      'date': FieldValue.serverTimestamp(),
-    });
+          'amount': amountToAllocate,
+          'walletId': null,
+          'walletName': 'Savings Vault',
+          'date': FieldValue.serverTimestamp(),
+        });
 
     await ActivityLogService.log(
       type: ActivityType.goalAllocated,
@@ -260,11 +474,13 @@ class GoalService {
         .collection('contributions')
         .orderBy('date', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map((doc) {
-              final data = doc.data();
-              data['id'] = doc.id;
-              return data;
-            }).toList());
+        .map(
+          (snap) => snap.docs.map((doc) {
+            final data = doc.data();
+            data['id'] = doc.id;
+            return data;
+          }).toList(),
+        );
   }
 
   /// Removes a specific contribution from a goal.
@@ -298,8 +514,8 @@ class GoalService {
 
         if (!goalSnap.exists) throw Exception('Goal not found.');
 
-        final currentAmount =
-            (goalSnap.data()?['currentAmount'] ?? 0.0).toDouble();
+        final currentAmount = (goalSnap.data()?['currentAmount'] ?? 0.0)
+            .toDouble();
         final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
 
         // All writes after reads
@@ -307,8 +523,8 @@ class GoalService {
         transaction.delete(contribRef);
 
         if (walletSnap.exists) {
-          final walletBalance =
-              (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+          final walletBalance = (walletSnap.data()?['balance'] ?? 0.0)
+              .toDouble();
           transaction.update(walletRef, {'balance': walletBalance + amount});
           transaction.set(txRef, {
             'type': 'income',
@@ -325,8 +541,8 @@ class GoalService {
         final goalSnap = await transaction.get(goalRef);
         if (!goalSnap.exists) throw Exception('Goal not found.');
 
-        final currentAmount =
-            (goalSnap.data()?['currentAmount'] ?? 0.0).toDouble();
+        final currentAmount = (goalSnap.data()?['currentAmount'] ?? 0.0)
+            .toDouble();
         final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
 
         transaction.update(goalRef, {'currentAmount': newAmount});
@@ -361,9 +577,7 @@ class GoalService {
             .doc(walletId);
 
         // We can't read inside a batch, so we'll use FieldValue.increment
-        batch.update(walletRef, {
-          'balance': FieldValue.increment(amount),
-        });
+        batch.update(walletRef, {'balance': FieldValue.increment(amount)});
 
         // Add a refund transaction to the wallet
         final txRef = walletRef.collection('transactions').doc();

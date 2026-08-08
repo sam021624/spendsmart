@@ -8,6 +8,7 @@ class GoalModel {
   final String? deadline;
   final int iconCode;
   final int colorValue;
+  final String? completedWalletId;
 
   GoalModel({
     required this.id,
@@ -17,6 +18,7 @@ class GoalModel {
     this.deadline,
     required this.iconCode,
     required this.colorValue,
+    this.completedWalletId,
   });
 
   bool get hasDeadline =>
@@ -40,11 +42,15 @@ class GoalModel {
       title: map['title'] ?? '',
       currentAmount: (map['currentAmount'] ?? 0).toDouble(),
       targetAmount: (map['targetAmount'] ?? 0).toDouble(),
-      deadline: (rawDeadline == null || rawDeadline.isEmpty || rawDeadline == 'No deadline')
+      deadline:
+          (rawDeadline == null ||
+              rawDeadline.isEmpty ||
+              rawDeadline == 'No deadline')
           ? null
           : rawDeadline,
       iconCode: map['iconCode'] ?? 0xe0b0,
       colorValue: map['colorValue'] ?? 0xFF008080,
+      completedWalletId: map['completedWalletId'] as String?,
     );
   }
 }

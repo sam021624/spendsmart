@@ -8,6 +8,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/date_formatter.dart';
+import 'package:spendsmart/common/widgets/month_filter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -28,11 +29,14 @@ class PlanBillsScreen extends ConsumerStatefulWidget {
 class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  late DateTime _selectedMonth;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    final now = DateTime.now();
+    _selectedMonth = DateTime(now.year, now.month);
   }
 
   @override
@@ -41,10 +45,29 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
     super.dispose();
   }
 
+  Future<void> _selectMonth() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedMonth,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+      helpText: 'Select Bill Month',
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedMonth = DateTime(picked.year, picked.month));
+    }
+  }
+
+  bool _isInSelectedMonth(DateTime date) {
+    return date.year == _selectedMonth.year &&
+        date.month == _selectedMonth.month;
+  }
+
   void _showCreateBillEnvelopeModal() {
     final amountController = TextEditingController();
     final nameController = TextEditingController();
     DateTime? selectedDueDate;
+    var isRecurringBill = false;
 
     showModalBottomSheet(
       context: context,
@@ -158,13 +181,45 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     ),
                     SizedBox(height: 16.h),
 
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(16.r),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        secondary: Icon(
+                          Ionicons.repeat_outline,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                        title: const WidgetText(
+                          text: 'Repeat monthly',
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        subtitle: const WidgetText(
+                          text:
+                              'Create a new bill every month on the due date.',
+                          fontSize: 11,
+                          textColor: Colors.grey,
+                        ),
+                        value: isRecurringBill,
+                        activeThumbColor: AppColors.white,
+                        onChanged: (value) =>
+                            setModalState(() => isRecurringBill = value),
+                      ),
+                    ),
+                    SizedBox(height: 8.h),
+
                     // Due date picker
                     GestureDetector(
                       onTap: () async {
                         final picked = await showDatePicker(
                           context: context,
                           initialDate: selectedDueDate ?? DateTime.now(),
-                          firstDate: DateTime.now(),
+                          firstDate: DateTime(2020),
                           lastDate: DateTime(2030),
                           helpText: 'Select Due Date',
                         );
@@ -217,7 +272,8 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       text: 'Create Bill',
                       onPressed:
                           (nameController.text.trim().isEmpty ||
-                              amountController.text.isEmpty)
+                              amountController.text.isEmpty ||
+                              (isRecurringBill && selectedDueDate == null))
                           ? null
                           : () async {
                               final amount = CurrencyInputFormatter.parse(
@@ -247,6 +303,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                                   classification: 'needs',
                                   resetPeriod: 'monthly',
                                   dueDate: selectedDueDate,
+                                  isRecurringBill: isRecurringBill,
                                 );
                                 if (context.mounted) Navigator.pop(context);
                               }
@@ -355,56 +412,56 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                         spacing: 8.w,
                         runSpacing: 8.h,
                         children: budgetWallets.map((wallet) {
-                        final isSelected = selectedWallet?.id == wallet.id;
-                        return GestureDetector(
-                          onTap: () =>
-                              setModalState(() => selectedWallet = wallet),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 12.w,
-                              vertical: 8.h,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Theme.of(
-                                      context,
-                                    ).colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12.r),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : Colors.transparent,
-                                width: 1.5,
+                          final isSelected = selectedWallet?.id == wallet.id;
+                          return GestureDetector(
+                            onTap: () =>
+                                setModalState(() => selectedWallet = wallet),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 12.w,
+                                vertical: 8.h,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Ionicons.wallet_outline,
-                                  size: 18.sp,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? AppColors.primary.withValues(alpha: 0.15)
+                                    : Theme.of(
+                                        context,
+                                      ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12.r),
+                                border: Border.all(
                                   color: isSelected
                                       ? AppColors.primary
-                                      : Colors.grey,
+                                      : Colors.transparent,
+                                  width: 1.5,
                                 ),
-                                SizedBox(width: 6.w),
-                                WidgetText(
-                                  text: wallet.name,
-                                  fontSize: 12.sp,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  textColor: isSelected
-                                      ? AppColors.primary
-                                      : null,
-                                ),
-                              ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Ionicons.wallet_outline,
+                                    size: 18.sp,
+                                    color: isSelected
+                                        ? AppColors.primary
+                                        : Colors.grey,
+                                  ),
+                                  SizedBox(width: 6.w),
+                                  WidgetText(
+                                    text: wallet.name,
+                                    fontSize: 12.sp,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    textColor: isSelected
+                                        ? AppColors.primary
+                                        : null,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      }).toList(),
-                    );
+                          );
+                        }).toList(),
+                      );
                     },
                     loading: () => const CircularProgressIndicator(),
                     error: (_, __) =>
@@ -585,7 +642,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: selectedDueDate ?? DateTime.now(),
-                        firstDate: DateTime.now(),
+                        firstDate: DateTime(2020),
                         lastDate: DateTime(2030),
                         helpText: 'Select Due Date',
                       );
@@ -727,13 +784,17 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (envelopes) {
-          final billEnvelopes = envelopes
-              .where((e) => e.type == 'bill')
+          final allBillEnvelopes = envelopes
+              .where((envelope) => envelope.type == 'bill')
               .toList();
 
-          if (billEnvelopes.isEmpty) {
+          if (allBillEnvelopes.isEmpty) {
             return _buildEmptyState();
           }
+
+          final billEnvelopes = allBillEnvelopes
+              .where((envelope) => _isInSelectedMonth(envelope.createdAt))
+              .toList();
 
           // Pending: still has remaining budget (not yet paid)
           final pendingBills = billEnvelopes
@@ -747,6 +808,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
 
           return Column(
             children: [
+              MonthFilter(selectedMonth: _selectedMonth, onTap: _selectMonth),
               // Ready to Assign summary
               Container(
                 margin: EdgeInsets.fromLTRB(16.w, 16.w, 16.w, 8.w),
