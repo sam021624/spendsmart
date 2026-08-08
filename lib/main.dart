@@ -9,6 +9,8 @@ import 'package:spendsmart/app/themes/app_theme.dart';
 import 'package:spendsmart/firebase_options.dart';
 import 'package:spendsmart/providers/theme_provider.dart';
 import 'package:spendsmart/services/notification_service.dart';
+import 'package:spendsmart/common/widgets/idle_timeout_guard.dart';
+import 'package:spendsmart/views/auth/sign_in/presentation/sign_in_screen.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
 import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
@@ -22,8 +24,21 @@ Future<void> main() async {
   runApp(const ProviderScope(child: SpendSmart()));
 }
 
+final _navigatorKey = GlobalKey<NavigatorState>();
+
 class SpendSmart extends ConsumerWidget {
   const SpendSmart({super.key});
+
+  Future<void> _signOutAfterInactivity(WidgetRef ref) async {
+    try {
+      await ref.read(authServiceProvider).signOut();
+    } finally {
+      _navigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const SignInScreen()),
+        (route) => false,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -36,6 +51,7 @@ class SpendSmart extends ConsumerWidget {
       builder: (context, child) {
         return ToastificationWrapper(
           child: MaterialApp(
+            navigatorKey: _navigatorKey,
             title: 'SpendSmart',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme(),
@@ -45,7 +61,10 @@ class SpendSmart extends ConsumerWidget {
               child: authState.when(
                 data: (user) {
                   if (user != null) {
-                    return const _AuthenticatedRouter();
+                    return IdleTimeoutGuard(
+                      onTimeout: () => _signOutAfterInactivity(ref),
+                      child: const _AuthenticatedRouter(),
+                    );
                   }
                   return const OnboardingScreen();
                 },
@@ -85,9 +104,8 @@ class _AuthenticatedRouter extends ConsumerWidget {
         }
         return const SubscriptionInfoScreen();
       },
-      loading: () => const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      ),
+      loading: () =>
+          const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (err, stack) => const NavigationScreen(),
     );
   }
