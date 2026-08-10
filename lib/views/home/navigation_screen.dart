@@ -4,7 +4,9 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/models/trial_warning_config.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/providers/trial_warning_config_provider.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/home/trial_expired_gate.dart';
@@ -81,6 +83,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     }
 
     final user = userAsync.value;
+    final trialWarningConfig =
+        ref.watch(trialWarningConfigProvider).value ??
+        const TrialWarningConfig();
 
     if (user != null && user.isTrialExpired) {
       return const TrialExpiredGate();
@@ -88,7 +93,10 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
     final trialDaysLeft = user?.trialDaysLeft ?? 0;
     final showTrialBanner =
-        user != null && user.isTrialActive && trialDaysLeft <= 7;
+        user != null &&
+        user.isTrialActive &&
+        trialWarningConfig.isActive &&
+        trialWarningConfig.warningDays.contains(trialDaysLeft);
 
     return Scaffold(
       body: Column(
@@ -98,7 +106,10 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
               onTap: () => handleGoPremium(context),
               child: Container(
                 width: double.infinity,
-                color: Colors.amber.shade700,
+                color: _colorFromHex(
+                  trialWarningConfig.backgroundColorHex,
+                  Colors.amber.shade700,
+                ),
                 padding: EdgeInsets.symmetric(vertical: 6.h, horizontal: 16.w),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -106,15 +117,26 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
                     Icon(
                       Ionicons.time_outline,
                       size: 12.sp,
-                      color: Colors.white,
+                      color: _colorFromHex(
+                        trialWarningConfig.textColorHex,
+                        Colors.white,
+                      ),
                     ),
                     SizedBox(width: 6.w),
-                    WidgetText(
-                      text:
-                          "$trialDaysLeft day${trialDaysLeft == 1 ? '' : 's'} left in trial — Upgrade now",
-                      fontSize: 11.sp,
-                      textColor: Colors.white,
-                      fontWeight: FontWeight.bold,
+                    Flexible(
+                      child: WidgetText(
+                        text: _trialWarningText(
+                          trialWarningConfig,
+                          trialDaysLeft,
+                        ),
+                        fontSize: 11.sp,
+                        textColor: _colorFromHex(
+                          trialWarningConfig.textColorHex,
+                          Colors.white,
+                        ),
+                        fontWeight: FontWeight.bold,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ],
                 ),
@@ -144,6 +166,24 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
         ),
       ),
     );
+  }
+
+  String _trialWarningText(TrialWarningConfig config, int daysLeft) {
+    final fallback =
+        '$daysLeft day${daysLeft == 1 ? '' : 's'} left in trial — Upgrade now';
+    final message = config.warningText.trim().isEmpty
+        ? fallback
+        : config.warningText.trim();
+    return message
+        .replaceAll('{{daysLeft}}', daysLeft.toString())
+        .replaceAll('{daysLeft}', daysLeft.toString());
+  }
+
+  Color _colorFromHex(String value, Color fallback) {
+    final normalized = value.trim().replaceFirst('#', '');
+    final colorValue = normalized.length == 6 ? 'FF$normalized' : normalized;
+    final parsedValue = int.tryParse(colorValue, radix: 16);
+    return parsedValue == null ? fallback : Color(parsedValue);
   }
 
   Widget _navItem(IconData icon, IconData activeIcon, String label, int index) {

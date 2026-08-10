@@ -51,6 +51,7 @@ class UserModel {
   final String? ubpBankName;
   final DateTime? ubpLinkedAt;
   final DateTime? ubpLastSyncedAt;
+
   /// Whether UBP transactions participate in envelope budgeting.
   /// false (default) = record-only; true = categorizing deducts from envelopes.
   final bool ubpIncludeInBudget;
@@ -112,8 +113,11 @@ class UserModel {
 
   int get trialDaysLeft {
     if (trialExpiry == null) return 0;
-    final diff = trialExpiry!.difference(DateTime.now()).inDays;
-    return diff < 0 ? 0 : diff;
+    final millisecondsLeft = trialExpiry!
+        .difference(DateTime.now())
+        .inMilliseconds;
+    if (millisecondsLeft <= 0) return 0;
+    return (millisecondsLeft / Duration.millisecondsPerDay).ceil();
   }
 
   /// Any bank account is linked (UnionBank)
