@@ -126,9 +126,7 @@ class _GoalsScreenState extends ConsumerState<GoalsScreen>
 
     for (final goal in goals) {
       final needsCompletionWallet =
-          goal.targetAmount > 0 &&
-          goal.currentAmount >= goal.targetAmount &&
-          goal.completedWalletId == null;
+          goal.targetAmount > 0 && goal.currentAmount >= goal.targetAmount;
       if (!needsCompletionWallet ||
           !_completionWalletChecksInFlight.add(goal.id)) {
         continue;

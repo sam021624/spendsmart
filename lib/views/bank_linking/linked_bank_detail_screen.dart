@@ -400,7 +400,9 @@ class _LinkedBankDetailScreenState
   Future<void> _showTransactionEnvelopePicker(
     Map<String, dynamic> transaction,
   ) async {
-    if (transaction['type'] != 'debit') return;
+    if (transaction['isRecordOnly'] == true || transaction['type'] != 'debit') {
+      return;
+    }
 
     final linkedBanks = ref.read(linkedBanksStreamProvider).value ?? [];
     final currentBank = linkedBanks
@@ -1329,11 +1331,12 @@ class _LinkedBankDetailScreenState
         currentBank?.includeInBudget ??
         widget.bank.includeInBudget;
     final filteredTransactions = _transactions.where((transaction) {
+      final isRecordOnly = transaction['isRecordOnly'] == true;
       final isCategorized = transaction['isCategorized'] == true;
       return switch (_transactionFilter) {
         _BankTransactionFilter.all => true,
-        _BankTransactionFilter.categorized => isCategorized,
-        _BankTransactionFilter.uncategorized => !isCategorized,
+        _BankTransactionFilter.categorized => !isRecordOnly && isCategorized,
+        _BankTransactionFilter.uncategorized => !isRecordOnly && !isCategorized,
       };
     }).toList();
 
@@ -1443,7 +1446,9 @@ class _LinkedBankDetailScreenState
                           ),
                           SizedBox(height: 8.h),
                           WidgetText(
-                            text: widget.bank.accountNumber,
+                            text: widget.bank.accountNumber.length > 4
+                                ? '••••${widget.bank.accountNumber.substring(widget.bank.accountNumber.length - 4)}'
+                                : widget.bank.accountNumber,
                             fontSize: 12.sp,
                             textColor: Colors.white70,
                           ),
@@ -1602,8 +1607,9 @@ class _LinkedBankDetailScreenState
                       ...List.generate(filteredTransactions.length, (index) {
                         final tx = filteredTransactions[index];
                         final isDebit = tx['type'] == 'debit';
+                        final isRecordOnly = tx['isRecordOnly'] == true;
                         return GestureDetector(
-                          onTap: isDebit
+                          onTap: isDebit && !isRecordOnly
                               ? () => _showTransactionEnvelopePicker(tx)
                               : null,
                           child: _buildTransactionTile(tx),
@@ -1633,6 +1639,7 @@ class _LinkedBankDetailScreenState
     final amount = (tx['amount'] as num).toDouble();
     final description = tx['description'] as String? ?? 'Transaction';
     final counterparty = tx['counterparty'] as String? ?? '';
+    final isRecordOnly = tx['isRecordOnly'] == true;
     final isCategorized = tx['isCategorized'] == true;
     final envelopeName = tx['envelopeName'] as String?;
 
@@ -1674,7 +1681,7 @@ class _LinkedBankDetailScreenState
                     fontSize: 11.sp,
                     textColor: Colors.grey,
                   ),
-                if (isDebit) ...[
+                if (isDebit && !isRecordOnly) ...[
                   SizedBox(height: 4.h),
                   Row(
                     children: [

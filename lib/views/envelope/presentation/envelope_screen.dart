@@ -13,7 +13,7 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
-import 'package:spendsmart/views/bills/presentation/bills_screen.dart';
+import 'package:spendsmart/views/plan/presentation/plan_bills_screen.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_detail_screen.dart';
 import 'package:spendsmart/views/notifications/notifications_screen.dart';
 import 'package:spendsmart/views/envelope/widgets/budget_modal.dart';
@@ -630,7 +630,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
     return InkWell(
       onTap: () {
         if (envelope.type == 'bill') {
-          context.navigateTo(BillsScreen(envelopeId: envelope.id));
+          context.navigateTo(const PlanBillsScreen());
         } else {
           context.navigateTo(EnvelopeDetailScreen(envelope: envelope));
         }

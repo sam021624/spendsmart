@@ -83,6 +83,9 @@ class ProfileService {
     try {
       await FirebaseFirestore.instance.collection('users').doc(uid).update({
         'scheduledDeletionDate': FieldValue.delete(),
+        'deletionClaimId': FieldValue.delete(),
+        'deletionClaimedAt': FieldValue.delete(),
+        'deletionCancelledAt': FieldValue.serverTimestamp(),
       });
 
       if (context.mounted) {
@@ -207,9 +210,7 @@ class ProfileService {
     if (username != null) {
       final trimmed = username.trim();
       if (trimmed.length < 2 || trimmed.length > 30) {
-        throw ArgumentError(
-          'Username must be between 2 and 30 characters.',
-        );
+        throw ArgumentError('Username must be between 2 and 30 characters.');
       }
       updates['username'] = trimmed;
     }
@@ -251,7 +252,9 @@ class ProfileService {
           .collection('wallets')
           .get();
       for (var walletDoc in walletDocs.docs) {
-        final txSnap = await walletDoc.reference.collection('transactions').get();
+        final txSnap = await walletDoc.reference
+            .collection('transactions')
+            .get();
         for (var tx in txSnap.docs) {
           await tx.reference.delete();
         }
@@ -264,7 +267,9 @@ class ProfileService {
           .collection('goals')
           .get();
       for (var goalDoc in goalDocs.docs) {
-        final contribSnap = await goalDoc.reference.collection('contributions').get();
+        final contribSnap = await goalDoc.reference
+            .collection('contributions')
+            .get();
         for (var contrib in contribSnap.docs) {
           await contrib.reference.delete();
         }

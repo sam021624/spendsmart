@@ -1,5 +1,4 @@
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -193,32 +192,6 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   if (_formKey.currentState!.validate()) {
                     setState(() => _isSending = true);
                     try {
-                      // Check if email already exists before sending OTP
-                      try {
-                        await FirebaseAuth.instance
-                            .createUserWithEmailAndPassword(
-                              email: emailController.text.trim(),
-                              password: '___check___',
-                            );
-                        // If it somehow succeeds, delete immediately (shouldn't happen with dummy password)
-                        await FirebaseAuth.instance.currentUser?.delete();
-                      } on FirebaseAuthException catch (e) {
-                        if (e.code == 'email-already-in-use') {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  "This email is already registered. Please sign in instead.",
-                                ),
-                              ),
-                            );
-                          }
-                          setState(() => _isSending = false);
-                          return;
-                        }
-                        // Other errors (weak-password etc.) are fine — email is available
-                      }
-
                       final callable = FirebaseFunctions.instance.httpsCallable(
                         'sendOtp',
                       );
@@ -226,7 +199,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                         'email': emailController.text.trim(),
                       });
                       if (!mounted) return;
-                      context.navigateTo(
+                      this.context.navigateTo(
                         OtpScreen(
                           email: emailController.text.trim(),
                           password: passwordController.text.trim(),
@@ -236,7 +209,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                       );
                     } catch (e) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           const SnackBar(
                             content: Text("Failed to send code. Try again."),
                           ),

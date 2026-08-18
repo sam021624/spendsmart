@@ -558,11 +558,6 @@ class WalletService {
               ((envelopeSnapshot.data()?['remainingAmount'] ?? 0.0) as num)
                   .toDouble();
           final revisedRemaining = remainingAmount + previousAmount - amount;
-          if (revisedRemaining < 0) {
-            throw ArgumentError(
-              'Updated amount exceeds the available envelope balance.',
-            );
-          }
           transaction.update(envelopeRef, {
             'remainingAmount': revisedRemaining,
           });

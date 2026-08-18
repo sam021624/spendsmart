@@ -709,82 +709,223 @@ class EnvelopeService {
     }
   }
 
-  /// Updates an existing transaction's productName and/or amount.
-  /// Adjusts the envelope's remainingAmount by the difference.
-  /// Also adjusts the linked wallet balance and wallet transaction if present.
+  /// Updates a local envelope expense and all of its persisted links atomically.
   Future<void> updateTransaction({
     required String transactionId,
     required String envelopeId,
-    required double oldAmount,
-    required double newAmount,
-    required String newProductName,
+    required String walletId,
+    required String walletName,
+    required double amount,
+    required String productName,
+    required DateTime date,
   }) async {
+    final description = productName.trim();
+    if (!amount.isFinite || amount < 0.01 || amount > 9999999.99) {
+      throw ArgumentError(
+        'Expense amount must be between ₱0.01 and ₱9,999,999.99.',
+      );
+    }
+    if (description.isEmpty || description.length > 200) {
+      throw ArgumentError(
+        'Expense description must be between 1 and 200 characters.',
+      );
+    }
+    if (date.isAfter(DateTime.now())) {
+      throw ArgumentError('Expense date cannot be in the future.');
+    }
+
     final userDoc = _firestore.collection('users').doc(uid);
-    final envelopeDoc = userDoc.collection('envelopes').doc(envelopeId);
-    final transactionDoc = userDoc
+    final rootTransactionRef = userDoc
         .collection('transactions')
         .doc(transactionId);
+    final targetEnvelopeRef = userDoc.collection('envelopes').doc(envelopeId);
+    final targetWalletRef = userDoc.collection('wallets').doc(walletId);
 
     await _firestore.runTransaction((transaction) async {
-      // --- All reads first ---
-      final envSnapshot = await transaction.get(envelopeDoc);
-      if (!envSnapshot.exists) throw Exception("Envelope not found!");
-
-      final txSnapshot = await transaction.get(transactionDoc);
-      if (!txSnapshot.exists) throw Exception("Transaction not found!");
-
-      final txData = txSnapshot.data()!;
-      final walletId = txData['walletId'] as String?;
-      final walletTransactionId = txData['walletTransactionId'] as String?;
-
-      DocumentSnapshot<Map<String, dynamic>>? walletSnapshot;
-      DocumentReference<Map<String, dynamic>>? walletRef;
-      DocumentSnapshot<Map<String, dynamic>>? walletTxSnapshot;
-      DocumentReference<Map<String, dynamic>>? walletTxRef;
-
-      if (walletId != null && walletId.isNotEmpty) {
-        walletRef = userDoc.collection('wallets').doc(walletId);
-        walletSnapshot = await transaction.get(walletRef);
-
-        if (walletTransactionId != null && walletTransactionId.isNotEmpty) {
-          walletTxRef = walletRef
-              .collection('transactions')
-              .doc(walletTransactionId);
-          walletTxSnapshot = await transaction.get(walletTxRef);
-        }
+      // Read the root first; every old value is derived from this persisted record.
+      final rootSnapshot = await transaction.get(rootTransactionRef);
+      if (!rootSnapshot.exists) throw ArgumentError('Transaction not found.');
+      final root = rootSnapshot.data()!;
+      final oldEnvelopeId = root['envelopeId'] as String?;
+      final oldWalletId = root['walletId'] as String?;
+      final oldWalletTransactionId = root['walletTransactionId'] as String?;
+      final oldAmount = (root['amount'] as num?)?.toDouble();
+      final isBankLinked =
+          root['source'] == 'bank' ||
+          root['linkedBankId'] != null ||
+          root['linkedBankTransactionId'] != null;
+      if (root['type'] != 'expense' ||
+          isBankLinked ||
+          oldEnvelopeId == null ||
+          oldEnvelopeId.isEmpty ||
+          oldWalletId == null ||
+          oldWalletId.isEmpty ||
+          oldWalletTransactionId == null ||
+          oldWalletTransactionId.isEmpty ||
+          oldAmount == null ||
+          !oldAmount.isFinite ||
+          oldAmount < 0.01) {
+        throw ArgumentError(
+          'Only local envelope expenses with an account link can be edited.',
+        );
       }
 
-      // --- All writes after reads ---
-      final currentRemaining = (envSnapshot.data()?['remainingAmount'] ?? 0.0)
+      final oldEnvelopeRef = userDoc.collection('envelopes').doc(oldEnvelopeId);
+      final oldWalletRef = userDoc.collection('wallets').doc(oldWalletId);
+      final oldWalletTransactionRef = oldWalletRef
+          .collection('transactions')
+          .doc(oldWalletTransactionId);
+
+      // All reads occur before writes, including duplicate targets when unchanged.
+      final oldEnvelopeSnapshot = await transaction.get(oldEnvelopeRef);
+      final targetEnvelopeSnapshot = oldEnvelopeId == envelopeId
+          ? oldEnvelopeSnapshot
+          : await transaction.get(targetEnvelopeRef);
+      final oldWalletSnapshot = await transaction.get(oldWalletRef);
+      final targetWalletSnapshot = oldWalletId == walletId
+          ? oldWalletSnapshot
+          : await transaction.get(targetWalletRef);
+      final oldWalletTransactionSnapshot = await transaction.get(
+        oldWalletTransactionRef,
+      );
+
+      if (!oldEnvelopeSnapshot.exists || !targetEnvelopeSnapshot.exists) {
+        throw ArgumentError('Envelope not found.');
+      }
+      if (!oldWalletSnapshot.exists || !targetWalletSnapshot.exists) {
+        throw ArgumentError('Wallet not found.');
+      }
+      if (!oldWalletTransactionSnapshot.exists) {
+        throw ArgumentError(
+          'This transaction is missing its account record and cannot be edited.',
+        );
+      }
+
+      final oldWalletTransaction = oldWalletTransactionSnapshot.data()!;
+      if (oldWalletTransaction['type'] != 'expense' ||
+          oldWalletTransaction['operationType'] != 'envelopeExpense' ||
+          oldWalletTransaction['rootTransactionId'] != transactionId) {
+        throw ArgumentError(
+          'This transaction is not a local envelope expense.',
+        );
+      }
+
+      final targetEnvelope = targetEnvelopeSnapshot.data()!;
+      final targetWallet = targetWalletSnapshot.data()!;
+      if ((targetEnvelope['type'] ?? 'spending') == 'bill') {
+        throw ArgumentError(
+          'Bill envelopes cannot be selected for an expense.',
+        );
+      }
+      if (targetWallet['includeInBudget'] == false) {
+        throw ArgumentError('Select a wallet that is included in your budget.');
+      }
+
+      final oldEnvelopeRemaining =
+          ((oldEnvelopeSnapshot.data()?['remainingAmount'] ?? 0.0) as num)
+              .toDouble();
+      final targetEnvelopeRemaining =
+          ((targetEnvelope['remainingAmount'] ?? 0.0) as num).toDouble();
+      final oldWalletBalance =
+          ((oldWalletSnapshot.data()?['balance'] ?? 0.0) as num).toDouble();
+      final targetWalletBalance = ((targetWallet['balance'] ?? 0.0) as num)
           .toDouble();
-      final newRemaining = currentRemaining + oldAmount - newAmount;
-
-      transaction.update(envelopeDoc, {'remainingAmount': newRemaining});
-
-      transaction.update(transactionDoc, {
-        'amount': newAmount,
-        'productName': newProductName,
-      });
-
-      // Adjust the linked wallet balance and wallet transaction
-      if (walletRef != null &&
-          walletSnapshot != null &&
-          walletSnapshot.exists) {
-        final walletBalance = (walletSnapshot.data()?['balance'] ?? 0.0)
-            .toDouble();
-        final difference = newAmount - oldAmount;
-        transaction.update(walletRef, {'balance': walletBalance - difference});
-
-        // Update the wallet sub-transaction amount
-        if (walletTxRef != null &&
-            walletTxSnapshot != null &&
-            walletTxSnapshot.exists) {
-          transaction.update(walletTxRef, {
-            'amount': newAmount,
-            'description': newProductName,
-          });
-        }
+      if (!oldEnvelopeRemaining.isFinite || !targetEnvelopeRemaining.isFinite) {
+        throw StateError('An envelope has an invalid remaining balance.');
       }
+      if (!oldWalletBalance.isFinite ||
+          oldWalletBalance < 0 ||
+          !targetWalletBalance.isFinite ||
+          targetWalletBalance < 0) {
+        throw StateError('A selected wallet has an invalid balance.');
+      }
+
+      final sameEnvelope = oldEnvelopeId == envelopeId;
+      final sameWallet = oldWalletId == walletId;
+      final updatedOldEnvelope = oldEnvelopeRemaining + oldAmount;
+      final updatedTargetEnvelope = targetEnvelopeRemaining - amount;
+      final updatedOldWallet = oldWalletBalance + oldAmount;
+      final updatedTargetWallet = targetWalletBalance - amount;
+      final sameEnvelopeResult = oldEnvelopeRemaining + oldAmount - amount;
+      final sameWalletResult = oldWalletBalance + oldAmount - amount;
+      if (!updatedOldEnvelope.isFinite ||
+          !updatedTargetEnvelope.isFinite ||
+          !sameEnvelopeResult.isFinite) {
+        throw StateError('The updated envelope balance is invalid.');
+      }
+      if ((!sameWallet && updatedTargetWallet < 0) ||
+          (sameWallet && sameWalletResult < 0) ||
+          !updatedOldWallet.isFinite ||
+          !updatedTargetWallet.isFinite ||
+          !sameWalletResult.isFinite) {
+        final available = sameWallet
+            ? oldWalletBalance + oldAmount
+            : targetWalletBalance;
+        throw ArgumentError(
+          'Updated expense amount exceeds the account balance (₱${available.toStringAsFixed(2)}).',
+        );
+      }
+
+      if (sameEnvelope) {
+        transaction.update(oldEnvelopeRef, {
+          'remainingAmount': sameEnvelopeResult,
+        });
+      } else {
+        transaction.update(oldEnvelopeRef, {
+          'remainingAmount': updatedOldEnvelope,
+        });
+        transaction.update(targetEnvelopeRef, {
+          'remainingAmount': updatedTargetEnvelope,
+        });
+      }
+      if (sameWallet) {
+        transaction.update(oldWalletRef, {'balance': sameWalletResult});
+      } else {
+        transaction.update(oldWalletRef, {'balance': updatedOldWallet});
+        transaction.update(targetWalletRef, {'balance': updatedTargetWallet});
+      }
+
+      final selectedWalletName = (targetWallet['name'] as String?)?.trim();
+      final resolvedWalletName = selectedWalletName?.isNotEmpty == true
+          ? selectedWalletName!
+          : walletName.trim();
+      final rootUpdate = <String, dynamic>{
+        'envelopeId': envelopeId,
+        'walletId': walletId,
+        'walletName': resolvedWalletName,
+        'walletTransactionId': oldWalletTransactionId,
+        'amount': amount,
+        'productName': description,
+        'timestamp': Timestamp.fromDate(date),
+      };
+      if (sameWallet) {
+        transaction.update(oldWalletTransactionRef, {
+          'type': 'expense',
+          'operationType': 'envelopeExpense',
+          'envelopeId': envelopeId,
+          'rootTransactionId': transactionId,
+          'amount': amount,
+          'description': description,
+          'date': Timestamp.fromDate(date),
+        });
+      } else {
+        final destinationWalletTransactionRef = targetWalletRef
+            .collection('transactions')
+            .doc();
+        transaction.delete(oldWalletTransactionRef);
+        transaction.set(destinationWalletTransactionRef, {
+          'type': 'expense',
+          'operationType': 'envelopeExpense',
+          'envelopeId': envelopeId,
+          'rootTransactionId': transactionId,
+          'amount': amount,
+          'description': description,
+          'date': Timestamp.fromDate(date),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        rootUpdate['walletTransactionId'] = destinationWalletTransactionRef.id;
+      }
+      transaction.update(rootTransactionRef, rootUpdate);
     });
   }
 
@@ -922,10 +1063,8 @@ class EnvelopeService {
         'Expense amount must be between ₱0.01 and ₱9,999,999.99.',
       );
     }
-    if (description.isEmpty || description.length > 200) {
-      throw ArgumentError(
-        'Expense description must be between 1 and 200 characters.',
-      );
+    if (description.length > 200) {
+      throw ArgumentError('Expense description cannot exceed 200 characters.');
     }
     if (date.isAfter(DateTime.now())) {
       throw ArgumentError('Expense date cannot be in the future.');
@@ -960,16 +1099,11 @@ class EnvelopeService {
       final envelopeBalance = ((envelopeData['remainingAmount'] ?? 0.0) as num)
           .toDouble();
       final walletBalance = ((walletData['balance'] ?? 0.0) as num).toDouble();
-      if (!envelopeBalance.isFinite || envelopeBalance < 0) {
+      if (!envelopeBalance.isFinite) {
         throw StateError('The envelope has an invalid remaining balance.');
       }
       if (!walletBalance.isFinite || walletBalance < 0) {
         throw StateError('The selected wallet has an invalid balance.');
-      }
-      if (amount > envelopeBalance) {
-        throw ArgumentError(
-          'Expense amount exceeds the envelope balance (₱${envelopeBalance.toStringAsFixed(2)}).',
-        );
       }
       if (amount > walletBalance) {
         throw ArgumentError(

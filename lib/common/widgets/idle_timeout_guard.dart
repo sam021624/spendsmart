@@ -24,6 +24,7 @@ class _IdleTimeoutGuardState extends State<IdleTimeoutGuard>
   static const _timeout = Duration(minutes: 3);
 
   Timer? _timer;
+  DateTime? _backgroundedAt;
   late DateTime _lastActivityAt;
   bool _isTimingOut = false;
 
@@ -44,8 +45,26 @@ class _IdleTimeoutGuardState extends State<IdleTimeoutGuard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkForTimeout();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        final backgroundedAt = _backgroundedAt;
+        _backgroundedAt = null;
+        if (backgroundedAt != null &&
+            DateTime.now().difference(backgroundedAt) >= _timeout) {
+          _triggerTimeout();
+        } else {
+          _checkForTimeout();
+        }
+        return;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        _backgroundedAt ??= DateTime.now();
+        _timer?.cancel();
+        return;
+      case AppLifecycleState.detached:
+        _timer?.cancel();
+        return;
     }
   }
 
@@ -72,6 +91,11 @@ class _IdleTimeoutGuardState extends State<IdleTimeoutGuard>
       return;
     }
 
+    _triggerTimeout();
+  }
+
+  void _triggerTimeout() {
+    if (_isTimingOut) return;
     _isTimingOut = true;
     widget.onTimeout();
   }

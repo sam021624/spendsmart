@@ -707,11 +707,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     double savings,
   ) {
     final needsBudget = envelopes
-        .where(
-          (e) =>
-              e.type == 'bill' ||
-              e.classification.trim().toLowerCase() == 'needs',
-        )
+        .where((e) => e.classification.trim().toLowerCase() == 'needs')
         .fold(0.0, (s, e) => s + e.budgetAmount);
     final wantsBudget = envelopes
         .where((e) => e.classification.trim().toLowerCase() == 'wants')

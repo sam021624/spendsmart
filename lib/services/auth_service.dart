@@ -14,6 +14,23 @@ class AuthService {
 
   final GoogleSignIn _googleUser = GoogleSignIn.instance;
 
+  /// Logging in during the deletion grace period restores the existing
+  /// profile instead of allowing the scheduled job to remove it.
+  Future<void> _restoreScheduledAccount(User user) async {
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final snapshot = await userRef.get();
+    if (!snapshot.exists || snapshot.data()?['scheduledDeletionDate'] == null) {
+      return;
+    }
+
+    await userRef.update({
+      'scheduledDeletionDate': FieldValue.delete(),
+      'deletionClaimId': FieldValue.delete(),
+      'deletionClaimedAt': FieldValue.delete(),
+      'deletionCancelledAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<User?> signUp({
     required String email,
     required String password,
@@ -57,7 +74,11 @@ class AuthService {
         email: email,
         password: password,
       );
-      return result.user;
+      final user = result.user;
+      if (user != null) {
+        await _restoreScheduledAccount(user);
+      }
+      return user;
     } on FirebaseAuthException catch (e) {
       debugPrint("Login Error: ${e.message}");
       return null;
@@ -101,6 +122,8 @@ class AuthService {
             'createdAt': FieldValue.serverTimestamp(),
             'trialExpiry': trialExpiry,
           });
+        } else {
+          await _restoreScheduledAccount(user);
         }
       }
 

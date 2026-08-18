@@ -63,11 +63,68 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
         date.month == _selectedMonth.month;
   }
 
+  Widget _buildClassificationSelector(
+    BuildContext context, {
+    required String selectedClassification,
+    required ValueChanged<String> onSelected,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const WidgetText(text: 'Type', fontWeight: FontWeight.bold),
+        SizedBox(height: 8.h),
+        Row(
+          children: ['needs', 'wants'].map((classification) {
+            final isSelected = selectedClassification == classification;
+            final isNeeds = classification == 'needs';
+            return Expanded(
+              child: GestureDetector(
+                onTap: () => onSelected(classification),
+                child: Container(
+                  margin: EdgeInsets.symmetric(horizontal: 4.w),
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isNeeds
+                            ? Ionicons.shield_checkmark_outline
+                            : Ionicons.heart_outline,
+                        size: 16.sp,
+                        color: isSelected ? Colors.white : Colors.grey,
+                      ),
+                      SizedBox(width: 6.w),
+                      WidgetText(
+                        text: isNeeds ? 'Needs' : 'Wants',
+                        textColor: isSelected ? Colors.white : null,
+                        fontSize: 13.sp,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
   void _showCreateBillEnvelopeModal() {
     final amountController = TextEditingController();
     final nameController = TextEditingController();
     DateTime? selectedDueDate;
     var isRecurringBill = false;
+    var selectedClassification = 'needs';
 
     showModalBottomSheet(
       context: context,
@@ -166,7 +223,16 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       iconData: Ionicons.receipt_outline,
                       onChanged: (_) => setModalState(() {}),
                     ),
-                    SizedBox(height: 12.h),
+                    SizedBox(height: 16.h),
+
+                    _buildClassificationSelector(
+                      context,
+                      selectedClassification: selectedClassification,
+                      onSelected: (classification) => setModalState(
+                        () => selectedClassification = classification,
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
 
                     // Amount field
                     WidgetTextField(
@@ -300,7 +366,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                                   amount: amount,
                                   type: 'bill',
                                   category: 'Bills',
-                                  classification: 'needs',
+                                  classification: selectedClassification,
                                   resetPeriod: 'monthly',
                                   dueDate: selectedDueDate,
                                   isRecurringBill: isRecurringBill,
@@ -586,6 +652,12 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
           : '',
     );
     DateTime? selectedDueDate = envelope.dueDate;
+    final normalizedClassification = envelope.classification
+        .trim()
+        .toLowerCase();
+    var selectedClassification = normalizedClassification == 'wants'
+        ? 'wants'
+        : 'needs';
 
     showModalBottomSheet(
       context: context,
@@ -633,6 +705,15 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     iconData: Ionicons.cash_outline,
                     onChanged: (_) => setModalState(() {}),
                     maxValue: 999999999,
+                  ),
+                  SizedBox(height: 16.h),
+
+                  _buildClassificationSelector(
+                    context,
+                    selectedClassification: selectedClassification,
+                    onSelected: (classification) => setModalState(
+                      () => selectedClassification = classification,
+                    ),
                   ),
                   SizedBox(height: 16.h),
 
@@ -709,7 +790,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                               id: envelope.id,
                               name: name,
                               type: 'bill',
-                              classification: 'needs',
+                              classification: selectedClassification,
                             );
 
                             // Update budget if changed
@@ -970,6 +1051,8 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                   envelope.budgetAmount)
               .clamp(0.0, 1.0)
         : 0.0;
+    final isWants = envelope.classification.trim().toLowerCase() == 'wants';
+    final classificationLabel = isWants ? 'Wants' : 'Needs';
 
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
@@ -1017,7 +1100,40 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       fontSize: 16.sp,
                       fontWeight: FontWeight.bold,
                     ),
-                    SizedBox(height: 2.h),
+                    SizedBox(height: 4.h),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 6.w,
+                        vertical: 2.h,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (isWants ? Colors.orange : AppColors.primary)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isWants
+                                ? Ionicons.heart_outline
+                                : Ionicons.shield_checkmark_outline,
+                            size: 11.sp,
+                            color: isWants ? Colors.orange : AppColors.primary,
+                          ),
+                          SizedBox(width: 4.w),
+                          WidgetText(
+                            text: classificationLabel,
+                            fontSize: 10.sp,
+                            fontWeight: FontWeight.w600,
+                            textColor: isWants
+                                ? Colors.orange
+                                : AppColors.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: 4.h),
                     WidgetText(
                       text: isPending
                           ? 'Budget: ${formatPeso(envelope.budgetAmount)}'
@@ -1030,7 +1146,12 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                       WidgetText(
                         text: 'Due: ${formatDate(envelope.dueDate!)}',
                         fontSize: 11.sp,
-                        textColor: Colors.orange,
+                        textColor:
+                            DateUtils.dateOnly(
+                              envelope.dueDate!,
+                            ).isBefore(DateUtils.dateOnly(DateTime.now()))
+                            ? Colors.red
+                            : Colors.orange,
                       ),
                     ],
                     if (!isPending) ...[

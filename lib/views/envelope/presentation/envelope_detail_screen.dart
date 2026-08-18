@@ -8,7 +8,6 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/services/bank_simulator_service.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/transaction_model.dart';
@@ -33,10 +32,21 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   void _showLogExpenseModal() {
     final nameController = TextEditingController();
     final amountController = TextEditingController();
+    final openedAt = DateTime.now();
+    DateTime selectedDate = openedAt;
+    TimeOfDay selectedTime = TimeOfDay.fromDateTime(openedAt);
     WalletModel? selectedWallet;
 
     double currentAmount() =>
         CurrencyInputFormatter.parse(amountController.text);
+
+    DateTime selectedDateTime() => DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
+    );
 
     showModalBottomSheet(
       context: context,
@@ -48,225 +58,423 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         final walletsAsync = ref.watch(walletsStreamProvider);
 
         return StatefulBuilder(
-          builder: (context, setModalState) => Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-              left: 20.w,
-              right: 20.w,
-              top: 20.h,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  WidgetText(
-                    text: "Log Expense",
-                    fontSize: 18.sp,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  SizedBox(height: 4.h),
-                  WidgetText(
-                    text: "Logging to: ${widget.envelope.name}",
-                    fontSize: 12.sp,
-                    textColor: Colors.grey,
-                  ),
-                  SizedBox(height: 12.h),
-                  WidgetTextField(
-                    controller: nameController,
-                    hintText: "What did you buy? (e.g. Starbucks)",
-                    iconData: Ionicons.create_outline,
-                    onChanged: (_) => setModalState(() {}),
-                  ),
-                  SizedBox(height: 12.h),
-                  WidgetTextField(
-                    controller: amountController,
-                    hintText: "0.00",
-                    prefixText: "₱ ",
-                    inputFormatters: [CurrencyInputFormatter()],
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    iconData: Ionicons.cash_outline,
-                    onChanged: (_) => setModalState(() {}),
-                    maxValue: 9999999.99,
-                  ),
-                  if (amountController.text.isNotEmpty &&
-                      (!currentAmount().isFinite ||
-                          currentAmount() < 0.01 ||
-                          currentAmount() > 9999999.99))
-                    Padding(
-                      padding: EdgeInsets.only(top: 6.h),
-                      child: const WidgetText(
-                        text:
-                            'Enter an amount between ₱0.01 and ₱9,999,999.99.',
-                        fontSize: 11,
-                        textColor: Colors.red,
-                      ),
-                    ),
-                  if (currentAmount().isFinite &&
-                      currentAmount() > widget.envelope.remainingAmount)
-                    Padding(
-                      padding: EdgeInsets.only(top: 6.h),
-                      child: WidgetText(
-                        text:
-                            'Exceeds envelope balance (${formatPeso(widget.envelope.remainingAmount)} available).',
-                        fontSize: 11.sp,
-                        textColor: Colors.red,
-                      ),
-                    ),
-                  SizedBox(height: 12.h),
+          builder: (context, setModalState) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
 
-                  // Wallet selection
-                  const WidgetText(
-                    text: "Deduct from",
-                    fontWeight: FontWeight.w500,
-                  ),
-                  SizedBox(height: 8.h),
-                  walletsAsync.when(
-                    data: (wallets) {
-                      final budgetWallets = wallets
-                          .where((wallet) => wallet.includeInBudget)
-                          .toList();
-                      if (budgetWallets.isEmpty) {
-                        return const WidgetText(
-                          text:
-                              'No wallets are included in your budget. Enable one in wallet settings to log an expense.',
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+                  left: 20.w,
+                  right: 20.w,
+                  top: 16.h,
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40.w,
+                          height: 4.h,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: BorderRadius.circular(2.r),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 16.h),
+                      Center(
+                        child: WidgetText(
+                          text: 'Log Expense',
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 4.h),
+                      Center(
+                        child: WidgetText(
+                          text: 'Logging to: ${widget.envelope.name}',
+                          fontSize: 12.sp,
                           textColor: Colors.grey,
-                        );
-                      }
+                        ),
+                      ),
+                      SizedBox(height: 20.h),
+                      WidgetText(
+                        text: 'Amount',
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      SizedBox(height: 8.h),
+                      TextField(
+                        controller: amountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [CurrencyInputFormatter()],
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 16.sp,
+                        ),
+                        decoration: InputDecoration(
+                          prefixText: '₱ ',
+                          prefixStyle: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 16.sp,
+                          ),
+                          hintText: '0.00',
+                          hintStyle: TextStyle(color: borderColor),
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: borderColor),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderSide: const BorderSide(
+                              color: AppColors.primary,
+                              width: 1.5,
+                            ),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        onChanged: (_) => setModalState(() {}),
+                      ),
+                      if (amountController.text.isNotEmpty &&
+                          (!currentAmount().isFinite ||
+                              currentAmount() < 0.01 ||
+                              currentAmount() > 9999999.99))
+                        Padding(
+                          padding: EdgeInsets.only(top: 6.h),
+                          child: WidgetText(
+                            text:
+                                'Enter an amount between ₱0.01 and ₱9,999,999.99.',
+                            fontSize: 11.sp,
+                            textColor: Colors.red,
+                          ),
+                        ),
+                      SizedBox(height: 16.h),
+                      WidgetText(
+                        text: 'Account',
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      SizedBox(height: 8.h),
+                      walletsAsync.when(
+                        data: (wallets) {
+                          final budgetWallets = wallets
+                              .where((wallet) => wallet.includeInBudget)
+                              .toList();
+                          if (budgetWallets.isEmpty) {
+                            return WidgetText(
+                              text:
+                                  'No accounts are included in your budget. Enable one in wallet settings to log an expense.',
+                              fontSize: 12.sp,
+                              textColor: Colors.grey,
+                            );
+                          }
 
-                      return Wrap(
-                        spacing: 8.w,
-                        runSpacing: 8.h,
-                        children: budgetWallets.map((wallet) {
-                          final isSelected = selectedWallet?.id == wallet.id;
-                          return GestureDetector(
-                            onTap: () =>
-                                setModalState(() => selectedWallet = wallet),
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 12.w,
-                                vertical: 8.h,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary.withValues(alpha: 0.15)
-                                    : Theme.of(
-                                        context,
-                                      ).colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(12.r),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : Colors.transparent,
-                                  width: 1.5,
+                          return Wrap(
+                            spacing: 8.w,
+                            runSpacing: 8.h,
+                            children: budgetWallets.map((wallet) {
+                              final isSelected =
+                                  selectedWallet?.id == wallet.id;
+                              return GestureDetector(
+                                onTap: () => setModalState(
+                                  () => selectedWallet = wallet,
+                                ),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 8.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.15,
+                                          )
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12.r),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Ionicons.wallet_outline,
+                                        size: 18.sp,
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.grey,
+                                      ),
+                                      SizedBox(width: 6.w),
+                                      WidgetText(
+                                        text: wallet.name,
+                                        fontSize: 12.sp,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        textColor: isSelected
+                                            ? AppColors.primary
+                                            : null,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        },
+                        loading: () => const CircularProgressIndicator(),
+                        error: (_, __) =>
+                            const WidgetText(text: 'Failed to load accounts'),
+                      ),
+                      if (selectedWallet != null &&
+                          currentAmount().isFinite &&
+                          currentAmount() > selectedWallet!.balance)
+                        Padding(
+                          padding: EdgeInsets.only(top: 8.h),
+                          child: WidgetText(
+                            text:
+                                'Exceeds ${selectedWallet!.name} balance (${formatPeso(selectedWallet!.balance)} available).',
+                            fontSize: 11.sp,
+                            textColor: Colors.red,
+                          ),
+                        ),
+                      SizedBox(height: 16.h),
+                      WidgetText(
+                        text: 'Note (optional)',
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      SizedBox(height: 8.h),
+                      TextField(
+                        controller: nameController,
+                        maxLength: 200,
+                        maxLines: 2,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface,
+                          fontSize: 14.sp,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Add a note...',
+                          hintStyle: TextStyle(color: borderColor),
+                          counterText: '',
+                          enabledBorder: OutlineInputBorder(
+                            borderSide: BorderSide(color: borderColor),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderSide: const BorderSide(
+                              color: AppColors.primary,
+                              width: 1.5,
+                            ),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        onChanged: (_) => setModalState(() {}),
+                      ),
+                      SizedBox(height: 16.h),
+                      WidgetText(
+                        text: 'Date & Time',
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      SizedBox(height: 8.h),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: selectedDate,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime.now(),
+                                );
+                                if (picked != null) {
+                                  setModalState(() => selectedDate = picked);
+                                }
+                              },
+                              borderRadius: BorderRadius.circular(12.r),
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 12.w,
+                                  vertical: 14.h,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: borderColor),
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Ionicons.calendar_outline,
+                                      size: 18.sp,
+                                      color: borderColor,
+                                    ),
+                                    SizedBox(width: 8.w),
+                                    WidgetText(
+                                      text:
+                                          '${selectedDate.month}/${selectedDate.day}/${selectedDate.year}',
+                                      fontSize: 14.sp,
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Ionicons.wallet_outline,
-                                    size: 18.sp,
-                                    color: isSelected
-                                        ? AppColors.primary
-                                        : Colors.grey,
-                                  ),
-                                  SizedBox(width: 6.w),
-                                  WidgetText(
-                                    text: wallet.name,
-                                    fontSize: 12.sp,
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    textColor: isSelected
-                                        ? AppColors.primary
-                                        : null,
-                                  ),
-                                ],
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () async {
+                                final picked = await showTimePicker(
+                                  context: context,
+                                  initialTime: selectedTime,
+                                );
+                                if (picked == null) return;
+
+                                final proposedDateTime = DateTime(
+                                  selectedDate.year,
+                                  selectedDate.month,
+                                  selectedDate.day,
+                                  picked.hour,
+                                  picked.minute,
+                                );
+                                if (proposedDateTime.isAfter(DateTime.now())) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'The expense date and time cannot be in the future.',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return;
+                                }
+
+                                setModalState(() => selectedTime = picked);
+                              },
+                              borderRadius: BorderRadius.circular(12.r),
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 12.w,
+                                  vertical: 14.h,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border.all(color: borderColor),
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Ionicons.time_outline,
+                                      size: 18.sp,
+                                      color: borderColor,
+                                    ),
+                                    SizedBox(width: 8.w),
+                                    WidgetText(
+                                      text: selectedTime.format(context),
+                                      fontSize: 14.sp,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          );
-                        }).toList(),
-                      );
-                    },
-                    loading: () => const CircularProgressIndicator(),
-                    error: (_, __) =>
-                        const WidgetText(text: 'Failed to load wallets'),
-                  ),
-                  if (selectedWallet != null &&
-                      currentAmount().isFinite &&
-                      currentAmount() > selectedWallet!.balance)
-                    Padding(
-                      padding: EdgeInsets.only(top: 8.h),
-                      child: WidgetText(
-                        text:
-                            'Exceeds ${selectedWallet!.name} balance (${formatPeso(selectedWallet!.balance)} available).',
-                        fontSize: 11.sp,
-                        textColor: Colors.red,
+                          ),
+                        ],
                       ),
-                    ),
-                  SizedBox(height: 16.h),
+                      SizedBox(height: 24.h),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50.h,
+                        child: WidgetButton(
+                          text: 'Log Expense',
+                          onPressed:
+                              selectedWallet == null ||
+                                  selectedWallet?.includeInBudget != true ||
+                                  nameController.text.trim().length > 200 ||
+                                  !currentAmount().isFinite ||
+                                  currentAmount() < 0.01 ||
+                                  currentAmount() > 9999999.99 ||
+                                  currentAmount() > selectedWallet!.balance
+                              ? null
+                              : () async {
+                                  final transactionDate = selectedDateTime();
+                                  if (transactionDate.isAfter(DateTime.now())) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'The expense date and time cannot be in the future.',
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
 
-                  WidgetButton(
-                    text: "Deduct from Envelope",
-                    onPressed:
-                        selectedWallet == null ||
-                            selectedWallet?.includeInBudget != true ||
-                            nameController.text.trim().isEmpty ||
-                            nameController.text.trim().length > 200 ||
-                            !currentAmount().isFinite ||
-                            currentAmount() < 0.01 ||
-                            currentAmount() > 9999999.99 ||
-                            currentAmount() > widget.envelope.remainingAmount ||
-                            currentAmount() > selectedWallet!.balance
-                        ? null
-                        : () async {
-                            final wallet = selectedWallet!;
-                            final envelopeService = ref.read(
-                              envelopeServiceProvider,
-                            );
-                            if (envelopeService == null) return;
+                                  final wallet = selectedWallet!;
+                                  final envelopeService = ref.read(
+                                    envelopeServiceProvider,
+                                  );
+                                  if (envelopeService == null) return;
 
-                            try {
-                              await envelopeService.recordExpense(
-                                envelopeId: widget.envelope.id,
-                                amount: currentAmount(),
-                                productName: nameController.text.trim(),
-                                walletId: wallet.id,
-                                walletName: wallet.name,
-                                date: DateTime.now(),
-                              );
-                              if (context.mounted) Navigator.pop(context);
-                            } on ArgumentError catch (error) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      error.message?.toString() ??
-                                          'Unable to log this expense.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } catch (_) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Unable to log this expense. Please try again.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            }
-                          },
+                                  try {
+                                    await envelopeService.recordExpense(
+                                      envelopeId: widget.envelope.id,
+                                      amount: currentAmount(),
+                                      productName:
+                                          nameController.text.trim().isEmpty
+                                          ? widget.envelope.name
+                                          : nameController.text.trim(),
+                                      walletId: wallet.id,
+                                      walletName: wallet.name,
+                                      date: transactionDate,
+                                    );
+                                    if (context.mounted) Navigator.pop(context);
+                                  } on ArgumentError catch (error) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            error.message?.toString() ??
+                                                'Unable to log this expense.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } catch (_) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Unable to log this expense. Please try again.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
     );
@@ -546,10 +754,35 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     final amountController = TextEditingController(
       text: tx.amount.toStringAsFixed(2),
     );
+    final originalDate = tx.date as DateTime;
+    final originalEnvelopeId = (tx.envelopeId as String?) ?? widget.envelope.id;
+    final originalWalletId = tx.walletId as String?;
+    DateTime selectedDate = DateTime(
+      originalDate.year,
+      originalDate.month,
+      originalDate.day,
+    );
+    TimeOfDay selectedTime = TimeOfDay.fromDateTime(originalDate);
     bool isEditing = false;
+    final isLinkedBankTransaction =
+        tx is TransactionModel &&
+        (tx.isSimulatorLinkedBankTransaction ||
+            tx.source == 'bank' ||
+            tx.linkedBankId != null ||
+            tx.linkedBankTransactionId != null);
+
+    // Initialize selections from the persisted transaction where available.
+    final initialEnvelopes = ref.read(envelopesStreamProvider).value ?? [];
+    EnvelopeModel? selectedEnvelope = initialEnvelopes
+        .where((envelope) => envelope.id == originalEnvelopeId)
+        .firstOrNull;
+    selectedEnvelope ??= widget.envelope;
 
     // Look up the local wallet or linked bank that funded the expense.
     final wallets = ref.read(walletsStreamProvider).value ?? [];
+    WalletModel? selectedWallet = originalWalletId == null
+        ? null
+        : wallets.where((wallet) => wallet.id == originalWalletId).firstOrNull;
     final walletName = tx.walletId != null
         ? wallets
                   .where((w) => w.id == tx.walletId)
@@ -577,6 +810,8 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           builder: (context, setModalState) {
             final isDark = Theme.of(context).brightness == Brightness.dark;
             final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
+            final envelopesAsync = ref.watch(envelopesStreamProvider);
+            final walletsAsync = ref.watch(walletsStreamProvider);
 
             return SafeArea(
               child: Padding(
@@ -616,7 +851,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          if (!isEditing)
+                          if (!isEditing && !isLinkedBankTransaction)
                             IconButton(
                               onPressed: () =>
                                   setModalState(() => isEditing = true),
@@ -628,6 +863,15 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                             ),
                         ],
                       ),
+                      if (isLinkedBankTransaction) ...[
+                        SizedBox(height: 8.h),
+                        const WidgetText(
+                          text:
+                              'Linked bank transactions cannot be edited here.',
+                          fontSize: 12,
+                          textColor: Colors.grey,
+                        ),
+                      ],
                       SizedBox(height: 20.h),
 
                       // Description / Name
@@ -641,6 +885,8 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       if (isEditing)
                         TextField(
                           controller: nameController,
+                          maxLength: 200,
+                          onChanged: (_) => setModalState(() {}),
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 16.sp,
@@ -718,23 +964,149 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         ),
                       SizedBox(height: 16.h),
 
-                      // Date
+                      // Date & time
                       WidgetText(
-                        text: 'Date',
+                        text: isEditing ? 'Date & Time' : 'Date',
                         fontSize: 13.sp,
                         fontWeight: FontWeight.w500,
                         textColor: Colors.grey,
                       ),
                       SizedBox(height: 6.h),
-                      WidgetText(
-                        text: DateFormat(
-                          'EEEE, MMM d, yyyy • h:mm a',
-                        ).format(tx.date),
-                        fontSize: 14.sp,
-                      ),
+                      if (isEditing)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                onTap: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: selectedDate,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime.now(),
+                                  );
+                                  if (picked == null) return;
+                                  final proposed = DateTime(
+                                    picked.year,
+                                    picked.month,
+                                    picked.day,
+                                    selectedTime.hour,
+                                    selectedTime.minute,
+                                  );
+                                  if (proposed.isAfter(DateTime.now())) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'The expense date and time cannot be in the future.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  setModalState(() => selectedDate = picked);
+                                },
+                                borderRadius: BorderRadius.circular(12.r),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 14.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: borderColor),
+                                    borderRadius: BorderRadius.circular(12.r),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Ionicons.calendar_outline,
+                                        size: 18.sp,
+                                        color: borderColor,
+                                      ),
+                                      SizedBox(width: 8.w),
+                                      WidgetText(
+                                        text: DateFormat(
+                                          'M/d/yyyy',
+                                        ).format(selectedDate),
+                                        fontSize: 14.sp,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 12.w),
+                            Expanded(
+                              child: InkWell(
+                                onTap: () async {
+                                  final picked = await showTimePicker(
+                                    context: context,
+                                    initialTime: selectedTime,
+                                  );
+                                  if (picked == null) return;
+                                  final proposed = DateTime(
+                                    selectedDate.year,
+                                    selectedDate.month,
+                                    selectedDate.day,
+                                    picked.hour,
+                                    picked.minute,
+                                  );
+                                  if (proposed.isAfter(DateTime.now())) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'The expense date and time cannot be in the future.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return;
+                                  }
+                                  setModalState(() => selectedTime = picked);
+                                },
+                                borderRadius: BorderRadius.circular(12.r),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 14.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border.all(color: borderColor),
+                                    borderRadius: BorderRadius.circular(12.r),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Ionicons.time_outline,
+                                        size: 18.sp,
+                                        color: borderColor,
+                                      ),
+                                      SizedBox(width: 8.w),
+                                      WidgetText(
+                                        text: selectedTime.format(context),
+                                        fontSize: 14.sp,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        WidgetText(
+                          text: DateFormat(
+                            'EEEE, MMM d, yyyy • h:mm a',
+                          ).format(tx.date),
+                          fontSize: 14.sp,
+                        ),
                       SizedBox(height: 16.h),
 
-                      // Envelope
                       WidgetText(
                         text: 'Envelope',
                         fontSize: 13.sp,
@@ -742,26 +1114,195 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                         textColor: Colors.grey,
                       ),
                       SizedBox(height: 6.h),
-                      WidgetText(text: widget.envelope.name, fontSize: 14.sp),
+                      if (isEditing)
+                        envelopesAsync.when(
+                          data: (envelopes) {
+                            final spendingEnvelopes = envelopes
+                                .where((envelope) => envelope.type != 'bill')
+                                .toList();
+                            if (selectedEnvelope != null &&
+                                !spendingEnvelopes.contains(selectedEnvelope)) {
+                              selectedEnvelope = spendingEnvelopes
+                                  .where(
+                                    (envelope) =>
+                                        envelope.id == selectedEnvelope!.id,
+                                  )
+                                  .firstOrNull;
+                            }
+                            if (spendingEnvelopes.isEmpty) {
+                              return const WidgetText(
+                                text: 'No spending envelopes are available.',
+                                fontSize: 12,
+                                textColor: Colors.grey,
+                              );
+                            }
+                            return Wrap(
+                              spacing: 8.w,
+                              runSpacing: 8.h,
+                              children: spendingEnvelopes.map((envelope) {
+                                final isSelected =
+                                    selectedEnvelope?.id == envelope.id;
+                                return GestureDetector(
+                                  onTap: () => setModalState(
+                                    () => selectedEnvelope = envelope,
+                                  ),
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 12.w,
+                                      vertical: 8.h,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.primary.withValues(
+                                              alpha: 0.15,
+                                            )
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(12.r),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.transparent,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Ionicons.wallet_outline,
+                                          size: 18.sp,
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : Colors.grey,
+                                        ),
+                                        SizedBox(width: 6.w),
+                                        WidgetText(
+                                          text: envelope.name,
+                                          fontSize: 12.sp,
+                                          fontWeight: isSelected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          textColor: isSelected
+                                              ? AppColors.primary
+                                              : null,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            );
+                          },
+                          loading: () => const CircularProgressIndicator(),
+                          error: (_, __) => const WidgetText(
+                            text: 'Failed to load envelopes',
+                          ),
+                        )
+                      else
+                        WidgetText(text: widget.envelope.name, fontSize: 14.sp),
                       SizedBox(height: 16.h),
 
-                      // Payment source
-                      if (walletName != null || linkedBankName != null) ...[
+                      WidgetText(
+                        text: walletName != null
+                            ? 'Deducted from wallet'
+                            : 'Linked bank account',
+                        fontSize: 13.sp,
+                        fontWeight: FontWeight.w500,
+                        textColor: Colors.grey,
+                      ),
+                      SizedBox(height: 6.h),
+                      if (isEditing)
+                        walletsAsync.when(
+                          data: (availableWallets) {
+                            final budgetWallets = availableWallets
+                                .where((wallet) => wallet.includeInBudget)
+                                .toList();
+                            if (selectedWallet != null &&
+                                !budgetWallets.contains(selectedWallet)) {
+                              selectedWallet = budgetWallets
+                                  .where(
+                                    (wallet) => wallet.id == selectedWallet!.id,
+                                  )
+                                  .firstOrNull;
+                            }
+                            if (budgetWallets.isEmpty) {
+                              return const WidgetText(
+                                text: 'No wallets are included in your budget.',
+                                fontSize: 12,
+                                textColor: Colors.grey,
+                              );
+                            }
+                            return Wrap(
+                              spacing: 8.w,
+                              runSpacing: 8.h,
+                              children: budgetWallets.map((wallet) {
+                                final isSelected =
+                                    selectedWallet?.id == wallet.id;
+                                return GestureDetector(
+                                  onTap: () => setModalState(
+                                    () => selectedWallet = wallet,
+                                  ),
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 12.w,
+                                      vertical: 8.h,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.primary.withValues(
+                                              alpha: 0.15,
+                                            )
+                                          : Theme.of(context)
+                                                .colorScheme
+                                                .surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(12.r),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.transparent,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Ionicons.wallet_outline,
+                                          size: 18.sp,
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : Colors.grey,
+                                        ),
+                                        SizedBox(width: 6.w),
+                                        WidgetText(
+                                          text: wallet.name,
+                                          fontSize: 12.sp,
+                                          fontWeight: isSelected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          textColor: isSelected
+                                              ? AppColors.primary
+                                              : null,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            );
+                          },
+                          loading: () => const CircularProgressIndicator(),
+                          error: (_, __) =>
+                              const WidgetText(text: 'Failed to load wallets'),
+                        )
+                      else
                         WidgetText(
-                          text: walletName != null
-                              ? 'Deducted from'
-                              : 'Linked bank account',
-                          fontSize: 13.sp,
-                          fontWeight: FontWeight.w500,
-                          textColor: Colors.grey,
-                        ),
-                        SizedBox(height: 6.h),
-                        WidgetText(
-                          text: walletName ?? linkedBankName!,
+                          text: walletName ?? linkedBankName ?? 'Unknown',
                           fontSize: 14.sp,
                         ),
-                        SizedBox(height: 16.h),
-                      ],
+                      SizedBox(height: 16.h),
 
                       SizedBox(height: 24.h),
 
@@ -777,6 +1318,32 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                     nameController.text = tx.productName;
                                     amountController.text = tx.amount
                                         .toStringAsFixed(2);
+                                    selectedDate = DateTime(
+                                      originalDate.year,
+                                      originalDate.month,
+                                      originalDate.day,
+                                    );
+                                    selectedTime = TimeOfDay.fromDateTime(
+                                      originalDate,
+                                    );
+                                    selectedEnvelope =
+                                        initialEnvelopes
+                                            .where(
+                                              (envelope) =>
+                                                  envelope.id ==
+                                                  originalEnvelopeId,
+                                            )
+                                            .firstOrNull ??
+                                        widget.envelope;
+                                    selectedWallet = originalWalletId == null
+                                        ? null
+                                        : wallets
+                                              .where(
+                                                (wallet) =>
+                                                    wallet.id ==
+                                                    originalWalletId,
+                                              )
+                                              .firstOrNull;
                                   });
                                 },
                                 style: OutlinedButton.styleFrom(
@@ -794,15 +1361,36 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                 onPressed: () async {
                                   final newName = nameController.text.trim();
                                   final newAmount =
-                                      double.tryParse(
-                                        amountController.text.replaceAll(
-                                          ',',
-                                          '',
-                                        ),
-                                      ) ??
-                                      0.0;
+                                      CurrencyInputFormatter.parse(
+                                        amountController.text,
+                                      );
+                                  final selectedDateTime = DateTime(
+                                    selectedDate.year,
+                                    selectedDate.month,
+                                    selectedDate.day,
+                                    selectedTime.hour,
+                                    selectedTime.minute,
+                                  );
+                                  final scaffoldMessenger =
+                                      ScaffoldMessenger.of(context);
 
-                                  if (newName.isEmpty || newAmount <= 0) {
+                                  if (newName.isEmpty ||
+                                      newName.length > 200 ||
+                                      !newAmount.isFinite ||
+                                      newAmount < 0.01 ||
+                                      newAmount > 9999999.99 ||
+                                      selectedEnvelope == null ||
+                                      selectedWallet == null ||
+                                      selectedDateTime.isAfter(
+                                        DateTime.now(),
+                                      )) {
+                                    scaffoldMessenger.showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Enter a description (1–200 characters), an amount from ₱0.01 to ₱9,999,999.99, a spending envelope, a budget wallet, and a non-future date.',
+                                        ),
+                                      ),
+                                    );
                                     return;
                                   }
 
@@ -810,16 +1398,16 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                     envelopeServiceProvider,
                                   );
                                   if (service == null) return;
-                                  final scaffoldMessenger =
-                                      ScaffoldMessenger.of(context);
 
                                   try {
                                     await service.updateTransaction(
                                       transactionId: tx.id,
-                                      envelopeId: widget.envelope.id,
-                                      oldAmount: tx.amount,
-                                      newAmount: newAmount,
-                                      newProductName: newName,
+                                      envelopeId: selectedEnvelope!.id,
+                                      walletId: selectedWallet!.id,
+                                      walletName: selectedWallet!.name,
+                                      amount: newAmount,
+                                      productName: newName,
+                                      date: selectedDateTime,
                                     );
 
                                     if (!context.mounted) return;

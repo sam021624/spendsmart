@@ -44,6 +44,52 @@ class LinkedBankTransactionService {
           .doc(uid)
           .collection('linkedBankTransactions');
 
+  Future<Set<String>> _cashWithdrawalTransactionIds(
+    String uid,
+    String bankId,
+  ) async {
+    final operations = await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('linkedBankOperations')
+        .where('linkedBankId', isEqualTo: bankId)
+        .get();
+
+    return operations.docs
+        .map((document) => document.data())
+        .where(
+          (data) =>
+              data['status'] == 'completed' && data['cashWalletId'] is String,
+        )
+        .map((data) => data['simulatorTransactionId'] as String?)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+  }
+
+  String? _recordOnlyReason({
+    required String? remoteTransactionId,
+    required String? description,
+    required Set<String> withdrawalTransactionIds,
+  }) {
+    if (remoteTransactionId != null &&
+        withdrawalTransactionIds.contains(remoteTransactionId)) {
+      return 'cashWithdrawal';
+    }
+
+    final normalizedDescription = description?.trim().toLowerCase() ?? '';
+    // Legacy imports did not retain the operation transaction ID. The simulator
+    // emits this exact description exclusively for its cash-withdrawal endpoint.
+    if (normalizedDescription == 'cash withdrawal') {
+      return 'cashWithdrawal';
+    }
+    if (normalizedDescription.startsWith('transfer to ') ||
+        normalizedDescription.startsWith('transfer from ')) {
+      return 'bankTransfer';
+    }
+    return null;
+  }
+
   Future<void> syncTransactions({
     required String bankId,
     required List<Map<String, dynamic>> transactions,
@@ -52,17 +98,40 @@ class LinkedBankTransactionService {
     if (uid == null) throw Exception('Not authenticated');
 
     final collection = _transactions(uid);
+    final withdrawalTransactionIds = await _cashWithdrawalTransactionIds(
+      uid,
+      bankId,
+    );
     final batch = _firestore.batch();
     var hasWrites = false;
 
     for (final transaction in transactions) {
       final id = _stableId(bankId, transaction);
       final reference = collection.doc(id);
-      if ((await reference.get()).exists) continue;
+      final remoteTransactionId = transaction['id'] as String?;
+      final recordOnlyReason = _recordOnlyReason(
+        remoteTransactionId: remoteTransactionId,
+        description: transaction['description'] as String?,
+        withdrawalTransactionIds: withdrawalTransactionIds,
+      );
+      final isRecordOnly = recordOnlyReason != null;
+      final existing = await reference.get();
+      if (existing.exists) {
+        // Backfill record-only transactions imported before this marker existed.
+        if (isRecordOnly && existing.data()?['isRecordOnly'] != true) {
+          batch.set(reference, {
+            'isRecordOnly': true,
+            'recordOnlyReason': recordOnlyReason,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          hasWrites = true;
+        }
+        continue;
+      }
 
       batch.set(reference, {
         'id': id,
-        'remoteTransactionId': transaction['id'] as String?,
+        'remoteTransactionId': remoteTransactionId,
         'linkedBankId': bankId,
         'source': 'simulator',
         'description': transaction['description'] as String? ?? 'Transaction',
@@ -71,6 +140,8 @@ class LinkedBankTransactionService {
         'type': transaction['type'] as String? ?? 'debit',
         'currency': transaction['currency'] as String? ?? 'PHP',
         'date': Timestamp.fromDate(_parseDate(transaction['date'])),
+        if (isRecordOnly) 'isRecordOnly': true,
+        if (isRecordOnly) 'recordOnlyReason': recordOnlyReason,
         'createdAt': FieldValue.serverTimestamp(),
       });
       hasWrites = true;
@@ -97,9 +168,11 @@ class LinkedBankTransactionService {
     return transactions.map((transaction) {
       final localId = _stableId(bankId, transaction);
       final metadata = metadataById[localId];
+      final isRecordOnly = metadata?['isRecordOnly'] == true;
       return {
         ...transaction,
         'localTransactionId': localId,
+        'isRecordOnly': isRecordOnly,
         'isCategorized': metadata?['envTransactionId'] != null,
         'envelopeId': metadata?['envelopeId'],
         'envelopeName': metadata?['envelopeName'],
@@ -113,6 +186,10 @@ class LinkedBankTransactionService {
     final uid = _uid;
     if (uid == null) return [];
 
+    final withdrawalTransactionIds = await _cashWithdrawalTransactionIds(
+      uid,
+      bankId,
+    );
     final snapshot = await _transactions(
       uid,
     ).where('linkedBankId', isEqualTo: bankId).get();
@@ -122,6 +199,13 @@ class LinkedBankTransactionService {
       final remoteId =
           data['remoteTransactionId'] as String? ??
           localId.replaceFirst('${bankId}_', '');
+      final recordOnlyReason = _recordOnlyReason(
+        remoteTransactionId: remoteId,
+        description: data['description'] as String?,
+        withdrawalTransactionIds: withdrawalTransactionIds,
+      );
+      final isRecordOnly =
+          data['isRecordOnly'] == true || recordOnlyReason != null;
       final date = data['date'];
       return <String, dynamic>{
         'id': remoteId,
@@ -132,6 +216,7 @@ class LinkedBankTransactionService {
         'currency': data['currency'],
         'date': date is Timestamp ? date.toDate().toIso8601String() : date,
         'localTransactionId': localId,
+        'isRecordOnly': isRecordOnly,
         'isCategorized': data['envTransactionId'] != null,
         'envelopeId': data['envelopeId'],
         'envelopeName': data['envelopeName'],
@@ -170,7 +255,9 @@ class LinkedBankTransactionService {
     final suggestions = <AutoCategorySuggestion>[];
     for (final document in transactionSnapshot.docs) {
       final data = document.data();
-      if (data['type'] != 'debit' || data['envTransactionId'] != null) {
+      if (data['isRecordOnly'] == true ||
+          data['type'] != 'debit' ||
+          data['envTransactionId'] != null) {
         continue;
       }
 
@@ -209,7 +296,9 @@ class LinkedBankTransactionService {
       if (!transactionSnapshot.exists) continue;
 
       final data = transactionSnapshot.data()!;
-      if (data['type'] != 'debit' || data['envTransactionId'] != null) {
+      if (data['isRecordOnly'] == true ||
+          data['type'] != 'debit' ||
+          data['envTransactionId'] != null) {
         continue;
       }
       await _assignToEnvelope(
@@ -239,6 +328,9 @@ class LinkedBankTransactionService {
     if (!snapshot.exists) throw Exception('Bank transaction not found.');
 
     final data = snapshot.data()!;
+    if (data['isRecordOnly'] == true) {
+      throw ArgumentError('Cash withdrawals are record-only transactions.');
+    }
     if (data['type'] != 'debit') {
       throw ArgumentError(
         'Only debit transactions can be assigned to envelopes.',
@@ -298,6 +390,7 @@ class LinkedBankTransactionService {
     var changedCount = 0;
 
     for (final document in snapshot.docs) {
+      if (document.data()['isRecordOnly'] == true) continue;
       final changed = await _setCategorizationBudgetImpact(
         transactionRef: document.reference,
         enabled: enabled,
@@ -462,6 +555,10 @@ class LinkedBankTransactionService {
     required Map<String, dynamic> data,
     required EnvelopeModel envelope,
   }) async {
+    if (data['isRecordOnly'] == true) {
+      throw ArgumentError('Cash withdrawals are record-only transactions.');
+    }
+
     final uid = _uid;
     if (uid == null) throw Exception('Not authenticated');
 

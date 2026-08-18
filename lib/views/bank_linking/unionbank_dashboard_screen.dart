@@ -142,7 +142,7 @@ class _UnionBankDashboardScreenState
                 WidgetText(text: 'Category', fontSize: 13.sp, fontWeight: FontWeight.w500),
                 SizedBox(height: 6.h),
                 DropdownButtonFormField<String>(
-                  value: selectedCategory,
+                  initialValue: selectedCategory,
                   decoration: InputDecoration(
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12.r)),
                   ),
@@ -492,7 +492,7 @@ class _UnionBankDashboardScreenState
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
-                    activeColor: const Color(0xFFF37021),
+                    activeThumbColor: const Color(0xFFF37021),
                   ),
                 ),
                 SizedBox(height: 12.h),

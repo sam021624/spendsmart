@@ -110,9 +110,10 @@ class NotificationsScreen extends StatelessWidget {
     // Mark notification as read
     await _markRead(uid, docId);
 
-    // Navigate to envelope detail for threshold alerts and AI predictions
+    // Navigate to the relevant bill/envelope for actionable notifications.
     if ((notification.type == NotificationType.thresholdAlert ||
-            notification.type == NotificationType.aiPrediction) &&
+            notification.type == NotificationType.aiPrediction ||
+            notification.type == NotificationType.billReminder) &&
         notification.envelopeId != null) {
       final envelopeDoc = await FirebaseFirestore.instance
           .collection('users')

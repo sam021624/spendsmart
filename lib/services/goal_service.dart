@@ -149,7 +149,7 @@ class GoalService {
   }
 
   /// Updates a goal's saved amount and, exactly once, turns the completed
-  /// amount into a spendable wallet that participates in the budget.
+  /// amount into a spendable wallet that remains excluded from the budget.
   String? _updateGoalAndCreateCompletionWallet({
     required Transaction transaction,
     required DocumentReference<Map<String, dynamic>> goalRef,
@@ -183,7 +183,7 @@ class GoalService {
       'accountClassification': AccountClassification.debit.name,
       'name': _completedGoalWalletName(goalTitle),
       'balance': targetAmount,
-      'includeInBudget': true,
+      'includeInBudget': false,
       'completedGoalId': goalRef.id,
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -224,9 +224,22 @@ class GoalService {
       final targetAmount = ((goalData['targetAmount'] ?? 0.0) as num)
           .toDouble();
       final existingWalletId = goalData['completedWalletId'] as String?;
-      if (currentAmount < targetAmount ||
-          targetAmount <= 0 ||
-          (existingWalletId != null && existingWalletId.isNotEmpty)) {
+      if (currentAmount < targetAmount || targetAmount <= 0) {
+        return null;
+      }
+
+      if (existingWalletId != null && existingWalletId.isNotEmpty) {
+        final walletRef = _firestore
+            .collection('users')
+            .doc(uid)
+            .collection('wallets')
+            .doc(existingWalletId);
+        final walletSnapshot = await transaction.get(walletRef);
+        if (walletSnapshot.exists &&
+            walletSnapshot.data()?['completedGoalId'] == goalId &&
+            walletSnapshot.data()?['includeInBudget'] != false) {
+          transaction.update(walletRef, {'includeInBudget': false});
+        }
         return null;
       }
 
@@ -483,72 +496,243 @@ class GoalService {
         );
   }
 
-  /// Removes a specific contribution from a goal.
-  /// Reverts the goal's currentAmount and refunds the wallet balance.
+  bool _isPositiveCentAmount(double amount) {
+    final cents = amount * 100;
+    return amount.isFinite &&
+        amount >= 0.01 &&
+        (cents - cents.round()).abs() < 0.000001;
+  }
+
+  bool _isCompletedGoal(Map<String, dynamic> goalData) {
+    final targetValue = goalData['targetAmount'];
+    final currentValue = goalData['currentAmount'];
+    final targetAmount = targetValue is num ? targetValue.toDouble() : null;
+    final currentAmount = currentValue is num ? currentValue.toDouble() : null;
+    final completedWalletId = goalData['completedWalletId'];
+
+    return (targetAmount != null &&
+            currentAmount != null &&
+            targetAmount.isFinite &&
+            currentAmount.isFinite &&
+            targetAmount > 0 &&
+            currentAmount >= targetAmount) ||
+        (completedWalletId is String && completedWalletId.trim().isNotEmpty);
+  }
+
+  /// Removes a stored incoming contribution from an incomplete goal and refunds
+  /// its local source wallet when one was recorded.
   Future<void> removeContribution({
     required String goalId,
     required String contributionId,
-    required double amount,
-    required String? walletId,
   }) async {
-    final goalRef = _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('goals')
-        .doc(goalId);
+    final userRef = _firestore.collection('users').doc(uid);
+    final goalRef = userRef.collection('goals').doc(goalId);
+    final contributionRef = goalRef
+        .collection('contributions')
+        .doc(contributionId);
 
-    final contribRef = goalRef.collection('contributions').doc(contributionId);
+    await _firestore.runTransaction((transaction) async {
+      final goalSnapshot = await transaction.get(goalRef);
+      final contributionSnapshot = await transaction.get(contributionRef);
+      if (!goalSnapshot.exists) {
+        throw Exception('Goal not found.');
+      }
+      if (!contributionSnapshot.exists) {
+        throw Exception('Contribution not found.');
+      }
 
-    if (walletId != null) {
-      final walletRef = _firestore
-          .collection('users')
-          .doc(uid)
-          .collection('wallets')
-          .doc(walletId);
-      final txRef = walletRef.collection('transactions').doc();
+      final goalData = goalSnapshot.data()!;
+      if (_isCompletedGoal(goalData)) {
+        throw StateError('Completed goal contributions cannot be removed.');
+      }
 
-      await _firestore.runTransaction((transaction) async {
-        // All reads first
-        final goalSnap = await transaction.get(goalRef);
-        final walletSnap = await transaction.get(walletRef);
+      final contributionData = contributionSnapshot.data()!;
+      final contributionType = contributionData['type'];
+      if (contributionType != null && contributionType != 'contribution') {
+        throw ArgumentError('Only incoming goal contributions can be removed.');
+      }
 
-        if (!goalSnap.exists) throw Exception('Goal not found.');
+      final amountValue = contributionData['amount'];
+      final amount = amountValue is num ? amountValue.toDouble() : null;
+      final currentValue = goalData['currentAmount'];
+      final currentAmount = currentValue is num
+          ? currentValue.toDouble()
+          : null;
+      if (amount == null ||
+          !_isPositiveCentAmount(amount) ||
+          currentAmount == null ||
+          !currentAmount.isFinite ||
+          currentAmount < amount) {
+        throw ArgumentError('Contribution record is invalid.');
+      }
 
-        final currentAmount = (goalSnap.data()?['currentAmount'] ?? 0.0)
-            .toDouble();
-        final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
+      final storedWalletId = contributionData['walletId'];
+      final walletId =
+          storedWalletId is String && storedWalletId.trim().isNotEmpty
+          ? storedWalletId
+          : null;
+      DocumentReference<Map<String, dynamic>>? walletRef;
+      DocumentSnapshot<Map<String, dynamic>>? walletSnapshot;
+      DocumentReference<Map<String, dynamic>>? refundTransactionRef;
 
-        // All writes after reads
-        transaction.update(goalRef, {'currentAmount': newAmount});
-        transaction.delete(contribRef);
-
-        if (walletSnap.exists) {
-          final walletBalance = (walletSnap.data()?['balance'] ?? 0.0)
-              .toDouble();
-          transaction.update(walletRef, {'balance': walletBalance + amount});
-          transaction.set(txRef, {
-            'type': 'income',
-            'amount': amount,
-            'description': 'Refund: goal contribution removed',
-            'date': Timestamp.fromDate(DateTime.now()),
-            'createdAt': FieldValue.serverTimestamp(),
-          });
+      if (walletId != null) {
+        walletRef = userRef.collection('wallets').doc(walletId);
+        refundTransactionRef = walletRef.collection('transactions').doc();
+        walletSnapshot = await transaction.get(walletRef);
+        if (!walletSnapshot.exists) {
+          throw Exception('Source wallet not found.');
         }
-      });
-    } else {
-      // No wallet to refund — just update goal and delete contribution
-      await _firestore.runTransaction((transaction) async {
-        final goalSnap = await transaction.get(goalRef);
-        if (!goalSnap.exists) throw Exception('Goal not found.');
 
-        final currentAmount = (goalSnap.data()?['currentAmount'] ?? 0.0)
+        final walletBalanceValue = walletSnapshot.data()?['balance'];
+        final walletBalance = walletBalanceValue is num
+            ? walletBalanceValue.toDouble()
+            : null;
+        final refundedBalance = walletBalance == null
+            ? null
+            : walletBalance + amount;
+        if (walletBalance == null ||
+            !walletBalance.isFinite ||
+            walletBalance < 0 ||
+            refundedBalance == null ||
+            !refundedBalance.isFinite ||
+            refundedBalance < 0) {
+          throw ArgumentError('Source wallet balance is invalid.');
+        }
+      }
+
+      // Every document read above is complete before any transaction writes.
+      transaction.update(goalRef, {'currentAmount': currentAmount - amount});
+      transaction.delete(contributionRef);
+
+      if (walletRef != null && walletSnapshot != null) {
+        final walletBalance = (walletSnapshot.data()!['balance'] as num)
             .toDouble();
-        final newAmount = (currentAmount - amount).clamp(0.0, double.infinity);
+        transaction.update(walletRef, {'balance': walletBalance + amount});
+        transaction.set(refundTransactionRef!, {
+          'type': WalletTransactionType.income.name,
+          'amount': amount,
+          'description': 'Refund: goal contribution removed',
+          'date': Timestamp.fromDate(DateTime.now()),
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  }
 
-        transaction.update(goalRef, {'currentAmount': newAmount});
-        transaction.delete(contribRef);
-      });
+  /// Releases active goal funds into a budget-included debit wallet.
+  Future<void> releaseEmergencyFunds({
+    required String goalId,
+    required String destinationWalletId,
+    required double amount,
+  }) async {
+    if (!_isPositiveCentAmount(amount)) {
+      throw ArgumentError('Emergency release must be at least ₱0.01.');
     }
+    if (goalId.trim().isEmpty || destinationWalletId.trim().isEmpty) {
+      throw ArgumentError('A goal and destination account are required.');
+    }
+
+    final userRef = _firestore.collection('users').doc(uid);
+    final goalRef = userRef.collection('goals').doc(goalId);
+    final destinationWalletRef = userRef
+        .collection('wallets')
+        .doc(destinationWalletId);
+    final destinationTransactionRef = destinationWalletRef
+        .collection('transactions')
+        .doc();
+    final releaseRef = goalRef.collection('contributions').doc();
+
+    await _firestore.runTransaction((transaction) async {
+      final goalSnapshot = await transaction.get(goalRef);
+      final walletSnapshot = await transaction.get(destinationWalletRef);
+      if (!goalSnapshot.exists) {
+        throw Exception('Goal not found.');
+      }
+      if (!walletSnapshot.exists) {
+        throw Exception('Destination account not found.');
+      }
+
+      final goalData = goalSnapshot.data()!;
+      final targetValue = goalData['targetAmount'];
+      final currentValue = goalData['currentAmount'];
+      final targetAmount = targetValue is num ? targetValue.toDouble() : null;
+      final currentAmount = currentValue is num
+          ? currentValue.toDouble()
+          : null;
+      if (targetAmount == null ||
+          currentAmount == null ||
+          !targetAmount.isFinite ||
+          !currentAmount.isFinite ||
+          targetAmount <= 0 ||
+          currentAmount < 0 ||
+          _isCompletedGoal(goalData)) {
+        throw StateError(
+          'Emergency releases are only available for active goals.',
+        );
+      }
+      if (!_isPositiveCentAmount(amount) || amount > currentAmount) {
+        throw ArgumentError('Release amount exceeds available goal funds.');
+      }
+
+      final walletData = walletSnapshot.data()!;
+      final accountClassification =
+          (walletData['accountClassification'] as String? ?? 'debit')
+              .toLowerCase()
+              .replaceAll(RegExp(r'[\s-]+'), '_');
+      final isDebit =
+          accountClassification == 'debit' ||
+          accountClassification == 'debit_account' ||
+          accountClassification == 'debitaccount';
+      final walletBalanceValue = walletData['balance'];
+      final walletBalance = walletBalanceValue is num
+          ? walletBalanceValue.toDouble()
+          : null;
+      final resultingBalance = walletBalance == null
+          ? null
+          : walletBalance + amount;
+      if (!isDebit ||
+          walletData['includeInBudget'] == false ||
+          walletBalance == null ||
+          !walletBalance.isFinite ||
+          walletBalance < 0 ||
+          resultingBalance == null ||
+          !resultingBalance.isFinite ||
+          resultingBalance < 0) {
+        throw ArgumentError(
+          'Destination must be a budget-included debit account with a valid balance.',
+        );
+      }
+
+      final newCurrentAmount = currentAmount - amount;
+      if (!newCurrentAmount.isFinite || newCurrentAmount < 0) {
+        throw ArgumentError('Release would create an invalid goal balance.');
+      }
+
+      final destinationWalletName = walletData['name'] as String?;
+      if (destinationWalletName == null ||
+          destinationWalletName.trim().isEmpty) {
+        throw ArgumentError('Destination account is invalid.');
+      }
+
+      // Every document read above is complete before any transaction writes.
+      transaction.update(goalRef, {'currentAmount': newCurrentAmount});
+      transaction.update(destinationWalletRef, {'balance': resultingBalance});
+      transaction.set(destinationTransactionRef, {
+        'type': WalletTransactionType.income.name,
+        'operationType': 'goalEmergencyRelease',
+        'amount': amount,
+        'description': 'Emergency release from goal',
+        'date': Timestamp.fromDate(DateTime.now()),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      transaction.set(releaseRef, {
+        'type': 'emergency_release',
+        'amount': amount,
+        'destinationWalletId': destinationWalletId,
+        'destinationWalletName': destinationWalletName,
+        'date': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   /// Deletes a goal and reverts all contribution balances back to wallets.
