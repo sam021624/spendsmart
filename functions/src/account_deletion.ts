@@ -1,78 +1,124 @@
+import { logger } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import * as admin from "firebase-admin";
 
+const CLAIM_TIMEOUT_MILLISECONDS = 15 * 60 * 1000;
+
+type DeletionClaim = {
+  reference: FirebaseFirestore.DocumentReference;
+  uid: string;
+  claimId: string;
+};
+
+function isTimestamp(value: unknown): value is admin.firestore.Timestamp {
+  return value instanceof admin.firestore.Timestamp;
+}
+
+function isDue(data: FirebaseFirestore.DocumentData, now: admin.firestore.Timestamp): boolean {
+  return isTimestamp(data.scheduledDeletionDate) &&
+    data.scheduledDeletionDate.toMillis() <= now.toMillis();
+}
+
+async function claimDueDeletion(
+  db: admin.firestore.Firestore,
+  reference: FirebaseFirestore.DocumentReference,
+  now: admin.firestore.Timestamp,
+): Promise<DeletionClaim | null> {
+  const claimId = db.collection("_deletionClaims").doc().id;
+
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(reference);
+      if (!snapshot.exists || !isDue(snapshot.data() ?? {}, now)) return null;
+
+      const claimedAt = snapshot.data()?.deletionClaimedAt;
+      if (isTimestamp(claimedAt) &&
+          claimedAt.toMillis() > now.toMillis() - CLAIM_TIMEOUT_MILLISECONDS) {
+        return null;
+      }
+
+      transaction.update(reference, {
+        deletionClaimId: claimId,
+        deletionClaimedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return { reference, uid: reference.id, claimId };
+  });
+}
+
+async function isClaimStillActive(
+  claim: DeletionClaim,
+  now: admin.firestore.Timestamp,
+): Promise<boolean> {
+  const snapshot = await claim.reference.get();
+  return snapshot.exists &&
+    snapshot.data()?.deletionClaimId === claim.claimId &&
+    isDue(snapshot.data() ?? {}, now);
+}
+
+async function releaseClaim(
+  db: admin.firestore.Firestore,
+  claim: DeletionClaim,
+): Promise<void> {
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(claim.reference);
+    if (snapshot.exists && snapshot.data()?.deletionClaimId === claim.claimId) {
+      transaction.update(claim.reference, {
+        deletionClaimId: admin.firestore.FieldValue.delete(),
+        deletionClaimedAt: admin.firestore.FieldValue.delete(),
+      });
+    }
+  });
+}
+
 /**
- * Scheduled function that runs daily at 2 AM UTC to check for accounts
- * that have passed their scheduledDeletionDate and permanently delete them.
- *
- * Deploy with: firebase deploy --only functions:processScheduledAccountDeletions
+ * Permanently removes due accounts. A transaction claims and immediately
+ * re-checks each request so a grace-period login that clears
+ * scheduledDeletionDate is never deleted by a stale scheduler query.
  */
 export const processScheduledAccountDeletions = onSchedule(
-  { schedule: "0 2 * * *", timeZone: "UTC" },
+  { schedule: "0 2 * * *", timeZone: "UTC", retryCount: 3 },
   async () => {
     const db = admin.firestore();
     const auth = admin.auth();
     const now = admin.firestore.Timestamp.now();
+    const dueUsers = await db
+      .collection("users")
+      .where("scheduledDeletionDate", "<=", now)
+      .get();
 
-    try {
-      // Find all users with scheduledDeletionDate in the past
-      const usersSnapshot = await db
-        .collection("users")
-        .where("scheduledDeletionDate", "<=", now)
-        .get();
+    let deleted = 0;
+    let failures = 0;
+    for (const userDocument of dueUsers.docs) {
+      const claim = await claimDueDeletion(db, userDocument.ref, now);
+      if (claim == null) continue;
 
-      if (usersSnapshot.empty) {
-        console.log("No accounts scheduled for deletion.");
-        return;
-      }
-
-      console.log(`Found ${usersSnapshot.size} account(s) to delete.`);
-
-      const deletionPromises = usersSnapshot.docs.map(async (userDoc) => {
-        const uid = userDoc.id;
-        console.log(`Deleting account: ${uid}`);
+      try {
+        if (!await isClaimStillActive(claim, now)) {
+          logger.info(`Skipping restored account ${claim.uid}.`);
+          continue;
+        }
 
         try {
-          const subcollections = [
-            "envelopes",
-            "bills",
-            "transactions",
-            "goals",
-            "chatHistory",
-            "activityLog",
-            "paymentHistory",
-          ];
-
-          for (const subcollection of subcollections) {
-            const snapshot = await db
-              .collection("users")
-              .doc(uid)
-              .collection(subcollection)
-              .get();
-
-            if (!snapshot.empty) {
-              const batch = db.batch();
-              snapshot.docs.forEach((doc) => batch.delete(doc.ref));
-              await batch.commit();
-            }
-          }
-
-          // Delete user document
-          await userDoc.ref.delete();
-
-          // Delete Firebase Auth account
-          await auth.deleteUser(uid);
-
-          console.log(`Successfully deleted account: ${uid}`);
+          await auth.deleteUser(claim.uid);
         } catch (error) {
-          console.error(`Failed to delete account ${uid}:`, error);
+          const code = (error as { code?: string }).code;
+          if (code !== "auth/user-not-found") throw error;
         }
-      });
 
-      await Promise.all(deletionPromises);
-      console.log("Account deletion process completed.");
-    } catch (error) {
-      console.error("Error processing scheduled account deletions:", error);
+        // recursiveDelete removes the profile document and every nested
+        // collection, including wallet transactions and goal contributions.
+        await db.recursiveDelete(claim.reference);
+        deleted++;
+        logger.info(`Permanently deleted account ${claim.uid}.`);
+      } catch (error) {
+        failures++;
+        await releaseClaim(db, claim);
+        logger.error(`Failed to delete account ${claim.uid}:`, error);
+      }
     }
-  }
+
+    logger.info(`Permanently deleted ${deleted} due account(s).`);
+    if (failures > 0) {
+      throw new Error(`${failures} account deletion(s) failed.`);
+    }
+  },
 );

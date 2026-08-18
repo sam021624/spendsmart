@@ -136,57 +136,281 @@ export const onAnnouncementCreated = onDocumentCreated(
   }
 );
 
-export const dailyBillReminder = onSchedule("every day 09:00", async () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().split("T")[0];
+const manilaTimeZone = "Asia/Manila";
+const billReminderDays = [3, 1, 0] as const;
 
-  const usersSnap = await admin.firestore().collection("users").get();
+type CalendarDate = {
+  year: number;
+  month: number;
+  day: number;
+};
 
-  for (const userDoc of usersSnap.docs) {
-    const userData = userDoc.data();
-    const token = userData.fcmToken as string | undefined;
-    if (!token) continue;
+type BillReminder = {
+  dueDate: CalendarDate;
+  daysBefore: (typeof billReminderDays)[number];
+};
 
-    const settingsSnap = await admin.firestore()
-      .collection("users").doc(userDoc.id)
-      .collection("settings").doc("notifications").get();
-    const billReminders = settingsSnap.data()?.billReminders ?? true;
-    const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
-    if (!billReminders || !pushEnabled) continue;
+function manilaDate(value: Date = new Date()): CalendarDate {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: manilaTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
+  return { year: part("year"), month: part("month"), day: part("day") };
+}
 
-    const billsSnap = await admin.firestore()
-      .collection("users").doc(userDoc.id)
-      .collection("bills").where("isPaid", "==", false).get();
+function addCalendarDays(date: CalendarDate, days: number): CalendarDate {
+  const result = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
+  return {
+    year: result.getUTCFullYear(),
+    month: result.getUTCMonth() + 1,
+    day: result.getUTCDate(),
+  };
+}
 
-    for (const billDoc of billsSnap.docs) {
-      const bill = billDoc.data();
-      const dueDate = bill.dueDate as string | undefined;
-      if (!dueDate) continue;
-      const dueDateStr = new Date(dueDate).toISOString().split("T")[0];
-      if (dueDateStr !== tomorrowStr) continue;
+function calendarDateFrom(value: unknown): CalendarDate | null {
+  if (typeof value === "string") {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+    if (match) {
+      const [year, month, day] = match.slice(1).map(Number);
+      const candidate = new Date(Date.UTC(year, month - 1, day));
+      if (
+        candidate.getUTCFullYear() === year &&
+        candidate.getUTCMonth() + 1 === month &&
+        candidate.getUTCDate() === day
+      ) {
+        return { year, month, day };
+      }
+    }
 
-      await admin.messaging().send({
-        token,
-        notification: {
-          title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} is due tomorrow. Don't forget to pay!`,
-        },
-      });
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : manilaDate(parsed);
+  }
 
-      await admin.firestore()
-        .collection("users").doc(userDoc.id)
-        .collection("notifications").add({
-          title: "Bill Due Tomorrow 📅",
-          body: `${bill.name} is due tomorrow. Don't forget to pay!`,
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          isRead: false,
-        });
+  if (value instanceof Date) return manilaDate(value);
+  if (
+    value &&
+    typeof value === "object" &&
+    "toDate" in value &&
+    typeof (value as { toDate?: unknown }).toDate === "function"
+  ) {
+    return manilaDate((value as { toDate: () => Date }).toDate());
+  }
+  return null;
+}
 
-      console.log(`Bill reminder sent to ${userDoc.id} for ${bill.name}`);
+function dateKey(date: CalendarDate): string {
+  return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+}
+
+function matchingReminder(dueDate: CalendarDate, today: CalendarDate): BillReminder | null {
+  for (const daysBefore of billReminderDays) {
+    const reminderDate = addCalendarDays(today, daysBefore);
+    if (
+      dueDate.year === reminderDate.year &&
+      dueDate.month === reminderDate.month &&
+      dueDate.day === reminderDate.day
+    ) {
+      return { dueDate, daysBefore };
     }
   }
-});
+  return null;
+}
+
+function recurringTemplateReminder(
+  template: FirebaseFirestore.DocumentData,
+  today: CalendarDate
+): BillReminder | null {
+  const fallbackDueDate = calendarDateFrom(template.dueDate);
+  const recurrenceDay = Number(template.recurrenceDay ?? fallbackDueDate?.day);
+  if (!Number.isInteger(recurrenceDay) || recurrenceDay < 1 || recurrenceDay > 31) return null;
+
+  for (const daysBefore of billReminderDays) {
+    const dueDate = addCalendarDays(today, daysBefore);
+    const finalDayOfMonth = new Date(Date.UTC(dueDate.year, dueDate.month, 0)).getUTCDate();
+    if (dueDate.day === Math.min(recurrenceDay, finalDayOfMonth)) {
+      return { dueDate, daysBefore };
+    }
+  }
+  return null;
+}
+
+function reminderCopy(billName: string, daysBefore: number) {
+  if (daysBefore === 0) {
+    return {
+      title: "Bill Due Today 📅",
+      body: `${billName} is due today. Don't forget to pay!`,
+    };
+  }
+  if (daysBefore === 1) {
+    return {
+      title: "Bill Due Tomorrow 📅",
+      body: `${billName} is due tomorrow. Don't forget to pay!`,
+    };
+  }
+  return {
+    title: "Bill Due Soon 📅",
+    body: `${billName} is due in ${daysBefore} days. Plan your payment now.`,
+  };
+}
+
+/**
+ * Sends in-app bill reminders three days before, one day before, and on the
+ * due date. It reads active planning bill envelopes and retains legacy bill
+ * support while using deterministic notification IDs to prevent duplicates.
+ */
+export const dailyBillReminder = onSchedule(
+  { schedule: "0 9 * * *", timeZone: manilaTimeZone, retryCount: 3 },
+  async () => {
+    const db = admin.firestore();
+    const today = manilaDate();
+    const usersSnap = await db.collection("users").get();
+    let createdCount = 0;
+
+    for (const userDoc of usersSnap.docs) {
+      const userData = userDoc.data();
+      const settingsSnap = await userDoc.ref.collection("settings").doc("notifications").get();
+      const billReminders = settingsSnap.data()?.billReminders ?? true;
+      if (!billReminders) continue;
+
+      const pushEnabled = settingsSnap.data()?.pushEnabled ?? true;
+      const token = userData.fcmToken as string | undefined;
+      const envelopesSnap = await userDoc.ref
+        .collection("envelopes")
+        .where("type", "==", "bill")
+        .get();
+      const envelopeIds = new Set(envelopesSnap.docs.map((doc) => doc.id));
+
+      const sendReminder = async ({
+        source,
+        billId,
+        billName,
+        envelopeId,
+        reminder,
+      }: {
+        source: "envelope" | "legacy" | "recurring";
+        billId: string;
+        billName: string;
+        envelopeId?: string;
+        reminder: BillReminder;
+      }) => {
+        const dueDateKey = dateKey(reminder.dueDate);
+        const notificationId = `bill_reminder_${source}_${billId}_${dueDateKey}_${reminder.daysBefore}`;
+        const notificationRef = userDoc.ref.collection("notifications").doc(notificationId);
+        const { title, body } = reminderCopy(billName, reminder.daysBefore);
+
+        const created = await db.runTransaction(async (transaction) => {
+          if ((await transaction.get(notificationRef)).exists) return false;
+          transaction.create(notificationRef, {
+            type: "bill_reminder",
+            envelopeId: envelopeId ?? null,
+            billId,
+            dueDate: dueDateKey,
+            daysBefore: reminder.daysBefore,
+            title,
+            body,
+            isRead: false,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return true;
+        });
+        if (!created) return;
+
+        createdCount++;
+        if (!pushEnabled || !token) {
+          console.log(
+            `Created in-app bill reminder for ${userDoc.id}; FCM skipped: pushEnabled=${pushEnabled}, hasToken=${!!token}`
+          );
+          return;
+        }
+
+        try {
+          await admin.messaging().send({
+            token,
+            notification: { title, body },
+            data: {
+              type: "bill_reminder",
+              billId,
+              dueDate: dueDateKey,
+              daysBefore: String(reminder.daysBefore),
+              ...(envelopeId ? { envelopeId } : {}),
+            },
+          });
+        } catch (error) {
+          console.error(`FCM bill reminder failed for ${userDoc.id}:`, error);
+        }
+      };
+
+      for (const envelopeDoc of envelopesSnap.docs) {
+        const envelope = envelopeDoc.data();
+        if (envelope.isRecurringTemplate === true) {
+          if (envelope.recurrenceActive === false) continue;
+          const reminder = recurringTemplateReminder(envelope, today);
+          if (!reminder) continue;
+
+          const seriesId = typeof envelope.recurrenceSeriesId === "string"
+            ? envelope.recurrenceSeriesId
+            : envelopeDoc.id;
+          const occurrenceId = `${seriesId}_${reminder.dueDate.year}${String(reminder.dueDate.month).padStart(2, "0")}`;
+          // On the due date, a generated occurrence is the payable bill. It
+          // owns the reminder to avoid duplicate template and occurrence alerts.
+          if (reminder.daysBefore === 0 && envelopeIds.has(occurrenceId)) continue;
+
+          await sendReminder({
+            source: "recurring",
+            billId: envelopeDoc.id,
+            billName: typeof envelope.name === "string" ? envelope.name : "Your bill",
+            envelopeId: envelopeDoc.id,
+            reminder,
+          });
+          continue;
+        }
+
+        const remainingAmount = Number(envelope.remainingAmount);
+        if (envelope.isPaid === true || !Number.isFinite(remainingAmount) || remainingAmount <= 0) {
+          continue;
+        }
+        const dueDate = calendarDateFrom(envelope.dueDate);
+        if (!dueDate) continue;
+        const reminder = matchingReminder(dueDate, today);
+        if (!reminder) continue;
+
+        await sendReminder({
+          source: "envelope",
+          billId: envelopeDoc.id,
+          billName: typeof envelope.name === "string" ? envelope.name : "Your bill",
+          envelopeId: envelopeDoc.id,
+          reminder,
+        });
+      }
+
+      // Keep existing legacy bills supported without duplicating records that
+      // already have an active planning-bill envelope.
+      const legacyBillsSnap = await userDoc.ref.collection("bills").get();
+      for (const billDoc of legacyBillsSnap.docs) {
+        const bill = billDoc.data();
+        const envelopeId = typeof bill.envelopeId === "string" ? bill.envelopeId : undefined;
+        if (bill.isPaid === true || (envelopeId && envelopeIds.has(envelopeId))) continue;
+        const dueDate = calendarDateFrom(bill.dueDate);
+        if (!dueDate) continue;
+        const reminder = matchingReminder(dueDate, today);
+        if (!reminder) continue;
+
+        await sendReminder({
+          source: "legacy",
+          billId: billDoc.id,
+          billName: typeof bill.name === "string" ? bill.name : "Your bill",
+          envelopeId,
+          reminder,
+        });
+      }
+    }
+
+    console.log(`Created ${createdCount} bill reminder(s) for ${dateKey(today)}.`);
+  }
+);
 
 export const onEnvelopeUpdated = onDocumentUpdated(
   "users/{userId}/envelopes/{envelopeId}",
