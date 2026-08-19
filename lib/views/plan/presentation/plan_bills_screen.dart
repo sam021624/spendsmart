@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
@@ -30,19 +31,29 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   late DateTime _selectedMonth;
+  var _activeTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this)
+      ..addListener(_handleTabChange);
     final now = DateTime.now();
     _selectedMonth = DateTime(now.year, now.month);
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_handleTabChange)
+      ..dispose();
     super.dispose();
+  }
+
+  void _handleTabChange() {
+    if (mounted && _activeTabIndex != _tabController.index) {
+      setState(() => _activeTabIndex = _tabController.index);
+    }
   }
 
   Future<void> _selectMonth() async {
@@ -850,6 +861,7 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
           ),
           tabs: const [
             Tab(text: 'Pending'),
+            Tab(text: 'Overdue'),
             Tab(text: 'Completed'),
           ],
         ),
@@ -887,55 +899,29 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
               .where((e) => e.remainingAmount <= 0 && e.budgetAmount > 0)
               .toList();
 
+          // Overdue: unpaid bills with a due date before today, across all months.
+          final today = DateUtils.dateOnly(DateTime.now());
+          final overdueBills =
+              allBillEnvelopes
+                  .where(
+                    (e) =>
+                        e.remainingAmount > 0 &&
+                        e.dueDate != null &&
+                        DateUtils.dateOnly(e.dueDate!).isBefore(today),
+                  )
+                  .toList()
+                ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
+          final overdueBillsByMonth = <DateTime, List<EnvelopeModel>>{};
+          for (final bill in overdueBills) {
+            final dueDate = bill.dueDate!;
+            final dueMonth = DateTime(dueDate.year, dueDate.month);
+            overdueBillsByMonth.putIfAbsent(dueMonth, () => []).add(bill);
+          }
+
           return Column(
             children: [
-              MonthFilter(selectedMonth: _selectedMonth, onTap: _selectMonth),
-              // Ready to Assign summary
-              Container(
-                margin: EdgeInsets.fromLTRB(16.w, 16.w, 16.w, 8.w),
-                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
-                decoration: BoxDecoration(
-                  color: unallocated > 0
-                      ? AppColors.primary.withValues(alpha: 0.08)
-                      : Colors.red.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12.r),
-                  border: Border.all(
-                    color: unallocated > 0
-                        ? AppColors.primary.withValues(alpha: 0.3)
-                        : Colors.red.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Ionicons.wallet_outline,
-                      size: 20.sp,
-                      color: unallocated > 0 ? AppColors.primary : Colors.red,
-                    ),
-                    SizedBox(width: 10.w),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          WidgetText(
-                            text: 'Ready to Assign',
-                            fontSize: 11.sp,
-                            textColor: Colors.grey,
-                          ),
-                          WidgetText(
-                            text: formatPeso(unallocated),
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.bold,
-                            textColor: unallocated > 0
-                                ? AppColors.primary
-                                : Colors.red,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (_activeTabIndex != 1)
+                MonthFilter(selectedMonth: _selectedMonth, onTap: _selectMonth),
               // Tab content
               Expanded(
                 child: TabBarView(
@@ -955,6 +941,47 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                               pendingBills[index],
                               isPending: true,
                             ),
+                          ),
+                    // Overdue tab
+                    overdueBills.isEmpty
+                        ? _buildTabEmptyState(
+                            icon: Ionicons.alert_circle_outline,
+                            title: 'No overdue bills',
+                            subtitle: 'You are all caught up on your bills.',
+                          )
+                        : ListView(
+                            padding: EdgeInsets.all(16.w),
+                            children: overdueBillsByMonth.entries.expand((
+                              entry,
+                            ) {
+                              return [
+                                Container(
+                                  width: double.infinity,
+                                  margin: EdgeInsets.only(bottom: 10.h),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 14.w,
+                                    vertical: 12.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12.r),
+                                  ),
+                                  child: WidgetText(
+                                    text: DateFormat(
+                                      'MMMM yyyy',
+                                    ).format(entry.key),
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                ...entry.value.map(
+                                  (bill) =>
+                                      _buildBillCard(bill, isPending: true),
+                                ),
+                              ];
+                            }).toList(),
                           ),
                     // Completed tab
                     completedBills.isEmpty
@@ -1144,7 +1171,12 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
                     if (isPending && envelope.dueDate != null) ...[
                       SizedBox(height: 2.h),
                       WidgetText(
-                        text: 'Due: ${formatDate(envelope.dueDate!)}',
+                        text:
+                            DateUtils.dateOnly(
+                              envelope.dueDate!,
+                            ).isBefore(DateUtils.dateOnly(DateTime.now()))
+                            ? 'Overdue: ${formatDate(envelope.dueDate!)}'
+                            : 'Due: ${formatDate(envelope.dueDate!)}',
                         fontSize: 11.sp,
                         textColor:
                             DateUtils.dateOnly(

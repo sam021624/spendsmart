@@ -71,11 +71,6 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
       return 'Amount exceeds available account balance '
           '(₱${_selectedWallet!.balance.toStringAsFixed(2)})';
     }
-    if (_selectedEnvelope != null &&
-        amount > _selectedEnvelope!.remainingAmount) {
-      return 'Amount exceeds ${_selectedEnvelope!.name} available balance '
-          '(₱${_selectedEnvelope!.remainingAmount.toStringAsFixed(2)})';
-    }
     return null;
   }
 
