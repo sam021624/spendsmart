@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
+import 'package:spendsmart/common/helper/envelope_balance_color.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
@@ -735,10 +736,15 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
               child: LinearProgressIndicator(
                 value: progress,
                 minHeight: 8.h,
-                backgroundColor: (isOverspent ? Colors.red : Colors.blue)
-                    .withValues(alpha: 0.2),
+                backgroundColor: envelopeRemainingColor(
+                  remainingAmount: remaining,
+                  budgetAmount: envelope.budgetAmount,
+                ).withValues(alpha: 0.2),
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  isOverspent ? Colors.red : Colors.blue,
+                  envelopeRemainingColor(
+                    remainingAmount: remaining,
+                    budgetAmount: envelope.budgetAmount,
+                  ),
                 ),
               ),
             ),

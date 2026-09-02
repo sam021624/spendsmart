@@ -37,9 +37,8 @@ class LinkedBankDetailScreen extends ConsumerStatefulWidget {
 
 class _LinkedBankDetailScreenState
     extends ConsumerState<LinkedBankDetailScreen> {
-  static const _cacheLifetime = Duration(minutes: 2);
-
   bool _isLoading = true;
+  bool _isLoadingTransactions = true;
   bool _isUpdatingBudgetInclusion = false;
   bool? _budgetInclusionOverride;
   _BankTransactionFilter _transactionFilter = _BankTransactionFilter.all;
@@ -64,30 +63,17 @@ class _LinkedBankDetailScreenState
             .firstOrNull ??
         widget.bank;
 
-    var cachedTransactions = <Map<String, dynamic>>[];
-    try {
-      cachedTransactions = await transactionService
-          .getCachedDisplayTransactions(widget.bank.bankId);
-    } catch (e) {
-      debugPrint('[BankSim] cached transaction read error: $e');
-    }
-
-    final hasCachedData =
-        cachedBank.lastBalance != null || cachedTransactions.isNotEmpty;
-    if (hasCachedData && mounted) {
+    // Show the cached balance immediately for a responsive header, but never
+    // paint cached transactions. Transactions always come straight from the
+    // simulator API (decorated with linkedBankTransactions metadata) so the
+    // list reflects the live account instead of accumulated Firestore history.
+    final hasCachedBalance = cachedBank.lastBalance != null;
+    if (mounted) {
       setState(() {
-        _balance = cachedBank.lastBalance ?? _balance;
-        if (cachedTransactions.isNotEmpty) {
-          _transactions = cachedTransactions;
-        }
-        _isLoading = false;
+        if (hasCachedBalance) _balance = cachedBank.lastBalance ?? _balance;
+        _isLoadingTransactions = true;
       });
     }
-
-    final isCacheFresh =
-        cachedBank.lastSyncedAt != null &&
-        DateTime.now().difference(cachedBank.lastSyncedAt!) < _cacheLifetime;
-    if (!forceRefresh && hasCachedData && isCacheFresh) return;
 
     try {
       final balance = await service.fetchBalance(widget.bank.bankId);
@@ -111,20 +97,22 @@ class _LinkedBankDetailScreenState
 
       if (mounted) {
         setState(() {
-          _balance = balance;
+          _balance = balance ?? _balance;
           _transactions = displayTransactions;
           _isLoading = false;
+          _isLoadingTransactions = false;
         });
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
-        if (!hasCachedData || forceRefresh) {
-          WidgetSnackbar.showError(
-            context: context,
-            message: 'Failed to load data: $e',
-          );
-        }
+        setState(() {
+          _isLoading = false;
+          _isLoadingTransactions = false;
+        });
+        WidgetSnackbar.showError(
+          context: context,
+          message: 'Failed to load data: $e',
+        );
       }
     }
   }
@@ -735,10 +723,16 @@ class _LinkedBankDetailScreenState
             .where((bank) => bank.bankId == widget.bank.bankId)
             .firstOrNull ??
         widget.bank;
+    final displayedWithdrawalFee = switch (
+      sourceBank.bankId.trim().toLowerCase()
+    ) {
+      'gcash' => 10.0,
+      'bpi' || 'unionbank' => 0.0,
+      _ => null,
+    };
     final amountController = TextEditingController();
-    WalletModel? selectedCashWallet = cashWallets.length == 1
-        ? cashWallets.first
-        : null;
+    // Cash is the sole withdrawal destination, so select it automatically.
+    final selectedCashWallet = cashWallets.first;
     LinkedBankWithdrawalQuote? quote;
     String? amountError;
     String? operationId;
@@ -777,28 +771,6 @@ class _LinkedBankDetailScreenState
                   textColor: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 SizedBox(height: 20.h),
-                DropdownButtonFormField<WalletModel>(
-                  initialValue: selectedCashWallet,
-                  decoration: const InputDecoration(
-                    labelText: 'Deposit into Cash wallet',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: cashWallets
-                      .map(
-                        (wallet) => DropdownMenuItem(
-                          value: wallet,
-                          child: Text(
-                            '${wallet.name} • ${formatPeso(wallet.balance)}',
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: isSubmitting
-                      ? null
-                      : (wallet) =>
-                            setSheetState(() => selectedCashWallet = wallet),
-                ),
-                SizedBox(height: 14.h),
                 TextField(
                   controller: amountController,
                   enabled: !isSubmitting && !isQuoting,
@@ -898,13 +870,18 @@ class _LinkedBankDetailScreenState
                         _buildWithdrawalQuoteRow(
                           context,
                           label: 'Withdrawal fee',
-                          value: formatPeso(quote!.fee),
+                          value: formatPeso(
+                            displayedWithdrawalFee ?? quote!.fee,
+                          ),
                         ),
                         Divider(height: 20.h),
                         _buildWithdrawalQuoteRow(
                           context,
                           label: 'Total debited',
-                          value: formatPeso(quote!.totalDebit),
+                          value: formatPeso(
+                            quote!.principal +
+                                (displayedWithdrawalFee ?? quote!.fee),
+                          ),
                           bold: true,
                         ),
                       ],
@@ -918,7 +895,7 @@ class _LinkedBankDetailScreenState
                     color: AppColors.primary,
                     textColor: Colors.white,
                     icon: const Icon(Ionicons.cash_outline),
-                    onPressed: selectedCashWallet == null || isSubmitting
+                    onPressed: isSubmitting
                         ? null
                         : () async {
                             final amount = CurrencyInputFormatter.parse(
@@ -951,7 +928,7 @@ class _LinkedBankDetailScreenState
                                   .withdraw(
                                     operationId: operationId!,
                                     linkedBankId: sourceBank.bankId,
-                                    cashWalletId: selectedCashWallet!.id,
+                                    cashWalletId: selectedCashWallet.id,
                                     amount: amount,
                                   );
                               if (!sheetContext.mounted) return;
@@ -1580,7 +1557,30 @@ class _LinkedBankDetailScreenState
                     ),
                     SizedBox(height: 12.h),
 
-                    if (filteredTransactions.isEmpty)
+                    if (_isLoadingTransactions && _transactions.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40.h),
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                width: 28.w,
+                                height: 28.w,
+                                child: const CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              ),
+                              SizedBox(height: 12.h),
+                              WidgetText(
+                                text: 'Loading transactions...',
+                                fontSize: 14.sp,
+                                textColor: Colors.grey,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (filteredTransactions.isEmpty)
                       Center(
                         child: Padding(
                           padding: EdgeInsets.symmetric(vertical: 40.h),

@@ -960,12 +960,17 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
         if (initialBalance == 0.0) initialBalance = null;
       }
 
+      final name = _nameController.text.trim();
+      final type = name.toLowerCase() == WalletType.cash.label.toLowerCase()
+          ? WalletType.cash
+          : WalletType.other;
+
       await ref
           .read(walletNotifierProvider.notifier)
           .createWallet(
-            type: WalletType.other,
+            type: type,
             accountClassification: AccountClassification.debit,
-            name: _nameController.text.trim(),
+            name: name,
             interestRate: interestRate,
             initialBalance: initialBalance,
           );

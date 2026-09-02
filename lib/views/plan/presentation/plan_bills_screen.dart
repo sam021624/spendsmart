@@ -9,6 +9,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/date_formatter.dart';
+import 'package:spendsmart/common/helper/envelope_balance_color.dart';
 import 'package:spendsmart/common/widgets/month_filter.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
@@ -843,7 +844,6 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
   @override
   Widget build(BuildContext context) {
     final envelopesAsync = ref.watch(envelopesStreamProvider);
-    final unallocated = ref.watch(unallocatedBalanceProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -1237,9 +1237,19 @@ class _PlanBillsScreenState extends ConsumerState<PlanBillsScreen>
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 6.h,
-              backgroundColor: Colors.grey.withValues(alpha: 0.15),
+              backgroundColor: isPending
+                  ? envelopeRemainingColor(
+                      remainingAmount: envelope.remainingAmount,
+                      budgetAmount: envelope.budgetAmount,
+                    ).withValues(alpha: 0.2)
+                  : Colors.green.withValues(alpha: 0.15),
               valueColor: AlwaysStoppedAnimation<Color>(
-                isPending ? AppColors.primary : Colors.green,
+                isPending
+                    ? envelopeRemainingColor(
+                        remainingAmount: envelope.remainingAmount,
+                        budgetAmount: envelope.budgetAmount,
+                      )
+                    : Colors.green,
               ),
             ),
           ),
