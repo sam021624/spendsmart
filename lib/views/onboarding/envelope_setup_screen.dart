@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
+import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
@@ -166,35 +167,13 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
 
               // Continue button
               SizedBox(height: 16.h),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: onboardingState.isCompleting ? null : _onContinue,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    padding: EdgeInsets.symmetric(vertical: 14.h),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                  ),
-                  child: onboardingState.isCompleting
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : WidgetText(
-                          text: _selected.isEmpty
-                              ? 'Skip for Now'
-                              : 'Continue (${_selected.length} selected)',
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w600,
-                          textColor: Colors.white,
-                        ),
-                ),
+              WidgetButton(
+                text: onboardingState.isCompleting
+                    ? 'Completing...'
+                    : _selected.isEmpty
+                    ? 'Skip for Now'
+                    : 'Continue (${_selected.length} selected)',
+                onPressed: onboardingState.isCompleting ? null : _onContinue,
               ),
               SizedBox(height: 16.h),
             ],
@@ -220,9 +199,11 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
           borderRadius: BorderRadius.circular(4.r),
           child: LinearProgressIndicator(
             value: progress,
+            valueColor: const AlwaysStoppedAnimation<Color>(
+              AppColors.primary,
+            ),
+            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
             minHeight: 6.h,
-            backgroundColor:
-                Theme.of(context).colorScheme.surfaceContainerHighest,
             semanticsLabel:
                 'Onboarding progress: step ${state.currentStep + 1} of ${state.totalSteps}',
           ),

@@ -40,10 +40,13 @@ extension WalletTypeLabel on WalletType {
       case WalletType.maya:
         return 'assets/icons/maya.jpg';
       case WalletType.bpi:
-        return 'assets/icons/bpi.jpg';
+        return 'assets/icons/bpi.png';
       case WalletType.cash:
+        return null; // uses the onboarding wallet glyph
       case WalletType.unionbank:
+        return 'assets/icons/unionbank.png';
       case WalletType.security_bank:
+        return 'assets/icons/securitybank.png';
       case WalletType.other:
         return null; // uses icon widget instead
     }

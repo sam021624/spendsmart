@@ -892,6 +892,7 @@ class _LinkedBankDetailScreenState
                     text: isSubmitting
                         ? 'Withdrawing...'
                         : 'Confirm withdrawal',
+                    height: 44.h,
                     color: AppColors.primary,
                     textColor: Colors.white,
                     icon: const Icon(Ionicons.cash_outline),
@@ -1149,7 +1150,7 @@ class _LinkedBankDetailScreenState
                 SizedBox(height: 8.h),
                 WidgetButton(
                   text: isSubmitting ? 'Transferring...' : 'Transfer',
-                  height: 52.h,
+                  height: 44.h,
                   color: AppColors.primary,
                   textColor: Colors.white,
                   icon: const Icon(Ionicons.swap_horizontal_outline),
@@ -1495,23 +1496,13 @@ class _LinkedBankDetailScreenState
                       ),
                     ),
                     SizedBox(height: 16.h),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _showBankTransferSheet,
-                        icon: const Icon(Ionicons.swap_horizontal_outline),
-                        label: const Text('Transfer to bank'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          padding: EdgeInsets.symmetric(vertical: 14.h),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12.r),
-                          ),
-                        ),
-                      ),
+                    WidgetButton(
+                      text: 'Transfer to bank',
+                      color: AppColors.primary,
+                      icon: const Icon(Ionicons.swap_horizontal_outline),
+                      onPressed: _showBankTransferSheet,
                     ),
-                    SizedBox(height: 12.h),
+                    SizedBox(height: 8.h),
                     WidgetButton(
                       text: 'Withdraw to Cash',
                       color: Colors.white,
@@ -1782,18 +1773,28 @@ class _BankTransferPasswordDialogState
             ),
           ),
           SizedBox(height: 16.h),
-          WidgetButton(
-            text: 'Confirm',
-            height: 44.h,
-            onPressed: _hasText ? _confirm : null,
-          ),
-          SizedBox(height: 10.h),
-          WidgetButton(
-            text: 'Cancel',
-            height: 44.h,
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            textColor: Theme.of(context).colorScheme.onSurface,
-            onPressed: () => Navigator.pop(context),
+          Row(
+            children: [
+              Expanded(
+                child: WidgetButton(
+                  text: 'Cancel',
+                  height: 44.h,
+                  color: Colors.red,
+                  textColor: Colors.white,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: WidgetButton(
+                  text: 'Confirm',
+                  height: 44.h,
+                  color: AppColors.primary,
+                  textColor: Colors.white,
+                  onPressed: _hasText ? _confirm : null,
+                ),
+              ),
+            ],
           ),
         ],
       ),

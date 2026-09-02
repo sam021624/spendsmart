@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
+import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/onboarding_step_provider.dart';
 import 'package:spendsmart/providers/wallet_setup_provider.dart';
@@ -127,35 +130,13 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
 
               // Continue button
               SizedBox(height: 16.h),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: (hasActiveError || onboardingState.isCompleting)
-                      ? null
-                      : _onContinue,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    padding: EdgeInsets.symmetric(vertical: 14.h),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                  ),
-                  child: onboardingState.isCompleting
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : WidgetText(
-                          text: 'Continue',
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w600,
-                          textColor: Colors.white,
-                        ),
-                ),
+              WidgetButton(
+                text: onboardingState.isCompleting
+                    ? 'Completing...'
+                    : 'Continue',
+                onPressed: (hasActiveError || onboardingState.isCompleting)
+                    ? null
+                    : _onContinue,
               ),
               SizedBox(height: 16.h),
             ],
@@ -178,15 +159,17 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
         WidgetText(
           text: 'Step ${state.currentStep + 1} of ${state.totalSteps}',
           fontSize: 12.sp,
-          textColor: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
         SizedBox(height: 8.h),
         ClipRRect(
           borderRadius: BorderRadius.circular(4.r),
           child: LinearProgressIndicator(
             value: progress,
+            valueColor: const AlwaysStoppedAnimation<Color>(
+              AppColors.primary,
+            ),
+            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
             minHeight: 6.h,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             semanticsLabel: 'Onboarding progress: step ${state.currentStep + 1} of ${state.totalSteps}',
           ),
         ),
@@ -262,54 +245,18 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                 right: 16.w,
                 bottom: 14.h,
               ),
-              child: TextField(
+              child: WidgetTextField(
                 controller: _controllerFor(type),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  CurrencyInputFormatter(),
-                ],
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
+                hintText: '0.00',
+                hintTextColor: Colors.grey.shade600,
+                prefixText: '₱ ',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-                decoration: InputDecoration(
-                  hintText: '0.00',
-                  hintStyle: TextStyle(color: Colors.grey.shade600),
-                  prefixText: '₱ ',
-                  prefixStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 16,
-                  ),
-                  errorText: error,
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Colors.grey.shade600
-                          : AppColors.grey,
-                    ),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.5,
-                    ),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  errorBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: Colors.red),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  focusedErrorBorder: OutlineInputBorder(
-                    borderSide: const BorderSide(color: Colors.red, width: 1.5),
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12.w,
-                    vertical: 14.h,
-                  ),
-                ),
+                inputFormatters: [CurrencyInputFormatter()],
+                validator: (_) => error,
                 onChanged: (value) {
-                  // Strip commas before sending to provider for validation
+                  // Strip commas before sending to provider for validation.
                   final raw = value.replaceAll(',', '');
                   ref.read(walletSetupProvider.notifier).setBalance(type, raw);
                 },
@@ -327,36 +274,35 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
 
   Widget _buildWalletIcon(WalletType type) {
     final assetPath = type.iconAsset;
+    final dimension = 40.r;
 
-    if (assetPath != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(8.r),
-        child: Image.asset(
-          assetPath,
-          width: 36.w,
-          height: 36.h,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _buildFallbackIcon(),
-        ),
-      );
-    }
-
-    return _buildFallbackIcon();
+    return Container(
+      width: dimension,
+      height: dimension,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: assetPath == null
+          ? Center(child: _buildFallbackIcon())
+          : ClipOval(
+              child: Image.asset(
+                assetPath,
+                width: dimension,
+                height: dimension,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) =>
+                    Center(child: _buildFallbackIcon()),
+              ),
+            ),
+    );
   }
 
   Widget _buildFallbackIcon() {
-    return Container(
-      width: 36.w,
-      height: 36.h,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(8.r),
-      ),
-      child: Icon(
-        Icons.account_balance_wallet,
-        size: 20.sp,
-        color: Theme.of(context).colorScheme.primary,
-      ),
+    return Icon(
+      Ionicons.wallet_outline,
+      size: 20.sp,
+      color: Theme.of(context).colorScheme.primary,
     );
   }
 }
