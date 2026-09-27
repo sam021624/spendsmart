@@ -606,6 +606,120 @@ class WalletService {
     });
   }
 
+  /// Updates a standalone wallet transaction, including its type, occurrence
+  /// time, and account. Linked envelope, bill, and allocation records retain
+  /// their dedicated multi-document update flows.
+  Future<void> updateStandaloneTransaction({
+    required String sourceWalletId,
+    required String transactionId,
+    required String destinationWalletId,
+    required WalletTransactionType type,
+    required double amount,
+    required String description,
+    required DateTime date,
+  }) async {
+    if (!amount.isFinite || amount < 0.01 || amount > 9999999.99) {
+      throw ArgumentError(
+        'Transaction amount must be between ₱0.01 and ₱9,999,999.99.',
+      );
+    }
+    if ((amount * 100).round() / 100 != amount) {
+      throw ArgumentError(
+        'Transaction amount must have at most two decimal places.',
+      );
+    }
+    final trimmedDescription = description.trim();
+    if (trimmedDescription.isEmpty || trimmedDescription.length > 200) {
+      throw ArgumentError('Description must be between 1 and 200 characters.');
+    }
+    if (date.isAfter(DateTime.now())) {
+      throw ArgumentError('Transaction date and time cannot be in the future.');
+    }
+
+    final userDoc = _firestore.collection('users').doc(uid);
+    final sourceWalletRef = userDoc.collection('wallets').doc(sourceWalletId);
+    final destinationWalletRef = userDoc
+        .collection('wallets')
+        .doc(destinationWalletId);
+    final sourceTransactionRef = sourceWalletRef
+        .collection('transactions')
+        .doc(transactionId);
+
+    await _firestore.runTransaction((transaction) async {
+      final sourceWalletSnapshot = await transaction.get(sourceWalletRef);
+      final destinationWalletSnapshot = sourceWalletId == destinationWalletId
+          ? sourceWalletSnapshot
+          : await transaction.get(destinationWalletRef);
+      final sourceTransactionSnapshot = await transaction.get(
+        sourceTransactionRef,
+      );
+      if (!sourceWalletSnapshot.exists || !destinationWalletSnapshot.exists) {
+        throw Exception('Wallet not found.');
+      }
+      if (!sourceTransactionSnapshot.exists) {
+        throw Exception('Transaction not found.');
+      }
+
+      final transactionData = sourceTransactionSnapshot.data()!;
+      if (transactionData['operationType'] != null ||
+          transactionData['operationId'] != null) {
+        throw ArgumentError(
+          'Linked transactions must be edited from their original flow.',
+        );
+      }
+
+      final previousAmount = ((transactionData['amount'] ?? 0.0) as num)
+          .toDouble();
+      final previousType = transactionData['type'] as String? ?? 'expense';
+      final sourceBalance =
+          ((sourceWalletSnapshot.data()?['balance'] ?? 0.0) as num).toDouble();
+      final destinationBalance =
+          ((destinationWalletSnapshot.data()?['balance'] ?? 0.0) as num)
+              .toDouble();
+      final sourceAfterReversal =
+          previousType == WalletTransactionType.expense.name
+          ? sourceBalance + previousAmount
+          : sourceBalance - previousAmount;
+      if (sourceAfterReversal < 0) {
+        throw ArgumentError(
+          'The source account no longer has the original income amount.',
+        );
+      }
+
+      final targetBase = sourceWalletId == destinationWalletId
+          ? sourceAfterReversal
+          : destinationBalance;
+      final targetFinal = type == WalletTransactionType.expense
+          ? targetBase - amount
+          : targetBase + amount;
+      if (targetFinal < 0) {
+        throw ArgumentError(
+          'Updated expense amount exceeds the selected account balance.',
+        );
+      }
+
+      final updatedTransaction = <String, dynamic>{
+        ...transactionData,
+        'type': type.name,
+        'amount': amount,
+        'description': trimmedDescription,
+        'date': Timestamp.fromDate(date),
+      };
+      if (sourceWalletId == destinationWalletId) {
+        transaction.update(sourceWalletRef, {'balance': targetFinal});
+        transaction.update(sourceTransactionRef, updatedTransaction);
+      } else {
+        final destinationTransactionRef = destinationWalletRef
+            .collection('transactions')
+            .doc();
+        transaction.update(sourceWalletRef, {'balance': sourceAfterReversal});
+        transaction.update(destinationWalletRef, {'balance': targetFinal});
+        transaction.delete(sourceTransactionRef);
+        transaction.set(destinationTransactionRef, updatedTransaction);
+      }
+    });
+  }
+
   /// Deletes a wallet transaction and reverses any linked operation.
   ///
   /// Linked expenses, bill payments, and auto-allocated income are reverted

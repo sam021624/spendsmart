@@ -8,6 +8,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/envelope_balance_color.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
+import 'package:spendsmart/common/widgets/widget_notification_bell.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
@@ -416,9 +417,8 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
         forceMaterialTransparency: true,
         title: const WidgetText(text: "Envelopes", fontWeight: FontWeight.bold),
         actions: [
-          IconButton(
+          WidgetNotificationBell(
             onPressed: () => context.navigateTo(const NotificationsScreen()),
-            icon: const Icon(Ionicons.notifications_outline),
           ),
         ],
       ),
@@ -721,9 +721,9 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                 ),
                 WidgetText(
                   text:
-                      "${formatPeso(availableAmount)} / ${formatPeso(envelope.budgetAmount)}",
+                      "${formatPeso(remaining)} / ${formatPeso(envelope.budgetAmount)}",
                   fontSize: 13.sp,
-                  textColor: Colors.blue,
+                  textColor: isOverspent ? AppColors.red : AppColors.primary,
                   fontWeight: FontWeight.w600,
                 ),
               ],
@@ -758,7 +758,7 @@ class _EnvelopeScreenState extends ConsumerState<EnvelopeScreen> {
                     ? "Overspent by ${formatPeso(remaining.abs())}"
                     : "${formatPeso(remaining)} left",
                 fontSize: 12.sp,
-                textColor: isOverspent ? Colors.red : Colors.grey,
+                textColor: isOverspent ? AppColors.red : Colors.grey,
               ),
             ),
           ],

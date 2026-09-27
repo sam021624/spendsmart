@@ -348,12 +348,36 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     }
 
     final isIncome = transaction.type == WalletTransactionType.income;
-    final canEdit = transaction.operationType != 'incomeAllocation';
+    final isLocalEnvelopeExpense =
+        transaction.operationType == 'envelopeExpense' &&
+        transaction.rootTransactionId != null;
+    final isStandalone =
+        transaction.operationType == null && transaction.envelopeId == null;
+    final canEdit =
+        transaction.operationType != 'incomeAllocation' &&
+        (isStandalone || isLocalEnvelopeExpense);
     final linkedLabel = linkedEnvelope == null
         ? null
         : linkedEnvelope.type == 'bill'
         ? 'Bill'
         : 'Envelope';
+    final wallets = ref.read(walletsStreamProvider).value ?? <WalletModel>[];
+    WalletModel? selectedWallet;
+    for (final candidate in wallets) {
+      if (candidate.id == wallet.id) {
+        selectedWallet = candidate;
+        break;
+      }
+    }
+    selectedWallet ??= wallet;
+    EnvelopeModel? selectedEnvelope = linkedEnvelope;
+    var selectedType = transaction.type;
+    var selectedDate = DateTime(
+      transaction.date.year,
+      transaction.date.month,
+      transaction.date.day,
+    );
+    var selectedTime = TimeOfDay.fromDateTime(transaction.date);
     var isEditing = false;
     var isSaving = false;
     String? editError;
@@ -428,21 +452,73 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                     editingController: isEditing ? amountController : null,
                     isAmount: true,
                   ),
-                  _buildDetailItem('Type', isIncome ? 'Income' : 'Expense'),
-                  _buildDetailItem(
-                    'Date',
-                    DateFormat(
-                      'EEEE, MMM d, yyyy • h:mm a',
-                    ).format(transaction.date),
-                  ),
-                  _buildDetailItem('Account', wallet.name),
-                  if (linkedEnvelope != null)
+                  if (isEditing && isStandalone)
+                    _buildSelectionDetail<WalletTransactionType>(
+                      label: 'Type',
+                      value: selectedType,
+                      options: WalletTransactionType.values,
+                      optionLabel: (type) =>
+                          type == WalletTransactionType.income
+                          ? 'Income'
+                          : 'Expense',
+                      onChanged: (type) => setModalState(
+                        () => selectedType = type ?? selectedType,
+                      ),
+                    )
+                  else
+                    _buildDetailItem('Type', isIncome ? 'Income' : 'Expense'),
+                  if (isEditing && canEdit)
+                    _buildDateTimeDetail(
+                      context: sheetContext,
+                      date: selectedDate,
+                      time: selectedTime,
+                      onChanged: (date, time) => setModalState(() {
+                        selectedDate = date;
+                        selectedTime = time;
+                      }),
+                    )
+                  else
+                    _buildDetailItem(
+                      'Date',
+                      DateFormat(
+                        'EEEE, MMM d, yyyy • h:mm a',
+                      ).format(transaction.date),
+                    ),
+                  if (isEditing && canEdit)
+                    _buildSelectionDetail<WalletModel>(
+                      label: 'Account',
+                      value: selectedWallet,
+                      options: isLocalEnvelopeExpense
+                          ? wallets
+                                .where((candidate) => candidate.includeInBudget)
+                                .toList()
+                          : wallets,
+                      optionLabel: (candidate) => candidate.name,
+                      onChanged: (candidate) =>
+                          setModalState(() => selectedWallet = candidate),
+                    )
+                  else
+                    _buildDetailItem('Account', wallet.name),
+                  if (isLocalEnvelopeExpense && isEditing)
+                    _buildSelectionDetail<EnvelopeModel>(
+                      label: 'Envelope',
+                      value: selectedEnvelope,
+                      options: envelopes
+                          .where((envelope) => envelope.type != 'bill')
+                          .toList(),
+                      optionLabel: (envelope) => envelope.name,
+                      onChanged: (envelope) =>
+                          setModalState(() => selectedEnvelope = envelope),
+                    )
+                  else if (linkedEnvelope != null)
                     _buildDetailItem(linkedLabel!, linkedEnvelope.name)
                   else if (transaction.operationType == 'incomeAllocation')
                     _buildDetailItem(
                       'Allocation',
                       'Auto-allocated using the 50/30/20 rule',
-                    ),
+                    )
+                  else
+                    _buildDetailItem('Envelope', 'Not linked'),
                   if (transaction.envelopeId != null && linkedEnvelope == null)
                     _buildDetailItem(
                       linkedLabel ?? 'Linked envelope',
@@ -517,18 +593,71 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                                       editError = null;
                                     });
                                     try {
-                                      final walletService = ref.read(
-                                        walletServiceProvider,
+                                      final selectedDateTime = DateTime(
+                                        selectedDate.year,
+                                        selectedDate.month,
+                                        selectedDate.day,
+                                        selectedTime.hour,
+                                        selectedTime.minute,
                                       );
-                                      if (walletService == null) {
-                                        throw Exception('Service unavailable.');
+                                      if (selectedDateTime.isAfter(
+                                        DateTime.now(),
+                                      )) {
+                                        setModalState(() {
+                                          editError =
+                                              'Transaction date and time cannot be in the future.';
+                                        });
+                                        return;
                                       }
-                                      await walletService.updateTransaction(
-                                        walletId: wallet.id,
-                                        transactionId: transaction.id,
-                                        amount: amount,
-                                        description: description,
-                                      );
+                                      if (selectedWallet == null ||
+                                          (isLocalEnvelopeExpense &&
+                                              selectedEnvelope == null)) {
+                                        setModalState(() {
+                                          editError =
+                                              'Select the required account and envelope.';
+                                        });
+                                        return;
+                                      }
+                                      if (isLocalEnvelopeExpense) {
+                                        final envelopeService = ref.read(
+                                          envelopeServiceProvider,
+                                        );
+                                        if (envelopeService == null) {
+                                          throw Exception(
+                                            'Service unavailable.',
+                                          );
+                                        }
+                                        await envelopeService.updateTransaction(
+                                          transactionId:
+                                              transaction.rootTransactionId!,
+                                          envelopeId: selectedEnvelope!.id,
+                                          walletId: selectedWallet!.id,
+                                          walletName: selectedWallet!.name,
+                                          amount: amount,
+                                          productName: description,
+                                          date: selectedDateTime,
+                                        );
+                                      } else {
+                                        final walletService = ref.read(
+                                          walletServiceProvider,
+                                        );
+                                        if (walletService == null) {
+                                          throw Exception(
+                                            'Service unavailable.',
+                                          );
+                                        }
+                                        await walletService
+                                            .updateStandaloneTransaction(
+                                              sourceWalletId: wallet.id,
+                                              transactionId: transaction.id,
+                                              destinationWalletId:
+                                                  selectedWallet!.id,
+                                              type: selectedType,
+                                              amount: amount,
+                                              description: description,
+                                              date: selectedDateTime,
+                                            );
+                                      }
                                       if (sheetContext.mounted) {
                                         Navigator.pop(sheetContext);
                                       }
@@ -669,6 +798,115 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
     );
   }
 
+  Widget _buildSelectionDetail<T>({
+    required String label,
+    required T? value,
+    required List<T> options,
+    required String Function(T option) optionLabel,
+    required ValueChanged<T?> onChanged,
+  }) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 16.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WidgetText(
+            text: label,
+            fontSize: 13.sp,
+            fontWeight: FontWeight.w500,
+            textColor: Colors.grey,
+          ),
+          SizedBox(height: 6.h),
+          DropdownButtonFormField<T>(
+            initialValue: options.contains(value) ? value : null,
+            isExpanded: true,
+            items: options
+                .map(
+                  (option) => DropdownMenuItem<T>(
+                    value: option,
+                    child: WidgetText(text: optionLabel(option)),
+                  ),
+                )
+                .toList(),
+            onChanged: options.isEmpty ? null : onChanged,
+            decoration: InputDecoration(
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12.w,
+                vertical: 12.h,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDateTimeDetail({
+    required BuildContext context,
+    required DateTime date,
+    required TimeOfDay time,
+    required void Function(DateTime date, TimeOfDay time) onChanged,
+  }) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 16.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          WidgetText(
+            text: 'Date & Time',
+            fontSize: 13.sp,
+            fontWeight: FontWeight.w500,
+            textColor: Colors.grey,
+          ),
+          SizedBox(height: 6.h),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final selected = await showDatePicker(
+                      context: context,
+                      initialDate: date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                    );
+                    if (selected != null) onChanged(selected, time);
+                  },
+                  icon: Icon(Ionicons.calendar_outline, size: 16.sp),
+                  label: WidgetText(
+                    text: DateFormat('M/d/yyyy').format(date),
+                    fontSize: 13.sp,
+                  ),
+                ),
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final selected = await showTimePicker(
+                      context: context,
+                      initialTime: time,
+                    );
+                    if (selected != null) onChanged(date, selected);
+                  },
+                  icon: Icon(Ionicons.time_outline, size: 16.sp),
+                  label: WidgetText(
+                    text: time.format(context),
+                    fontSize: 13.sp,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   void _confirmAndDeleteTransaction(
     BuildContext context,
     WidgetRef ref,
@@ -732,17 +970,11 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   /// - expense with amount > 0 → `-₱X.XX`
   /// - amount == 0 → `₱0.00`
   String _formatTransactionAmount(WalletTransactionModel transaction) {
-    if (transaction.amount == 0) {
-      return '₱0.00';
-    }
-
-    final formatted = transaction.amount.toStringAsFixed(2);
-
-    if (transaction.type == WalletTransactionType.income) {
-      return '+₱$formatted';
-    } else {
-      return '-₱$formatted';
-    }
+    final formatted = formatPeso(transaction.amount);
+    if (transaction.amount == 0) return formatted;
+    return transaction.type == WalletTransactionType.income
+        ? '+$formatted'
+        : '-$formatted';
   }
 
   Color _amountColor(BuildContext context, WalletTransactionModel transaction) {

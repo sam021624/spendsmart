@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/models/user_model.dart';
 
 final authServiceProvider = Provider((ref) => AuthService());
@@ -114,7 +115,7 @@ class AuthService {
           await _firestore.collection('users').doc(user.uid).set({
             'uid': user.uid,
             'email': user.email ?? '',
-            'username': user.displayName ?? '',
+            'username': Validators.normalizeGoogleUsername(user.displayName),
             'phoneNumber': '',
             'monthlyIncome': 0.0,
             'totalSavings': 0.0,

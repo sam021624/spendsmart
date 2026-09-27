@@ -11,6 +11,7 @@ class WalletTransactionModel {
   final DateTime createdAt;
   final String? envelopeId;
   final String? operationType;
+  final String? rootTransactionId;
 
   WalletTransactionModel({
     required this.id,
@@ -21,6 +22,7 @@ class WalletTransactionModel {
     required this.createdAt,
     this.envelopeId,
     this.operationType,
+    this.rootTransactionId,
   });
 
   factory WalletTransactionModel.fromMap(Map<String, dynamic> map, String id) {
@@ -38,6 +40,7 @@ class WalletTransactionModel {
           : DateTime.now(),
       envelopeId: map['envelopeId'] as String?,
       operationType: map['operationType'] as String?,
+      rootTransactionId: map['rootTransactionId'] as String?,
     );
   }
 
@@ -49,5 +52,6 @@ class WalletTransactionModel {
     'createdAt': FieldValue.serverTimestamp(),
     if (envelopeId != null) 'envelopeId': envelopeId,
     if (operationType != null) 'operationType': operationType,
+    if (rootTransactionId != null) 'rootTransactionId': rootTransactionId,
   };
 }

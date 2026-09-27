@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -73,8 +73,10 @@ class _EnvelopeTransferSheetState
       setState(() => _amountError = 'Amount must be greater than ₱0.00');
       isValid = false;
     } else if (_parsedAmount > widget.fromEnvelope.remainingAmount) {
-      setState(() => _amountError =
-          'Amount exceeds available (₱${widget.fromEnvelope.remainingAmount.toStringAsFixed(2)})');
+      setState(
+        () => _amountError =
+            'Amount exceeds available (${formatPeso(widget.fromEnvelope.remainingAmount)})',
+      );
       isValid = false;
     } else {
       setState(() => _amountError = null);
@@ -214,14 +216,14 @@ class _EnvelopeTransferSheetState
                           Divider(height: 1, color: borderColor),
                       itemBuilder: (context, index) {
                         final envelope = otherEnvelopes[index];
-                        final isSelected =
-                            _selectedEnvelope?.id == envelope.id;
+                        final isSelected = _selectedEnvelope?.id == envelope.id;
 
                         return ListTile(
                           dense: true,
                           selected: isSelected,
-                          selectedTileColor:
-                              AppColors.primary.withValues(alpha: 0.08),
+                          selectedTileColor: AppColors.primary.withValues(
+                            alpha: 0.08,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.vertical(
                               top: index == 0
@@ -237,9 +239,7 @@ class _EnvelopeTransferSheetState
                                 ? Ionicons.receipt_outline
                                 : Ionicons.wallet_outline,
                             size: 20.sp,
-                            color: isSelected
-                                ? AppColors.primary
-                                : Colors.grey,
+                            color: isSelected ? AppColors.primary : Colors.grey,
                           ),
                           title: WidgetText(
                             text: envelope.name,
@@ -264,7 +264,8 @@ class _EnvelopeTransferSheetState
                 loading: () => Padding(
                   padding: EdgeInsets.symmetric(vertical: 20.h),
                   child: const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2)),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
                 error: (_, __) => Padding(
                   padding: EdgeInsets.symmetric(vertical: 20.h),
@@ -288,12 +289,10 @@ class _EnvelopeTransferSheetState
               SizedBox(height: 8.h),
               TextFormField(
                 controller: _amountController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}')),
-                ],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [CurrencyInputFormatter()],
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurface,
                   fontSize: 16.sp,
@@ -313,7 +312,9 @@ class _EnvelopeTransferSheetState
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderSide: const BorderSide(
-                        color: AppColors.primary, width: 1.5),
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
                     borderRadius: BorderRadius.circular(12.r),
                   ),
                   errorBorder: OutlineInputBorder(
@@ -321,8 +322,7 @@ class _EnvelopeTransferSheetState
                     borderRadius: BorderRadius.circular(12.r),
                   ),
                   focusedErrorBorder: OutlineInputBorder(
-                    borderSide:
-                        const BorderSide(color: Colors.red, width: 1.5),
+                    borderSide: const BorderSide(color: Colors.red, width: 1.5),
                     borderRadius: BorderRadius.circular(12.r),
                   ),
                 ),
@@ -353,8 +353,9 @@ class _EnvelopeTransferSheetState
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12.r),
                     ),
-                    disabledBackgroundColor:
-                        AppColors.primary.withValues(alpha: 0.5),
+                    disabledBackgroundColor: AppColors.primary.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
                   child: _isSubmitting
                       ? SizedBox(

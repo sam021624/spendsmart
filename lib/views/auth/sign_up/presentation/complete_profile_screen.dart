@@ -32,7 +32,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _usernameController = TextEditingController(text: widget.prefillUsername);
+    _usernameController = TextEditingController(
+      text: Validators.normalizeGoogleUsername(widget.prefillUsername),
+    );
   }
 
   @override

@@ -22,41 +22,51 @@ class TransactionWithWallet {
 /// Provider that fetches all transactions across all wallets, sorted by date.
 final allWalletTransactionsProvider =
     FutureProvider.autoDispose<List<TransactionWithWallet>>((ref) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) return [];
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return [];
 
-  // Wait for wallets to be available
-  final walletsAsync = ref.watch(walletsStreamProvider);
-  final wallets = walletsAsync.value;
-  if (wallets == null || wallets.isEmpty) return [];
+      // Wait for wallets to be available
+      final walletsAsync = ref.watch(walletsStreamProvider);
+      final wallets = walletsAsync.value;
+      if (wallets == null || wallets.isEmpty) return [];
 
-  final allTransactions = <TransactionWithWallet>[];
+      final allTransactions = <TransactionWithWallet>[];
 
-  for (final wallet in wallets) {
-    final snapshot = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .collection('wallets')
-        .doc(wallet.id)
-        .collection('transactions')
-        .orderBy('date', descending: true)
-        .limit(30)
-        .get();
+      for (final wallet in wallets) {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .collection('wallets')
+            .doc(wallet.id)
+            .collection('transactions')
+            .orderBy('date', descending: true)
+            .limit(30)
+            .get();
 
-    for (final doc in snapshot.docs) {
-      allTransactions.add(TransactionWithWallet(
-        transaction: WalletTransactionModel.fromMap(doc.data(), doc.id),
-        walletName: wallet.name,
-      ));
-    }
-  }
+        for (final doc in snapshot.docs) {
+          allTransactions.add(
+            TransactionWithWallet(
+              transaction: WalletTransactionModel.fromMap(doc.data(), doc.id),
+              walletName: wallet.name,
+            ),
+          );
+        }
+      }
 
-  allTransactions.sort(
-      (a, b) => b.transaction.date.compareTo(a.transaction.date));
-  return allTransactions.take(100).toList();
-});
+      allTransactions.sort(
+        (a, b) => b.transaction.date.compareTo(a.transaction.date),
+      );
+      return allTransactions.take(100).toList();
+    });
 
-enum TransactionFilter { all, income, expense }
+enum TransactionFilter {
+  all,
+  income,
+  expense,
+  walletExpense,
+  envelopeExpense,
+  billPayment,
+}
 
 extension TransactionFilterLabel on TransactionFilter {
   String get label {
@@ -66,7 +76,13 @@ extension TransactionFilterLabel on TransactionFilter {
       case TransactionFilter.income:
         return 'Income';
       case TransactionFilter.expense:
-        return 'Expense';
+        return 'Expenses';
+      case TransactionFilter.walletExpense:
+        return 'Wallet expenses';
+      case TransactionFilter.envelopeExpense:
+        return 'Envelope expenses';
+      case TransactionFilter.billPayment:
+        return 'Bills';
     }
   }
 }
@@ -88,7 +104,8 @@ class _TransactionHistoryWidgetState
   TransactionFilter _filter = TransactionFilter.all;
 
   List<TransactionWithWallet> _applyFilter(
-      List<TransactionWithWallet> transactions) {
+    List<TransactionWithWallet> transactions,
+  ) {
     var filtered = transactions;
 
     // Filter by date if startDate is provided
@@ -104,14 +121,32 @@ class _TransactionHistoryWidgetState
         break;
       case TransactionFilter.income:
         filtered = filtered
-            .where(
-                (t) => t.transaction.type == WalletTransactionType.income)
+            .where((t) => t.transaction.type == WalletTransactionType.income)
             .toList();
         break;
       case TransactionFilter.expense:
         filtered = filtered
+            .where((t) => t.transaction.type == WalletTransactionType.expense)
+            .toList();
+        break;
+      case TransactionFilter.walletExpense:
+        filtered = filtered
             .where(
-                (t) => t.transaction.type == WalletTransactionType.expense)
+              (t) =>
+                  t.transaction.type == WalletTransactionType.expense &&
+                  t.transaction.operationType != 'envelopeExpense' &&
+                  t.transaction.operationType != 'billPayment',
+            )
+            .toList();
+        break;
+      case TransactionFilter.envelopeExpense:
+        filtered = filtered
+            .where((t) => t.transaction.operationType == 'envelopeExpense')
+            .toList();
+        break;
+      case TransactionFilter.billPayment:
+        filtered = filtered
+            .where((t) => t.transaction.operationType == 'billPayment')
             .toList();
         break;
     }
@@ -163,15 +198,16 @@ class _TransactionHistoryWidgetState
                   onTap: () => setState(() => _filter = filter),
                   child: Container(
                     padding: EdgeInsets.symmetric(
-                        horizontal: 14.w, vertical: 8.h),
+                      horizontal: 14.w,
+                      vertical: 8.h,
+                    ),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? AppColors.primary
                           : Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(20.r),
                       border: Border.all(
-                        color:
-                            isSelected ? AppColors.primary : borderColor,
+                        color: isSelected ? AppColors.primary : borderColor,
                       ),
                     ),
                     child: WidgetText(
@@ -209,15 +245,15 @@ class _TransactionHistoryWidgetState
   }
 
   List<Widget> _buildGroupedTransactions(
-      List<TransactionWithWallet> transactions) {
+    List<TransactionWithWallet> transactions,
+  ) {
     final grouped = <String, List<TransactionWithWallet>>{};
     for (final t in transactions) {
       final key = DateFormat('yyyy-MM-dd').format(t.transaction.date);
       grouped.putIfAbsent(key, () => []).add(t);
     }
 
-    final sortedDays = grouped.keys.toList()
-      ..sort((a, b) => b.compareTo(a));
+    final sortedDays = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
 
     return sortedDays.map((day) {
       final dayTransactions = grouped[day]!;
@@ -266,8 +302,7 @@ class _TransactionHistoryWidgetState
               const Spacer(),
               if (totalExpense > 0)
                 Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8.r),
@@ -282,8 +317,7 @@ class _TransactionHistoryWidgetState
               SizedBox(width: 6.w),
               if (totalIncome > 0)
                 Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8.r),
@@ -300,8 +334,7 @@ class _TransactionHistoryWidgetState
         ),
 
         // Transaction items with timeline
-        ...transactions
-            .map((t) => _buildTransactionItem(t)),
+        ...transactions.map((t) => _buildTransactionItem(t)),
       ],
     );
   }
@@ -372,8 +405,7 @@ class _TransactionHistoryWidgetState
                               color: iconColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(10.r),
                             ),
-                            child:
-                                Icon(icon, size: 18.sp, color: iconColor),
+                            child: Icon(icon, size: 18.sp, color: iconColor),
                           ),
                           SizedBox(width: 12.w),
                           Expanded(
@@ -391,8 +423,9 @@ class _TransactionHistoryWidgetState
                                     '${isExpense ? '-' : '+'}${formatPeso(tx.amount)}',
                                 fontSize: 14.sp,
                                 fontWeight: FontWeight.bold,
-                                textColor:
-                                    isExpense ? Colors.red : Colors.green,
+                                textColor: isExpense
+                                    ? Colors.red
+                                    : Colors.green,
                               ),
                               SizedBox(height: 2.h),
                               Row(
@@ -479,19 +512,19 @@ class _TransactionHistoryWidgetState
           .doc(user.uid)
           .collection('wallets')
           .doc(walletId);
-      final txRef =
-          walletRef.collection('transactions').doc(item.transaction.id);
+      final txRef = walletRef
+          .collection('transactions')
+          .doc(item.transaction.id);
 
       await FirebaseFirestore.instance.runTransaction((transaction) async {
         final walletSnap = await transaction.get(walletRef);
         if (!walletSnap.exists) return;
 
-        final latestBalance =
-            (walletSnap.data()?['balance'] ?? 0.0).toDouble();
+        final latestBalance = (walletSnap.data()?['balance'] ?? 0.0).toDouble();
         final newBalance =
             item.transaction.type == WalletTransactionType.expense
-                ? latestBalance + item.transaction.amount
-                : latestBalance - item.transaction.amount;
+            ? latestBalance + item.transaction.amount
+            : latestBalance - item.transaction.amount;
 
         transaction.update(walletRef, {'balance': newBalance});
         transaction.delete(txRef);
@@ -500,14 +533,15 @@ class _TransactionHistoryWidgetState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-              content: Text('Transaction deleted. Balance reverted.')),
+            content: Text('Transaction deleted. Balance reverted.'),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to delete: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
       }
     }
   }

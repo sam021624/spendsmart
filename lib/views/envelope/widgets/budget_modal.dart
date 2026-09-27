@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
+import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -58,10 +59,7 @@ void showAdjustBudgetModal(
                   SizedBox(height: 16.h),
 
                   // Envelope name
-                  const WidgetText(
-                    text: "Name",
-                    fontWeight: FontWeight.w500,
-                  ),
+                  const WidgetText(text: "Name", fontWeight: FontWeight.w500),
                   SizedBox(height: 8.h),
                   WidgetTextField(
                     controller: nameController,
@@ -72,10 +70,7 @@ void showAdjustBudgetModal(
                   SizedBox(height: 16.h),
 
                   // Envelope type selection
-                  const WidgetText(
-                    text: "Type",
-                    fontWeight: FontWeight.w500,
-                  ),
+                  const WidgetText(text: "Type", fontWeight: FontWeight.w500),
                   SizedBox(height: 8.h),
                   Row(
                     children: [
@@ -85,7 +80,8 @@ void showAdjustBudgetModal(
                         value: 'spending',
                         selectedValue: selectedType,
                         icon: Ionicons.cart_outline,
-                        onTap: () => setModalState(() => selectedType = 'spending'),
+                        onTap: () =>
+                            setModalState(() => selectedType = 'spending'),
                       ),
                       SizedBox(width: 8.w),
                       _buildTypeChip(
@@ -114,7 +110,9 @@ void showAdjustBudgetModal(
                         value: 'needs',
                         selectedValue: selectedClassification,
                         icon: Ionicons.shield_checkmark_outline,
-                        onTap: () => setModalState(() => selectedClassification = 'needs'),
+                        onTap: () => setModalState(
+                          () => selectedClassification = 'needs',
+                        ),
                       ),
                       SizedBox(width: 8.w),
                       _buildTypeChip(
@@ -123,17 +121,16 @@ void showAdjustBudgetModal(
                         value: 'wants',
                         selectedValue: selectedClassification,
                         icon: Ionicons.heart_outline,
-                        onTap: () => setModalState(() => selectedClassification = 'wants'),
+                        onTap: () => setModalState(
+                          () => selectedClassification = 'wants',
+                        ),
                       ),
                     ],
                   ),
                   SizedBox(height: 16.h),
 
                   // Budget amount
-                  const WidgetText(
-                    text: "Budget",
-                    fontWeight: FontWeight.w500,
-                  ),
+                  const WidgetText(text: "Budget", fontWeight: FontWeight.w500),
                   SizedBox(height: 4.h),
                   WidgetText(
                     text: "Current: ${formatPeso(envelope.budgetAmount)}",
@@ -145,7 +142,10 @@ void showAdjustBudgetModal(
                   // Ready to Assign indicator
                   Container(
                     width: double.infinity,
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 8.h,
+                    ),
                     decoration: BoxDecoration(
                       color: unallocated > 0
                           ? AppColors.primary.withValues(alpha: 0.08)
@@ -157,14 +157,18 @@ void showAdjustBudgetModal(
                         Icon(
                           Ionicons.wallet_outline,
                           size: 16.sp,
-                          color: unallocated > 0 ? AppColors.primary : Colors.red,
+                          color: unallocated > 0
+                              ? AppColors.primary
+                              : Colors.red,
                         ),
                         SizedBox(width: 8.w),
                         WidgetText(
                           text: 'Ready to Assign: ${formatPeso(unallocated)}',
                           fontSize: 12.sp,
                           fontWeight: FontWeight.w500,
-                          textColor: unallocated > 0 ? AppColors.primary : Colors.red,
+                          textColor: unallocated > 0
+                              ? AppColors.primary
+                              : Colors.red,
                         ),
                       ],
                     ),
@@ -185,15 +189,16 @@ void showAdjustBudgetModal(
 
                   WidgetButton(
                     text: "Save Changes",
-                    onPressed: (newAmount <= 0 || nameController.text.trim().isEmpty)
+                    onPressed:
+                        (newAmount <= 0 || nameController.text.trim().isEmpty)
                         ? null
                         : () async {
-                            // If increasing budget, check against unallocated balance
-                            if (budgetIncrease > 0 && budgetIncrease > unallocated) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Insufficient Ready to Assign balance.'),
-                                ),
+                            if (budgetIncrease > 0 &&
+                                budgetIncrease > unallocated) {
+                              WidgetSnackbar.showError(
+                                context: context,
+                                message:
+                                    'Insufficient Ready to Assign balance.',
                               );
                               return;
                             }
@@ -201,32 +206,51 @@ void showAdjustBudgetModal(
                             final service = ref.read(envelopeServiceProvider);
                             if (service == null) return;
 
-                            // Update name, type, and classification if changed
-                            final newName = nameController.text.trim();
-                            if (newName != envelope.name ||
-                                selectedType != envelope.type ||
-                                selectedClassification != envelope.classification) {
-                              await service.updateEnvelopeDetails(
-                                id: envelope.id,
-                                name: newName,
-                                type: selectedType,
-                                classification: selectedClassification,
+                            try {
+                              final newName = nameController.text.trim();
+                              if (newName != envelope.name ||
+                                  selectedType != envelope.type ||
+                                  selectedClassification !=
+                                      envelope.classification) {
+                                await service.updateEnvelopeDetails(
+                                  id: envelope.id,
+                                  name: newName,
+                                  type: selectedType,
+                                  classification: selectedClassification,
+                                );
+                              }
+
+                              if (newAmount != envelope.budgetAmount) {
+                                final spent =
+                                    envelope.budgetAmount -
+                                    envelope.remainingAmount;
+                                final newRemaining = newAmount - spent;
+
+                                await service.updateEnvelopeBudget(
+                                  id: envelope.id,
+                                  newBudget: newAmount,
+                                  newRemaining: newRemaining,
+                                );
+                              }
+
+                              ref.invalidate(
+                                envelopeStreamProvider(envelope.id),
+                              );
+                              await ref.read(
+                                envelopeStreamProvider(envelope.id).future,
+                              );
+
+                              if (context.mounted) Navigator.pop(context);
+                            } catch (error) {
+                              if (!context.mounted) return;
+                              WidgetSnackbar.showError(
+                                context: context,
+                                message: error
+                                    .toString()
+                                    .replaceFirst('Exception: ', '')
+                                    .replaceFirst('ArgumentError: ', ''),
                               );
                             }
-
-                            // Update budget if changed
-                            if (newAmount != envelope.budgetAmount) {
-                              final spent = envelope.budgetAmount - envelope.remainingAmount;
-                              final newRemaining = newAmount - spent;
-
-                              await service.updateEnvelopeBudget(
-                                id: envelope.id,
-                                newBudget: newAmount,
-                                newRemaining: newRemaining,
-                              );
-                            }
-
-                            if (context.mounted) Navigator.pop(context);
                           },
                   ),
                   SizedBox(height: 8.h),

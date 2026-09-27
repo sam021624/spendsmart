@@ -30,7 +30,7 @@ class EnvelopeDetailScreen extends ConsumerStatefulWidget {
 class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
-  void _showLogExpenseModal() {
+  void _showLogExpenseModal(EnvelopeModel envelope) {
     final nameController = TextEditingController();
     final amountController = TextEditingController();
     final openedAt = DateTime.now();
@@ -97,7 +97,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       SizedBox(height: 4.h),
                       Center(
                         child: WidgetText(
-                          text: 'Logging to: ${widget.envelope.name}',
+                          text: 'Logging to: ${envelope.name}',
                           fontSize: 12.sp,
                           textColor: Colors.grey,
                         ),
@@ -430,15 +430,23 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
                                   try {
                                     await envelopeService.recordExpense(
-                                      envelopeId: widget.envelope.id,
+                                      envelopeId: envelope.id,
                                       amount: currentAmount(),
                                       productName:
                                           nameController.text.trim().isEmpty
-                                          ? widget.envelope.name
+                                          ? envelope.name
                                           : nameController.text.trim(),
                                       walletId: wallet.id,
                                       walletName: wallet.name,
                                       date: transactionDate,
+                                    );
+                                    ref.invalidate(
+                                      envelopeStreamProvider(envelope.id),
+                                    );
+                                    await ref.read(
+                                      envelopeStreamProvider(
+                                        envelope.id,
+                                      ).future,
                                     );
                                     if (context.mounted) Navigator.pop(context);
                                   } on ArgumentError catch (error) {
@@ -483,28 +491,27 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final envelopeAsync = ref.watch(envelopeStreamProvider(widget.envelope.id));
+    final envelope = envelopeAsync.value ?? widget.envelope;
     final transactionsAsync = ref.watch(
-      transactionsStreamProvider(widget.envelope.id),
+      transactionsStreamProvider(envelope.id),
     );
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
         forceMaterialTransparency: true,
-        title: WidgetText(
-          text: widget.envelope.name,
-          fontWeight: FontWeight.bold,
-        ),
+        title: WidgetText(text: envelope.name, fontWeight: FontWeight.bold),
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'edit') {
-                showAdjustBudgetModal(context, ref, widget.envelope);
+                showAdjustBudgetModal(context, ref, envelope);
               } else if (value == 'delete') {
                 confirmDeleteEnvelope(
                   context,
                   ref,
-                  widget.envelope.id,
+                  envelope.id,
                   popAfterDelete: true,
                 );
               }
@@ -535,7 +542,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showLogExpenseModal,
+        onPressed: () => _showLogExpenseModal(envelope),
         backgroundColor: AppColors.primary,
         label: const WidgetText(
           text: "Add Expense",
@@ -568,7 +575,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 12.h,
                     children: [
-                      _buildHeaderCard(isDark),
+                      _buildHeaderCard(isDark, envelope),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -594,7 +601,8 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                       return Padding(
                         padding: EdgeInsets.only(bottom: 8.h),
                         child: ListTile(
-                          onTap: () => _showTransactionDetailModal(tx),
+                          onTap: () =>
+                              _showTransactionDetailModal(tx, envelope),
                           contentPadding: EdgeInsets.symmetric(
                             horizontal: 12.w,
                             vertical: 4.h,
@@ -682,9 +690,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     );
   }
 
-  Widget _buildHeaderCard(bool isDark) {
-    final remaining = widget.envelope.remainingAmount;
-    final budget = widget.envelope.budgetAmount;
+  Widget _buildHeaderCard(bool isDark, EnvelopeModel envelope) {
+    final remaining = envelope.remainingAmount;
+    final budget = envelope.budgetAmount;
     final progress = budget > 0 ? (remaining / budget).clamp(0.0, 1.0) : 0.0;
     final percentLeft = budget > 0
         ? ((remaining / budget) * 100).toInt().clamp(0, 100)
@@ -706,8 +714,8 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
           ),
           SizedBox(height: 4.h),
           WidgetText(
-            text: formatPeso(remaining.clamp(0, double.infinity)),
-            textColor: remaining < 0 ? Colors.red : Colors.white,
+            text: formatPeso(remaining),
+            textColor: remaining < 0 ? AppColors.red : AppColors.white,
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
           ),
@@ -715,7 +723,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
             SizedBox(height: 4.h),
             WidgetText(
               text: "Overspent by ${formatPeso(remaining.abs())}",
-              textColor: Colors.red.shade300,
+              textColor: AppColors.red,
               fontSize: 12.sp,
             ),
           ],
@@ -758,13 +766,13 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     );
   }
 
-  void _showTransactionDetailModal(dynamic tx) {
+  void _showTransactionDetailModal(dynamic tx, EnvelopeModel envelope) {
     final nameController = TextEditingController(text: tx.productName);
     final amountController = TextEditingController(
       text: tx.amount.toStringAsFixed(2),
     );
     final originalDate = tx.date as DateTime;
-    final originalEnvelopeId = (tx.envelopeId as String?) ?? widget.envelope.id;
+    final originalEnvelopeId = (tx.envelopeId as String?) ?? envelope.id;
     final originalWalletId = tx.walletId as String?;
     DateTime selectedDate = DateTime(
       originalDate.year,
@@ -785,7 +793,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     EnvelopeModel? selectedEnvelope = initialEnvelopes
         .where((envelope) => envelope.id == originalEnvelopeId)
         .firstOrNull;
-    selectedEnvelope ??= widget.envelope;
+    selectedEnvelope ??= envelope;
 
     // Look up the local wallet or linked bank that funded the expense.
     final wallets = ref.read(walletsStreamProvider).value ?? [];
@@ -1210,7 +1218,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           ),
                         )
                       else
-                        WidgetText(text: widget.envelope.name, fontSize: 14.sp),
+                        WidgetText(text: envelope.name, fontSize: 14.sp),
                       SizedBox(height: 16.h),
 
                       WidgetText(
@@ -1343,7 +1351,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                                   originalEnvelopeId,
                                             )
                                             .firstOrNull ??
-                                        widget.envelope;
+                                        envelope;
                                     selectedWallet = originalWalletId == null
                                         ? null
                                         : wallets
@@ -1453,7 +1461,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                           child: OutlinedButton.icon(
                             onPressed: () {
                               Navigator.pop(context);
-                              _confirmDeleteTransaction(tx);
+                              _confirmDeleteTransaction(tx, envelope);
                             },
                             icon: const Icon(
                               Ionicons.trash_outline,
@@ -1485,7 +1493,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
     );
   }
 
-  void _confirmDeleteTransaction(dynamic tx) async {
+  void _confirmDeleteTransaction(dynamic tx, EnvelopeModel envelope) async {
     final isLinkedBankTransaction =
         tx is TransactionModel && tx.isSimulatorLinkedBankTransaction;
     final confirmed = await showDialog<bool>(
@@ -1525,7 +1533,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
 
       await service.deleteTransaction(
         transactionId: tx.id,
-        envelopeId: widget.envelope.id,
+        envelopeId: envelope.id,
         amount: tx.amount,
       );
 

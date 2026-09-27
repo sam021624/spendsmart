@@ -14,6 +14,13 @@ final envelopeServiceProvider = Provider<EnvelopeService?>((ref) {
   return EnvelopeService(user.uid);
 });
 
+final envelopeStreamProvider = StreamProvider.autoDispose
+    .family<EnvelopeModel?, String>((ref, envelopeId) {
+      final service = ref.watch(envelopeServiceProvider);
+      if (service == null) return Stream.value(null);
+      return service.watchEnvelope(envelopeId);
+    });
+
 final envelopesStreamProvider = StreamProvider<List<EnvelopeModel>>((ref) {
   final service = ref.watch(envelopeServiceProvider);
 

@@ -1,4 +1,12 @@
 class Validators {
+  /// Converts a Google display name to the first whitespace-delimited name
+  /// accepted by the username onboarding field.
+  static String normalizeGoogleUsername(String? displayName) {
+    final trimmedName = displayName?.trim() ?? '';
+    if (trimmedName.isEmpty) return '';
+    return trimmedName.split(RegExp(r'\s+')).first;
+  }
+
   static String? validateUsername(String? value) {
     if (value == null || value.isEmpty) return 'Please enter a username.';
     if (value.length < 3) return 'Username must be at least 3 characters.';

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
@@ -166,7 +167,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
       await ActivityLogService.log(
         type: ActivityType.incomeDeposited,
         description:
-            'Recorded income "₱${amount.toStringAsFixed(2)}" to ${wallet.name}',
+            'Recorded income "${formatPeso(amount)}" to ${wallet.name}',
         metadata: {
           'amount': amount,
           'walletId': wallet.id,
@@ -235,7 +236,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                 Center(
                   child: WidgetText(
                     text:
-                        '₱${savingsAmount.toStringAsFixed(2)} (20%) will be deposited to:',
+                        '${formatPeso(savingsAmount)} (20%) will be deposited to:',
                     fontSize: 13.sp,
                     textColor: Colors.grey.shade600,
                   ),
@@ -249,7 +250,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                     ),
                     title: WidgetText(text: wallet.name, fontSize: 14.sp),
                     subtitle: WidgetText(
-                      text: '₱${wallet.balance.toStringAsFixed(2)}',
+                      text: formatPeso(wallet.balance),
                       fontSize: 12.sp,
                       textColor: Colors.grey,
                     ),
@@ -344,11 +345,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                      RegExp(r'^\d+\.?\d{0,2}'),
-                    ),
-                  ],
+                  inputFormatters: [CurrencyInputFormatter()],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 16.sp,
@@ -625,7 +622,7 @@ class _IncomeModalState extends ConsumerState<IncomeModal> {
                     child: WidgetText(text: wallet.name, fontSize: 14.sp),
                   ),
                   WidgetText(
-                    text: '₱${wallet.balance.toStringAsFixed(2)}',
+                    text: formatPeso(wallet.balance),
                     fontSize: 12.sp,
                     textColor: Colors.grey,
                   ),

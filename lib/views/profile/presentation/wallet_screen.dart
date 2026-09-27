@@ -6,6 +6,7 @@ import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
+import 'package:spendsmart/common/widgets/widget_profile_avatar.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
@@ -73,13 +74,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               WidgetText(
-                text: 'Link Bank Account',
+                text: 'Link Bank or E-Wallet',
                 fontSize: 18.sp,
                 fontWeight: FontWeight.w600,
               ),
               SizedBox(height: 8.h),
               WidgetText(
-                text: 'Select how you want to link your bank account.',
+                text: 'Select the bank or e-wallet you want to link.',
                 fontSize: 13.sp,
                 textColor: Colors.grey,
               ),
@@ -524,6 +525,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final filteredWallets = notifier.filteredWallets;
     final userData = ref.watch(userDataProvider).value;
     final isBankLinked = userData?.isBankLinked ?? false;
+    final username = userData?.username.trim() ?? '';
+    final profileName = username.isNotEmpty ? username : userData?.email ?? '';
 
     return Scaffold(
       appBar: AppBar(
@@ -545,8 +548,13 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Profile',
             onPressed: () => context.navigateTo(const ProfileScreen()),
-            icon: const Icon(Ionicons.person_circle_outline),
+            icon: WidgetProfileAvatar(
+              name: profileName,
+              imageUrl: userData?.profilePicture,
+              radius: 19.r,
+            ),
           ),
         ],
       ),
@@ -715,7 +723,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
         SizedBox(height: 16.h),
 
-        // Link Bank Account tile
+        // Link Bank or E-Wallet tile
         _buildLinkBankTile(isBankLinked, userData),
         SizedBox(height: 80.h),
       ],
@@ -769,8 +777,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 children: [
                   WidgetText(
                     text: isBankLinked
-                        ? 'Bank Account Linked'
-                        : 'Link Bank Account',
+                        ? 'Bank or E-Wallet Linked'
+                        : 'Link Bank or E-Wallet',
                     fontSize: 13.sp,
                     fontWeight: FontWeight.w600,
                     textColor: isBankLinked ? Colors.green : null,
@@ -778,7 +786,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   WidgetText(
                     text: isBankLinked
                         ? 'Account: ${_linkedBankLabel(userData)}'
-                        : 'Connect your bank for auto-sync',
+                        : 'Connect a bank or e-wallet for auto-sync',
                     fontSize: 11.sp,
                     textColor: Colors.grey,
                   ),

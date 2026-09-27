@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/currency_input_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
@@ -89,8 +90,7 @@ class _TransferModalState extends ConsumerState<TransferModal> {
     if (_fromWallet != null &&
         _toWallet != null &&
         _fromWallet!.id == _toWallet!.id) {
-      setState(
-          () => _toWalletError = 'From and To accounts must be different');
+      setState(() => _toWalletError = 'From and To accounts must be different');
       isValid = false;
     }
 
@@ -114,8 +114,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
     if (_fromWallet != null &&
         _parsedAmount > 0 &&
         _parsedAmount + _parsedFee > _fromWallet!.balance) {
-      setState(() => _amountError =
-          'Amount + fee exceeds available balance (₱${_fromWallet!.balance.toStringAsFixed(2)})');
+      setState(
+        () => _amountError =
+            'Amount + fee exceeds available balance (${formatPeso(_fromWallet!.balance)})',
+      );
       isValid = false;
     }
 
@@ -165,7 +167,7 @@ class _TransferModalState extends ConsumerState<TransferModal> {
       await ActivityLogService.log(
         type: ActivityType.walletTransfer,
         description:
-            'Transferred ₱${amount.toStringAsFixed(2)} from ${fromWallet.name} to ${toWallet.name}',
+            'Transferred ${formatPeso(amount)} from ${fromWallet.name} to ${toWallet.name}',
         metadata: {
           'amount': amount,
           'fee': fee,
@@ -314,12 +316,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                 SizedBox(height: 8.h),
                 TextFormField(
                   controller: _amountController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}')),
-                  ],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [CurrencyInputFormatter()],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 16.sp,
@@ -339,7 +339,9 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     errorBorder: OutlineInputBorder(
@@ -347,8 +349,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     focusedErrorBorder: OutlineInputBorder(
-                      borderSide:
-                          const BorderSide(color: Colors.red, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: Colors.red,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -362,8 +366,7 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                 if (_fromWallet != null) ...[
                   SizedBox(height: 4.h),
                   WidgetText(
-                    text:
-                        'Available: ₱${_fromWallet!.balance.toStringAsFixed(2)}',
+                    text: 'Available: ${formatPeso(_fromWallet!.balance)}',
                     fontSize: 12.sp,
                     textColor: Colors.grey.shade600,
                   ),
@@ -379,12 +382,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                 SizedBox(height: 8.h),
                 TextFormField(
                   controller: _feeController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d+\.?\d{0,2}')),
-                  ],
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [CurrencyInputFormatter()],
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.onSurface,
                     fontSize: 16.sp,
@@ -404,7 +405,9 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     errorBorder: OutlineInputBorder(
@@ -412,8 +415,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                     focusedErrorBorder: OutlineInputBorder(
-                      borderSide:
-                          const BorderSide(color: Colors.red, width: 1.5),
+                      borderSide: const BorderSide(
+                        color: Colors.red,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -450,7 +455,9 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderSide: const BorderSide(
-                          color: AppColors.primary, width: 1.5),
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                       borderRadius: BorderRadius.circular(12.r),
                     ),
                   ),
@@ -472,15 +479,20 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.calendar_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.calendar_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text:
@@ -499,15 +511,20 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                         borderRadius: BorderRadius.circular(12.r),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 14.h),
+                            horizontal: 12.w,
+                            vertical: 14.h,
+                          ),
                           decoration: BoxDecoration(
                             border: Border.all(color: borderColor),
                             borderRadius: BorderRadius.circular(12.r),
                           ),
                           child: Row(
                             children: [
-                              Icon(Ionicons.time_outline,
-                                  size: 18.sp, color: borderColor),
+                              Icon(
+                                Ionicons.time_outline,
+                                size: 18.sp,
+                                color: borderColor,
+                              ),
                               SizedBox(width: 8.w),
                               WidgetText(
                                 text: _selectedTime.format(context),
@@ -534,8 +551,9 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12.r),
                       ),
-                      disabledBackgroundColor:
-                          AppColors.primary.withValues(alpha: 0.5),
+                      disabledBackgroundColor: AppColors.primary.withValues(
+                        alpha: 0.5,
+                      ),
                     ),
                     child: _isSubmitting
                         ? SizedBox(
@@ -564,12 +582,15 @@ class _TransferModalState extends ConsumerState<TransferModal> {
   }
 
   Widget _buildFromWalletDropdown(
-      List<WalletModel> wallets, Color borderColor) {
+    List<WalletModel> wallets,
+    Color borderColor,
+  ) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 12.w),
       decoration: BoxDecoration(
         border: Border.all(
-            color: _fromWalletError != null ? Colors.red : borderColor),
+          color: _fromWalletError != null ? Colors.red : borderColor,
+        ),
         borderRadius: BorderRadius.circular(12.r),
       ),
       child: DropdownButtonHideUnderline(
@@ -593,13 +614,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                   ),
                   SizedBox(width: 8.w),
                   Expanded(
-                    child: WidgetText(
-                      text: wallet.name,
-                      fontSize: 14.sp,
-                    ),
+                    child: WidgetText(text: wallet.name, fontSize: 14.sp),
                   ),
                   WidgetText(
-                    text: '₱${wallet.balance.toStringAsFixed(2)}',
+                    text: formatPeso(wallet.balance),
                     fontSize: 12.sp,
                     textColor: Colors.grey,
                   ),
@@ -625,7 +643,8 @@ class _TransferModalState extends ConsumerState<TransferModal> {
       padding: EdgeInsets.symmetric(horizontal: 12.w),
       decoration: BoxDecoration(
         border: Border.all(
-            color: _toWalletError != null ? Colors.red : borderColor),
+          color: _toWalletError != null ? Colors.red : borderColor,
+        ),
         borderRadius: BorderRadius.circular(12.r),
       ),
       child: DropdownButtonHideUnderline(
@@ -649,13 +668,10 @@ class _TransferModalState extends ConsumerState<TransferModal> {
                   ),
                   SizedBox(width: 8.w),
                   Expanded(
-                    child: WidgetText(
-                      text: wallet.name,
-                      fontSize: 14.sp,
-                    ),
+                    child: WidgetText(text: wallet.name, fontSize: 14.sp),
                   ),
                   WidgetText(
-                    text: '₱${wallet.balance.toStringAsFixed(2)}',
+                    text: formatPeso(wallet.balance),
                     fontSize: 12.sp,
                     textColor: Colors.grey,
                   ),

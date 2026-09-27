@@ -49,6 +49,22 @@ class EnvelopeService {
     );
   }
 
+  /// Streams one envelope document so detail views receive every balance and
+  /// budget mutation without depending on a collection-level cached value.
+  Stream<EnvelopeModel?> watchEnvelope(String envelopeId) {
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(envelopeId)
+        .snapshots()
+        .map((snapshot) {
+          final data = snapshot.data();
+          if (!snapshot.exists || data == null) return null;
+          return EnvelopeModel.fromMap({...data, 'id': snapshot.id});
+        });
+  }
+
   Stream<List<EnvelopeModel>> getEnvelopes() {
     debugPrint("DEBUG: Fetching envelopes for UID: $uid");
 
@@ -509,16 +525,12 @@ class EnvelopeService {
     required double newBudget,
     required double newRemaining,
   }) async {
-    try {
-      await _firestore
-          .collection('users')
-          .doc(uid)
-          .collection('envelopes')
-          .doc(id)
-          .update({'budgetAmount': newBudget, 'remainingAmount': newRemaining});
-    } catch (e) {
-      debugPrint("Error updating budget: $e");
-    }
+    await _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('envelopes')
+        .doc(id)
+        .update({'budgetAmount': newBudget, 'remainingAmount': newRemaining});
   }
 
   /// Records a bill payment and its wallet deduction as one reversible operation.
