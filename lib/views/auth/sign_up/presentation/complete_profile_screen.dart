@@ -55,6 +55,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
           .update({
             'username': _usernameController.text.trim(),
             'phoneNumber': _phoneController.text.trim(),
+            'onboardingCompleted': false,
           });
 
       if (mounted) {

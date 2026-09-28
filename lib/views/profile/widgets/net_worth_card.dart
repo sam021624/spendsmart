@@ -7,7 +7,9 @@ import 'package:spendsmart/providers/balance_provider.dart';
 
 /// A card that displays the user's total balance across all wallets and linked banks.
 class NetWorthCard extends ConsumerWidget {
-  const NetWorthCard({super.key});
+  const NetWorthCard({super.key, this.isBalanceVisible = true});
+
+  final bool isBalanceVisible;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,7 +36,7 @@ class NetWorthCard extends ConsumerWidget {
 
           // Balance value
           WidgetText(
-            text: formatPeso(totalBalance),
+            text: formatPrivatePeso(totalBalance, isVisible: isBalanceVisible),
             fontSize: 28.sp,
             fontWeight: FontWeight.bold,
           ),

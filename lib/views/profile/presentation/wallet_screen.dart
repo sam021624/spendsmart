@@ -32,6 +32,11 @@ class WalletScreen extends ConsumerStatefulWidget {
 }
 
 class _WalletScreenState extends ConsumerState<WalletScreen> {
+  bool _areBalancesVisible = true;
+
+  String _homeAmount(double amount) =>
+      formatPrivatePeso(amount, isVisible: _areBalancesVisible);
+
   // ---------------------------------------------------------------------------
   // Pull-to-refresh
   // ---------------------------------------------------------------------------
@@ -342,7 +347,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                 SizedBox(height: 8.h),
                 WidgetText(
                   text:
-                      'This wallet has a balance of ${formatPeso(wallet.balance)}. Would you like to transfer it to another wallet before deleting?',
+                      'This wallet has a balance of ${_homeAmount(wallet.balance)}. Would you like to transfer it to another wallet before deleting?',
                   fontSize: 13.sp,
                   textColor: Colors.grey,
                 ),
@@ -485,7 +490,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         WidgetSnackbar.showSuccess(
           context: context,
           message:
-              '${formatPeso(source.balance)} transferred to ${destination.name}. "${source.name}" deleted.',
+              '${_homeAmount(source.balance)} transferred to ${destination.name}. "${source.name}" deleted.',
         );
       }
     } catch (e) {
@@ -547,6 +552,17 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: _areBalancesVisible ? 'Hide balances' : 'Show balances',
+            onPressed: () =>
+                setState(() => _areBalancesVisible = !_areBalancesVisible),
+            icon: Icon(
+              _areBalancesVisible
+                  ? Ionicons.eye_outline
+                  : Ionicons.eye_off_outline,
+              color: AppColors.primary,
+            ),
+          ),
           IconButton(
             tooltip: 'Profile',
             onPressed: () => context.navigateTo(const ProfileScreen()),
@@ -669,7 +685,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         SizedBox(height: 12.h),
 
         // Net Worth Card
-        const NetWorthCard(),
+        NetWorthCard(isBalanceVisible: _areBalancesVisible),
         SizedBox(height: 20.h),
 
         // Accounts section label with total balance
@@ -682,7 +698,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               fontWeight: FontWeight.w600,
             ),
             WidgetText(
-              text: formatPeso(totalBalance),
+              text: _homeAmount(totalBalance),
               fontSize: 14.sp,
               fontWeight: FontWeight.w500,
               textColor: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -708,6 +724,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
               final wallet = filteredWallets[index];
               return WalletAccountCard(
                 wallet: wallet,
+                isBalanceVisible: _areBalancesVisible,
                 onTap: () =>
                     context.navigateTo(WalletDetailScreen(wallet: wallet)),
                 onEditTap: () => _showEditNameSheet(wallet),
@@ -909,7 +926,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             SizedBox(height: 2.h),
             WidgetText(
               text: bank.lastBalance != null
-                  ? formatPeso(bank.lastBalance!)
+                  ? _homeAmount(bank.lastBalance!)
                   : '---',
               fontSize: 16.sp,
               fontWeight: FontWeight.bold,

@@ -122,6 +122,7 @@ class AuthService {
             'profilePicture': user.photoURL ?? '',
             'createdAt': FieldValue.serverTimestamp(),
             'trialExpiry': trialExpiry,
+            'onboardingCompleted': false,
           });
         } else {
           await _restoreScheduledAccount(user);

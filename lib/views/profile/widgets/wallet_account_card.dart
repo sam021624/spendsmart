@@ -132,12 +132,14 @@ class WalletAccountCard extends StatelessWidget {
   const WalletAccountCard({
     super.key,
     required this.wallet,
+    this.isBalanceVisible = true,
     this.onEditTap,
     this.onLongPress,
     this.onTap,
   });
 
   final WalletModel wallet;
+  final bool isBalanceVisible;
   final VoidCallback? onEditTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
@@ -254,7 +256,10 @@ class WalletAccountCard extends StatelessWidget {
 
             // Balance value
             WidgetText(
-              text: formatPeso(displayBalance),
+              text: formatPrivatePeso(
+                displayBalance,
+                isVisible: isBalanceVisible,
+              ),
               fontSize: 16.sp,
               fontWeight: FontWeight.bold,
               textColor: Colors.white,

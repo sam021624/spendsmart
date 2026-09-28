@@ -192,7 +192,7 @@ class UserModel {
           ? (map['ubpLastSyncedAt'] as Timestamp).toDate()
           : null,
       ubpIncludeInBudget: map['ubpIncludeInBudget'] ?? false,
-      onboardingCompleted: map['onboardingCompleted'] ?? true,
+      onboardingCompleted: map['onboardingCompleted'] ?? false,
     );
   }
 

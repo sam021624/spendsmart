@@ -13,8 +13,9 @@ import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
-import 'package:spendsmart/models/wallet_transaction_model.dart';
+import 'package:spendsmart/views/chatbot/widgets/chat_action_bubble.dart';
 
 class _ChatMessage {
   final String text;
@@ -47,11 +48,14 @@ class ChatbotScreen extends ConsumerStatefulWidget {
 class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _expenseFocusNode = FocusNode();
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
   bool _isLoadingHistory = true;
+  bool _isSelectingExpenseWallet = false;
+  WalletModel? _guidedExpenseWallet;
   int _todayMessageCount = 0;
-  static const int _dailyLimit = 10;
+  static const int _dailyLimit = 20;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -64,13 +68,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         .collection('chatHistory');
   }
 
-  int get _remainingCredits => (_dailyLimit - _todayMessageCount).clamp(0, _dailyLimit);
+  int get _remainingCredits =>
+      (_dailyLimit - _todayMessageCount).clamp(0, _dailyLimit);
 
   @override
   void initState() {
     super.initState();
     _loadHistory();
     _loadTodayCount();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _scrollController.dispose();
+    _expenseFocusNode.dispose();
+    super.dispose();
   }
 
   Future<void> _loadTodayCount() async {
@@ -82,7 +95,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
     final snap = await ref
         .where('isUser', isEqualTo: true)
-        .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+        .where(
+          'timestamp',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay),
+        )
         .get();
 
     if (mounted) {
@@ -102,8 +118,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       if (loaded.isEmpty) {
         _messages.add(
           _ChatMessage(
-            text:
-                "Hi! Tell me what you spent and I'll log it for you. Try: \"I spent PHP 150 on Burger today\"",
+            text: "Hi! Choose an option below and I'll guide you through it.",
             isUser: false,
           ),
         );
@@ -185,12 +200,24 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, 0.0),
-            child: const Text("Skip"),
+            onPressed: () => Navigator.pop(context),
+            child: const Text("Cancel"),
           ),
           ElevatedButton(
             onPressed: () {
               final val = CurrencyInputFormatter.parse(controller.text);
+              if (val <= 0 || val > unallocated) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      val <= 0
+                          ? 'Enter a budget greater than ₱0.'
+                          : 'Budget exceeds Ready to Assign.',
+                    ),
+                  ),
+                );
+                return;
+              }
               Navigator.pop(context, val);
             },
             child: const Text("Set Budget"),
@@ -199,6 +226,49 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       ),
     );
   }
+
+  Future<void> _askAboutFeatures() async {
+    if (_isLoading || _remainingCredits == 0) return;
+    setState(() {
+      _isSelectingExpenseWallet = false;
+      _guidedExpenseWallet = null;
+    });
+    _controller.text = 'What are the features of SpendSmart?';
+    await _sendMessage();
+  }
+
+  void _startExpenseLogging() {
+    if (_isLoading || _remainingCredits == 0) return;
+    _controller.clear();
+    _expenseFocusNode.unfocus();
+    setState(() {
+      _guidedExpenseWallet = null;
+      _isSelectingExpenseWallet = true;
+    });
+  }
+
+  void _selectExpenseWallet(WalletModel wallet) {
+    setState(() {
+      _guidedExpenseWallet = wallet;
+      _isSelectingExpenseWallet = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _expenseFocusNode.requestFocus();
+    });
+  }
+
+  void _cancelExpenseLogging() {
+    _controller.clear();
+    _expenseFocusNode.unfocus();
+    setState(() {
+      _guidedExpenseWallet = null;
+      _isSelectingExpenseWallet = false;
+    });
+  }
+
+  List<WalletModel> _eligibleWallets(List<WalletModel> wallets) => wallets
+      .where((wallet) => wallet.isDebit && wallet.includeInBudget)
+      .toList();
 
   /// Shows a two-step confirmation:
   /// 1. Select wallet to deduct from
@@ -209,20 +279,29 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     required double amount,
     required String envelopeName,
   }) async {
-    final wallets = (ref.read(walletsStreamProvider).value ?? [])
-        .where((w) => w.isDebit && w.includeInBudget)
-        .toList();
+    final wallets = _eligibleWallets(
+      ref.read(walletsStreamProvider).value ?? const <WalletModel>[],
+    );
     if (wallets.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No wallets available')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('No wallets available')));
       }
       return null;
     }
 
-    WalletModel? selectedWallet = wallets.first;
-    bool showingSummary = false;
+    WalletModel? selectedWallet;
+    final guidedWalletId = _guidedExpenseWallet?.id;
+    for (final wallet in wallets) {
+      if (wallet.id == guidedWalletId) {
+        selectedWallet = wallet;
+        break;
+      }
+    }
+    selectedWallet ??= wallets.first;
+    bool showingSummary =
+        guidedWalletId != null && selectedWallet.id == guidedWalletId;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -251,13 +330,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                             setDialogState(() => selectedWallet = wallet),
                         child: Container(
                           padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 8.h),
+                            horizontal: 12.w,
+                            vertical: 8.h,
+                          ),
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? AppColors.primary.withValues(alpha: 0.15)
-                                : Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(12.r),
                             border: Border.all(
                               color: isSelected
@@ -284,9 +365,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                                   fontWeight: isSelected
                                       ? FontWeight.bold
                                       : FontWeight.normal,
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : null,
+                                  color: isSelected ? AppColors.primary : null,
                                 ),
                               ),
                             ],
@@ -303,8 +382,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   child: const Text('Cancel'),
                 ),
                 ElevatedButton(
-                  onPressed: () =>
-                      setDialogState(() => showingSummary = true),
+                  onPressed: () => setDialogState(() => showingSummary = true),
                   child: const Text('Next'),
                 ),
               ],
@@ -335,15 +413,16 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     child: Text(
                       'This will deduct ${formatPeso(amount)} from your ${selectedWallet?.name} wallet.',
                       style: TextStyle(
-                          fontSize: 12.sp, color: Colors.orange.shade700),
+                        fontSize: 12.sp,
+                        color: Colors.orange.shade700,
+                      ),
                     ),
                   ),
                 ],
               ),
               actions: [
                 TextButton(
-                  onPressed: () =>
-                      setDialogState(() => showingSummary = false),
+                  onPressed: () => setDialogState(() => showingSummary = false),
                   child: const Text('Back'),
                 ),
                 ElevatedButton(
@@ -369,10 +448,14 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(fontSize: 13.sp, color: Colors.grey)),
-        Text(value,
-            style:
-                TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: TextStyle(fontSize: 13.sp, color: Colors.grey),
+        ),
+        Text(
+          value,
+          style: TextStyle(fontSize: 13.sp, fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
@@ -384,8 +467,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     // Check daily limit
     if (_todayMessageCount >= _dailyLimit) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Daily limit reached (10/10). Try again tomorrow.'),
+        SnackBar(
+          content: Text(
+            'Daily limit reached ($_dailyLimit/$_dailyLimit). Try again tomorrow.',
+          ),
         ),
       );
       return;
@@ -399,9 +484,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       _todayMessageCount++;
     });
     _scrollToBottom();
-    await _saveMessage(userMsg);
 
     try {
+      await _saveMessage(userMsg);
       final callable = FirebaseFunctions.instance.httpsCallable(
         'parseExpenseChat',
       );
@@ -414,13 +499,37 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         final productName = data['productName'] as String;
         final envelopeId = data['envelopeId'] as String;
         final reply = data['reply'] as String;
+        if (!amount.isFinite ||
+            amount < 0.01 ||
+            amount > 9999999.99 ||
+            productName.trim().isEmpty ||
+            envelopeId.isEmpty) {
+          throw const FormatException('The AI returned an invalid expense.');
+        }
 
         final service = ref.read(envelopeServiceProvider);
-        final envelopes = ref.read(envelopesStreamProvider).value ?? [];
-        final matchedEnv = envelopes.firstWhere(
-          (e) => e.id == envelopeId,
-          orElse: () => envelopes.first,
-        );
+        if (service == null) {
+          throw Exception('Expense service is unavailable.');
+        }
+        final envelopes =
+            ref.read(envelopesStreamProvider).value ?? <EnvelopeModel>[];
+        EnvelopeModel? matchedEnv;
+        for (final envelope in envelopes) {
+          if (envelope.id == envelopeId) {
+            matchedEnv = envelope;
+            break;
+          }
+        }
+        if (matchedEnv == null) {
+          final noMatchMessage = _ChatMessage(
+            text:
+                "I couldn't safely match that expense to an existing envelope. Please try again.",
+            isUser: false,
+          );
+          setState(() => _messages.add(noMatchMessage));
+          await _saveMessage(noMatchMessage);
+          return;
+        }
 
         // If envelope is unallocated, ask for budget first
         if (matchedEnv.budgetAmount <= 0 && mounted) {
@@ -434,7 +543,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           await _saveMessage(previewMsg);
 
           final budget = await _showBudgetDialog(matchedEnv.name, unallocated);
-          if (budget != null && budget > 0 && service != null) {
+          if (budget != null && budget > 0) {
             if (budget > unallocated) {
               final errMsg = _ChatMessage(
                 text: "Insufficient Ready to Assign balance.",
@@ -443,16 +552,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               setState(() => _messages.add(errMsg));
               await _saveMessage(errMsg);
             } else {
-              await service.updateEnvelopeBudget(
-                id: envelopeId,
-                newBudget: budget,
-                newRemaining: budget,
+              await service.fundEnvelopeFromReadyToAssign(
+                envelopeId: envelopeId,
+                amount: budget,
               );
             }
           }
         }
 
-        if (service != null) {
+        {
           // Confirm before logging — includes wallet selection
           if (!mounted) return;
           final selectedWallet = await _confirmExpenseWithWallet(
@@ -465,31 +573,28 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               text: "Cancelled. The expense was not logged.",
               isUser: false,
             );
-            setState(() => _messages.add(cancelMsg));
+            setState(() {
+              _guidedExpenseWallet = null;
+              _isSelectingExpenseWallet = false;
+              _messages.add(cancelMsg);
+            });
             await _saveMessage(cancelMsg);
             return;
           }
 
-          // Deduct from envelope
-          await service.addTransaction(
+          await service.recordExpense(
             envelopeId: envelopeId,
             amount: amount,
             productName: productName,
             walletId: selectedWallet.id,
             walletName: selectedWallet.name,
+            date: DateTime.now(),
           );
-
-          // Deduct from wallet
-          final walletService = ref.read(walletServiceProvider);
-          if (walletService != null) {
-            await walletService.addTransaction(
-              walletId: selectedWallet.id,
-              type: WalletTransactionType.expense,
-              amount: amount,
-              description: productName,
-              date: DateTime.now(),
-              currentBalance: selectedWallet.balance,
-            );
+          if (mounted) {
+            setState(() {
+              _guidedExpenseWallet = null;
+              _isSelectingExpenseWallet = false;
+            });
           }
         }
         final botMsg = _ChatMessage(text: reply, isUser: false);
@@ -511,10 +616,23 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         if (confirmed == true && mounted) {
           final unallocated = ref.read(unallocatedBalanceProvider);
           final budget = await _showBudgetDialog(suggestedName, unallocated);
+          if (budget == null) {
+            final cancelMsg = _ChatMessage(
+              text: 'Cancelled. The expense was not logged.',
+              isUser: false,
+            );
+            setState(() {
+              _guidedExpenseWallet = null;
+              _isSelectingExpenseWallet = false;
+              _messages.add(cancelMsg);
+            });
+            await _saveMessage(cancelMsg);
+            return;
+          }
           final service = ref.read(envelopeServiceProvider);
 
           if (service != null) {
-            final budgetAmount = budget ?? 0.0;
+            final budgetAmount = budget;
 
             // Validate against Ready to Assign
             if (budgetAmount > 0 && budgetAmount > unallocated) {
@@ -573,30 +691,28 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   text: "Envelope was created but the expense was not logged.",
                   isUser: false,
                 );
-                setState(() => _messages.add(cancelMsg));
+                setState(() {
+                  _guidedExpenseWallet = null;
+                  _isSelectingExpenseWallet = false;
+                  _messages.add(cancelMsg);
+                });
                 await _saveMessage(cancelMsg);
                 return;
               }
 
-              await service.addTransaction(
+              await service.recordExpense(
                 envelopeId: newEnvelopeId,
                 amount: amount,
                 productName: productName,
                 walletId: selectedWallet.id,
                 walletName: selectedWallet.name,
+                date: DateTime.now(),
               );
-
-              // Deduct from wallet
-              final walletService = ref.read(walletServiceProvider);
-              if (walletService != null) {
-                await walletService.addTransaction(
-                  walletId: selectedWallet.id,
-                  type: WalletTransactionType.expense,
-                  amount: amount,
-                  description: productName,
-                  date: DateTime.now(),
-                  currentBalance: selectedWallet.balance,
-                );
+              if (mounted) {
+                setState(() {
+                  _guidedExpenseWallet = null;
+                  _isSelectingExpenseWallet = false;
+                });
               }
               final budgetNote = (budgetAmount > 0)
                   ? " with a ${formatPesoInt(budgetAmount)} budget from Ready to Assign"
@@ -616,7 +732,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 "No problem! The expense wasn't logged. You can create an envelope manually and try again.",
             isUser: false,
           );
-          setState(() => _messages.add(cancelMsg));
+          setState(() {
+            _guidedExpenseWallet = null;
+            _isSelectingExpenseWallet = false;
+            _messages.add(cancelMsg);
+          });
           await _saveMessage(cancelMsg);
         }
       } else if (type == 'create_envelope') {
@@ -630,9 +750,18 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         if (!mounted) return;
         final unallocated = ref.read(unallocatedBalanceProvider);
         final budget = await _showBudgetDialog(envelopeName, unallocated);
+        if (budget == null) {
+          final cancelMsg = _ChatMessage(
+            text: 'Cancelled. The envelope was not created.',
+            isUser: false,
+          );
+          setState(() => _messages.add(cancelMsg));
+          await _saveMessage(cancelMsg);
+          return;
+        }
         final service = ref.read(envelopeServiceProvider);
         if (service != null) {
-          final budgetAmount = budget ?? 0.0;
+          final budgetAmount = budget;
 
           if (budgetAmount > 0 && budgetAmount > unallocated) {
             final errMsg = _ChatMessage(
@@ -691,6 +820,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final walletsAsync = ref.watch(walletsStreamProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -706,7 +836,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             decoration: BoxDecoration(
               color: _remainingCredits > 0
                   ? AppColors.primary.withValues(alpha: 0.1)
-                  : Colors.red.withValues(alpha: 0.1),
+                  : AppColors.red.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(20.r),
             ),
             child: Row(
@@ -716,7 +846,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   size: 12.sp,
                   color: _remainingCredits > 0
                       ? AppColors.primary
-                      : Colors.red,
+                      : AppColors.red,
                 ),
                 SizedBox(width: 4.w),
                 WidgetText(
@@ -724,7 +854,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                   fontSize: 11.sp,
                   textColor: _remainingCredits > 0
                       ? AppColors.primary
-                      : Colors.red,
+                      : AppColors.red,
                   fontWeight: FontWeight.w600,
                 ),
               ],
@@ -749,7 +879,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     },
                   ),
                 ),
-                _buildInput(isDark),
+                _buildGuidedControls(walletsAsync),
               ],
             ),
     );
@@ -805,10 +935,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     );
   }
 
-  Widget _buildInput(bool isDark) {
+  Widget _buildGuidedControls(AsyncValue<List<WalletModel>> walletsAsync) {
     return SafeArea(
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
         decoration: BoxDecoration(
           color: Theme.of(context).scaffoldBackgroundColor,
           border: Border(
@@ -817,75 +948,205 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             ),
           ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: _guidedExpenseWallet != null
+            ? _buildExpenseComposer(_guidedExpenseWallet!)
+            : _isSelectingExpenseWallet
+            ? _buildWalletChoices(walletsAsync)
+            : _buildPromptActions(),
+      ),
+    );
+  }
+
+  Widget _buildPromptActions() {
+    final canAsk = !_isLoading && _remainingCredits > 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WidgetText(
+          text: 'Choose an action',
+          fontSize: 12.sp,
+          fontWeight: FontWeight.w600,
+        ),
+        SizedBox(height: 8.h),
+        Wrap(
+          spacing: 8.w,
+          runSpacing: 8.h,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              spacing: 8.w,
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    onSubmitted: (_) => _sendMessage(),
-                    maxLines: 3,
-                    minLines: 1,
-                    textInputAction: TextInputAction.newline,
-                    enabled: _remainingCredits > 0,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                    maxLength: 150,
-                    decoration: InputDecoration(
-                      hintText: _remainingCredits > 0
-                          ? "e.g. Spent PHP 150 on Burger"
-                          : "Daily limit reached",
-                      hintStyle: TextStyle(color: Colors.grey.shade500),
-                      counterText: '',
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 16.w,
-                        vertical: 12.h,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24.r),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor: isDark
-                          ? const Color(0xFF2C2C2C)
-                          : Colors.grey.shade100,
-                    ),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: _remainingCredits > 0 ? _sendMessage : null,
-                  child: CircleAvatar(
-                    backgroundColor: _remainingCredits > 0
-                        ? AppColors.primary
-                        : Colors.grey,
-                    radius: 22.r,
-                    child: Icon(Ionicons.send, color: Colors.white, size: 18.sp),
-                  ),
-                ),
-              ],
+            ChatActionBubble(
+              icon: Ionicons.sparkles_outline,
+              label: 'What are the features of SpendSmart?',
+              onTap: canAsk ? _askAboutFeatures : null,
             ),
-            SizedBox(height: 4.h),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Ionicons.information_circle_outline,
-                    size: 12.sp, color: Colors.grey),
-                SizedBox(width: 4.w),
-                WidgetText(
-                  text: 'AI may make mistakes',
-                  fontSize: 10.sp,
-                  textColor: Colors.grey,
-                ),
-              ],
+            ChatActionBubble(
+              icon: Ionicons.receipt_outline,
+              label: 'Log an expense',
+              onTap: canAsk ? _startExpenseLogging : null,
             ),
           ],
         ),
-      ),
+        if (_remainingCredits == 0) ...[
+          SizedBox(height: 8.h),
+          WidgetText(
+            text: 'Daily limit reached. Try again tomorrow.',
+            fontSize: 11.sp,
+            textColor: AppColors.red,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildWalletChoices(AsyncValue<List<WalletModel>> walletsAsync) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WidgetText(
+          text: 'Which wallet should be used?',
+          fontSize: 13.sp,
+          fontWeight: FontWeight.w600,
+        ),
+        SizedBox(height: 8.h),
+        walletsAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, __) => WidgetText(
+            text: 'Unable to load wallets. Please try again.',
+            fontSize: 12.sp,
+            textColor: AppColors.red,
+          ),
+          data: (wallets) {
+            final eligibleWallets = _eligibleWallets(wallets);
+            if (eligibleWallets.isEmpty) {
+              return WidgetText(
+                text: 'No debit wallets included in your budget are available.',
+                fontSize: 12.sp,
+                textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              );
+            }
+            return Wrap(
+              spacing: 8.w,
+              runSpacing: 8.h,
+              children: eligibleWallets
+                  .map(
+                    (wallet) => ChatActionBubble(
+                      icon: Ionicons.wallet_outline,
+                      label: '${wallet.name} • ${formatPeso(wallet.balance)}',
+                      onTap: () => _selectExpenseWallet(wallet),
+                    ),
+                  )
+                  .toList(),
+            );
+          },
+        ),
+        SizedBox(height: 8.h),
+        ChatActionBubble(
+          icon: Ionicons.close_outline,
+          label: 'Cancel',
+          onTap: _cancelExpenseLogging,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildExpenseComposer(WalletModel wallet) {
+    final canSend = !_isLoading && _remainingCredits > 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WidgetText(
+          text: 'Describe your expense',
+          fontSize: 12.sp,
+          fontWeight: FontWeight.w600,
+        ),
+        SizedBox(height: 8.h),
+        Wrap(
+          spacing: 8.w,
+          runSpacing: 8.h,
+          children: [
+            ChatActionBubble(
+              icon: Ionicons.wallet_outline,
+              label: '${wallet.name} • ${formatPeso(wallet.balance)}',
+              isSelected: true,
+              onTap: _startExpenseLogging,
+            ),
+            ChatActionBubble(
+              icon: Ionicons.close_outline,
+              label: 'Cancel',
+              onTap: _cancelExpenseLogging,
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                focusNode: _expenseFocusNode,
+                onSubmitted: (_) {
+                  if (canSend) _sendMessage();
+                },
+                maxLines: 2,
+                minLines: 1,
+                textInputAction: TextInputAction.done,
+                enabled: canSend,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                maxLength: 150,
+                decoration: InputDecoration(
+                  hintText: _remainingCredits > 0
+                      ? 'e.g. ₱150 on groceries'
+                      : 'Daily limit reached',
+                  counterText: '',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 16.w,
+                    vertical: 12.h,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24.r),
+                    borderSide: BorderSide.none,
+                  ),
+                  filled: true,
+                  fillColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                ),
+              ),
+            ),
+            SizedBox(width: 8.w),
+            IconButton(
+              tooltip: 'Send expense',
+              onPressed: canSend ? _sendMessage : null,
+              style: IconButton.styleFrom(
+                backgroundColor: canSend ? AppColors.primary : AppColors.grey,
+                foregroundColor: AppColors.white,
+              ),
+              icon: Icon(Ionicons.send, size: 18.sp),
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Ionicons.information_circle_outline,
+              size: 12.sp,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            SizedBox(width: 8.w),
+            WidgetText(
+              text: 'AI may make mistakes',
+              fontSize: 10.sp,
+              textColor: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
