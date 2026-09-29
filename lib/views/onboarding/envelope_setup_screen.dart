@@ -10,7 +10,9 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
 import 'package:spendsmart/providers/onboarding_step_provider.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class EnvelopeSetupScreen extends ConsumerStatefulWidget {
   final Map<WalletType, double> wallets;
@@ -24,6 +26,38 @@ class EnvelopeSetupScreen extends ConsumerStatefulWidget {
 
 class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
   final Set<String> _selected = {};
+  final GlobalKey _templatesTutorialKey = GlobalKey();
+  final GlobalKey _continueTutorialKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showTutorial());
+  }
+
+  Future<void> _showTutorial() async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'envelope_setup',
+      steps: [
+        CoachMarkStep(
+          id: 'templates',
+          targetKey: _templatesTutorialKey,
+          title: 'Choose budget categories',
+          description:
+              'Select the Needs and Wants envelopes you plan to use. Their budgets can be adjusted later.',
+        ),
+        CoachMarkStep(
+          id: 'finish',
+          targetKey: _continueTutorialKey,
+          title: 'Finish setup',
+          description:
+              'Continue with your selections, or skip and create envelopes later from Budget.',
+          align: ContentAlign.top,
+        ),
+      ],
+    );
+  }
 
   void _onContinue() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -37,7 +71,9 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
         .cast<Map<String, dynamic>>()
         .toList();
 
-    ref.read(onboardingStepProvider.notifier).completeOnboarding(
+    ref
+        .read(onboardingStepProvider.notifier)
+        .completeOnboarding(
           uid,
           widget.wallets,
           envelopeTemplates: selectedTemplates,
@@ -54,10 +90,7 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
       if (next.isCompleted) {
         context.pushAndClear(const NavigationScreen());
       } else if (next.error != null && prev?.error != next.error) {
-        WidgetSnackbar.showError(
-          context: context,
-          message: next.error!,
-        );
+        WidgetSnackbar.showError(context: context, message: next.error!);
       }
     });
 
@@ -91,6 +124,7 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
 
               // Templates grid
               Expanded(
+                key: _templatesTutorialKey,
                 child: templatesAsync.when(
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
@@ -114,9 +148,7 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
 
                       return GestureDetector(
                         onTap: () => setState(() {
-                          isSelected
-                              ? _selected.remove(id)
-                              : _selected.add(id);
+                          isSelected ? _selected.remove(id) : _selected.add(id);
                         }),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
@@ -127,9 +159,9 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? AppColors.primary.withValues(alpha: 0.1)
-                                : Theme.of(context)
-                                    .colorScheme
-                                    .surfaceContainerHighest,
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(12.r),
                             border: Border.all(
                               color: isSelected
@@ -168,6 +200,7 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
               // Continue button
               SizedBox(height: 16.h),
               WidgetButton(
+                key: _continueTutorialKey,
                 text: onboardingState.isCompleting
                     ? 'Completing...'
                     : _selected.isEmpty
@@ -199,9 +232,7 @@ class _EnvelopeSetupScreenState extends ConsumerState<EnvelopeSetupScreen> {
           borderRadius: BorderRadius.circular(4.r),
           child: LinearProgressIndicator(
             value: progress,
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              AppColors.primary,
-            ),
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
             backgroundColor: AppColors.primary.withValues(alpha: 0.15),
             minHeight: 6.h,
             semanticsLabel:

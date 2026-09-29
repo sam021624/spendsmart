@@ -25,7 +25,16 @@ import 'package:spendsmart/views/profile/widgets/net_worth_card.dart';
 import 'package:spendsmart/views/profile/widgets/wallet_account_card.dart';
 
 class WalletScreen extends ConsumerStatefulWidget {
-  const WalletScreen({super.key});
+  const WalletScreen({
+    super.key,
+    this.balanceVisibilityTutorialKey,
+    this.profileTutorialKey,
+    this.addAccountTutorialKey,
+  });
+
+  final GlobalKey? balanceVisibilityTutorialKey;
+  final GlobalKey? profileTutorialKey;
+  final GlobalKey? addAccountTutorialKey;
 
   @override
   ConsumerState<WalletScreen> createState() => _WalletScreenState();
@@ -553,6 +562,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ),
         actions: [
           IconButton(
+            key: widget.balanceVisibilityTutorialKey,
             tooltip: _areBalancesVisible ? 'Hide balances' : 'Show balances',
             onPressed: () =>
                 setState(() => _areBalancesVisible = !_areBalancesVisible),
@@ -564,6 +574,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
             ),
           ),
           IconButton(
+            key: widget.profileTutorialKey,
             tooltip: 'Profile',
             onPressed: () => context.navigateTo(const ProfileScreen()),
             icon: WidgetProfileAvatar(
@@ -575,6 +586,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: widget.addAccountTutorialKey,
         onPressed: _showAddAccountSheet,
         icon: const Icon(Ionicons.add),
         label: const Text('Add account'),

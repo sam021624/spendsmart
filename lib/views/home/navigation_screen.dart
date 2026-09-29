@@ -16,6 +16,8 @@ import 'package:spendsmart/views/plan/presentation/plan_screen.dart';
 import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
 
 import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class NavigationScreen extends ConsumerStatefulWidget {
   final bool showPremiumSuccess;
@@ -27,18 +29,32 @@ class NavigationScreen extends ConsumerStatefulWidget {
 }
 
 class _NavigationScreenState extends ConsumerState<NavigationScreen> {
-  int _selectedIndex = 0;
+  final GlobalKey _balanceVisibilityTutorialKey = GlobalKey();
+  final GlobalKey _profileTutorialKey = GlobalKey();
+  final GlobalKey _addAccountTutorialKey = GlobalKey();
+  final GlobalKey _homeTabTutorialKey = GlobalKey();
+  final GlobalKey _budgetTabTutorialKey = GlobalKey();
+  final GlobalKey _planTabTutorialKey = GlobalKey();
+  final GlobalKey _historyTabTutorialKey = GlobalKey();
+  final GlobalKey _quickAddTutorialKey = GlobalKey();
 
-  final List<Widget> _pages = [
-    const WalletScreen(),
-    const EnvelopeScreen(),
-    const PlanScreen(),
-    const InsightsScreen(),
-  ];
+  int _selectedIndex = 0;
+  bool _overviewScheduled = false;
+  late final List<Widget> _pages;
 
   @override
   void initState() {
     super.initState();
+    _pages = [
+      WalletScreen(
+        balanceVisibilityTutorialKey: _balanceVisibilityTutorialKey,
+        profileTutorialKey: _profileTutorialKey,
+        addAccountTutorialKey: _addAccountTutorialKey,
+      ),
+      const EnvelopeScreen(),
+      const PlanScreen(),
+      const InsightsScreen(),
+    ];
     if (widget.showPremiumSuccess) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -52,6 +68,89 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     // Trigger background bank balance refresh once user data is ready
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshBankBalanceWhenReady();
+    });
+  }
+
+  Future<void> _showOverviewTutorial(String userId) async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'home_overview',
+      userId: userId,
+      steps: [
+        CoachMarkStep(
+          id: 'balance_privacy',
+          targetKey: _balanceVisibilityTutorialKey,
+          title: 'Protect your balances',
+          description:
+              'Use this button to hide or reveal monetary amounts when using SpendSmart in public.',
+          shape: ShapeLightFocus.Circle,
+        ),
+        CoachMarkStep(
+          id: 'profile',
+          targetKey: _profileTutorialKey,
+          title: 'Your profile',
+          description:
+              'Update your details, security preferences, subscription, and account settings here.',
+          shape: ShapeLightFocus.Circle,
+        ),
+        CoachMarkStep(
+          id: 'add_account',
+          targetKey: _addAccountTutorialKey,
+          title: 'Add an account',
+          description:
+              'Create a cash, bank, or e-wallet account and track its current balance.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'home_tab',
+          targetKey: _homeTabTutorialKey,
+          title: 'Home',
+          description:
+              'Review total balances, open account transactions, and link supported banks or e-wallets.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'budget_tab',
+          targetKey: _budgetTabTutorialKey,
+          title: 'Budget',
+          description:
+              'Assign money to Needs and Wants envelopes. Tap an envelope for expenses or long-press it for more actions.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'plan_tab',
+          targetKey: _planTabTutorialKey,
+          title: 'Plan',
+          description:
+              'Manage savings goals, bill envelopes, and recurring expenses.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'history_tab',
+          targetKey: _historyTabTutorialKey,
+          title: 'History and insights',
+          description:
+              'View AI insights, filter spending periods, review transactions, and export records.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'quick_add',
+          targetKey: _quickAddTutorialKey,
+          title: 'Quick Add',
+          description:
+              'Use this menu for the AI assistant, transfers, income, and expense logging.',
+          align: ContentAlign.top,
+          shape: ShapeLightFocus.Circle,
+        ),
+      ],
+    );
+  }
+
+  void _scheduleOverviewTutorial(String userId) {
+    if (_overviewScheduled || widget.showPremiumSuccess) return;
+    _overviewScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showOverviewTutorial(userId);
     });
   }
 
@@ -89,6 +188,9 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
     if (user != null && user.isTrialExpired) {
       return const TrialExpiredGate();
+    }
+    if (user?.onboardingCompleted == true) {
+      _scheduleOverviewTutorial(user!.uid);
     }
 
     final trialDaysLeft = user?.trialDaysLeft ?? 0;
@@ -156,10 +258,34 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _navItem(Ionicons.home_outline, Ionicons.home, "Home", 0),
-              _navItem(Ionicons.wallet_outline, Ionicons.wallet, "Budget", 1),
-              _navItem(Ionicons.grid_outline, Ionicons.grid, "Plan", 2),
-              _navItem(Ionicons.time_outline, Ionicons.time, "History", 3),
+              _navItem(
+                Ionicons.home_outline,
+                Ionicons.home,
+                "Home",
+                0,
+                tutorialKey: _homeTabTutorialKey,
+              ),
+              _navItem(
+                Ionicons.wallet_outline,
+                Ionicons.wallet,
+                "Budget",
+                1,
+                tutorialKey: _budgetTabTutorialKey,
+              ),
+              _navItem(
+                Ionicons.grid_outline,
+                Ionicons.grid,
+                "Plan",
+                2,
+                tutorialKey: _planTabTutorialKey,
+              ),
+              _navItem(
+                Ionicons.time_outline,
+                Ionicons.time,
+                "History",
+                3,
+                tutorialKey: _historyTabTutorialKey,
+              ),
               _buildAddButton(),
             ],
           ),
@@ -186,12 +312,19 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     return parsedValue == null ? fallback : Color(parsedValue);
   }
 
-  Widget _navItem(IconData icon, IconData activeIcon, String label, int index) {
+  Widget _navItem(
+    IconData icon,
+    IconData activeIcon,
+    String label,
+    int index, {
+    GlobalKey? tutorialKey,
+  }) {
     bool isActive = _selectedIndex == index;
     final inactiveColor = Theme.of(context).brightness == Brightness.dark
         ? Colors.grey.shade500
         : Colors.grey;
     return MaterialButton(
+      key: tutorialKey,
       minWidth: 40,
       onPressed: () => _onItemTapped(index),
       child: Column(
@@ -209,6 +342,7 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
   Widget _buildAddButton() {
     return GestureDetector(
+      key: _quickAddTutorialKey,
       onTap: () => showTransactionSelectorSheet(context),
       child: Container(
         width: 42,

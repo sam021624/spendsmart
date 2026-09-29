@@ -7,7 +7,9 @@ import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
 import 'package:spendsmart/views/onboarding/subscription_info_screen.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class CompleteProfileScreen extends StatefulWidget {
   final String uid;
@@ -27,6 +29,8 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   late final TextEditingController _usernameController;
   final TextEditingController _phoneController = TextEditingController();
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey _profileFieldsTutorialKey = GlobalKey();
+  final GlobalKey _continueTutorialKey = GlobalKey();
   bool _isSaving = false;
 
   @override
@@ -34,6 +38,32 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     super.initState();
     _usernameController = TextEditingController(
       text: Validators.normalizeGoogleUsername(widget.prefillUsername),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showTutorial());
+  }
+
+  Future<void> _showTutorial() async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'complete_profile',
+      userId: widget.uid,
+      steps: [
+        CoachMarkStep(
+          id: 'profile_fields',
+          targetKey: _profileFieldsTutorialKey,
+          title: 'Complete your profile',
+          description:
+              'Confirm your username and phone number so your account setup can be resumed safely on any device.',
+        ),
+        CoachMarkStep(
+          id: 'continue',
+          targetKey: _continueTutorialKey,
+          title: 'Continue setup',
+          description:
+              'Save these details and continue to wallets and budget envelopes.',
+          align: ContentAlign.top,
+        ),
+      ],
     );
   }
 
@@ -96,24 +126,30 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   textColor: Colors.grey,
                 ),
                 SizedBox(height: 32.h),
-                WidgetTextField(
-                  controller: _usernameController,
-                  hintText: "Username",
-                  iconData: Ionicons.person_outline,
-                  validator: Validators.validateUsername,
-                ),
-                SizedBox(height: 12.h),
-                WidgetTextField(
-                  controller: _phoneController,
-                  hintText: "Phone number",
-                  iconData: Ionicons.call_outline,
-                  keyboardType: TextInputType.phone,
-                  validator: (val) => val == null || val.isEmpty
-                      ? "Phone number is required."
-                      : null,
+                Column(
+                  key: _profileFieldsTutorialKey,
+                  children: [
+                    WidgetTextField(
+                      controller: _usernameController,
+                      hintText: "Username",
+                      iconData: Ionicons.person_outline,
+                      validator: Validators.validateUsername,
+                    ),
+                    SizedBox(height: 8.h),
+                    WidgetTextField(
+                      controller: _phoneController,
+                      hintText: "Phone number",
+                      iconData: Ionicons.call_outline,
+                      keyboardType: TextInputType.phone,
+                      validator: (val) => val == null || val.isEmpty
+                          ? "Phone number is required."
+                          : null,
+                    ),
+                  ],
                 ),
                 const Spacer(),
                 WidgetButton(
+                  key: _continueTutorialKey,
                   text: _isSaving ? "Saving..." : "Continue",
                   onPressed: _isSaving ? null : _handleContinue,
                 ),

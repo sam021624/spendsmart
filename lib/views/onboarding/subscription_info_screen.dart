@@ -8,14 +8,57 @@ import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/subscription_plan_model.dart';
 import 'package:spendsmart/providers/onboarding_step_provider.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/wallet_setup_screen.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
-class SubscriptionInfoScreen extends ConsumerWidget {
+class SubscriptionInfoScreen extends ConsumerStatefulWidget {
   const SubscriptionInfoScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SubscriptionInfoScreen> createState() =>
+      _SubscriptionInfoScreenState();
+}
+
+class _SubscriptionInfoScreenState
+    extends ConsumerState<SubscriptionInfoScreen> {
+  final GlobalKey _subscribeTutorialKey = GlobalKey();
+  final GlobalKey _skipTutorialKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showTutorial());
+  }
+
+  Future<void> _showTutorial() async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'subscription_setup',
+      steps: [
+        CoachMarkStep(
+          id: 'subscribe',
+          targetKey: _subscribeTutorialKey,
+          title: 'Premium is optional',
+          description:
+              'Review premium features and plans here whenever you are ready.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'skip',
+          targetKey: _skipTutorialKey,
+          title: 'Continue for free',
+          description:
+              'Skip for now to finish setting up your wallets and envelopes.',
+          align: ContentAlign.top,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final onboardingState = ref.watch(onboardingStepProvider);
 
     return Scaffold(
@@ -42,19 +85,20 @@ class SubscriptionInfoScreen extends ConsumerWidget {
               final trialTitle =
                   contentData['trialTitle'] as String? ?? 'Your Free Trial';
               final trialDays = contentData['trialDays'] ?? 30;
-              final trialSubtitle = contentData['trialSubtitle'] as String? ??
+              final trialSubtitle =
+                  contentData['trialSubtitle'] as String? ??
                   'of premium features free!';
-              final benefits =
-                  List<String>.from(contentData['benefits'] ?? <String>[]);
+              final benefits = List<String>.from(
+                contentData['benefits'] ?? <String>[],
+              );
 
-              final monthlyPrice =
-                  (pricingData['monthly'] ?? 99).toDouble();
-              final annualPrice =
-                  (pricingData['annual'] ?? 999).toDouble();
+              final monthlyPrice = (pricingData['monthly'] ?? 99).toDouble();
+              final annualPrice = (pricingData['annual'] ?? 999).toDouble();
               final monthlySavings =
                   ((1 - (annualPrice / 12) / monthlyPrice) * 100).round();
-              final savingsLabel =
-                  monthlySavings > 0 ? 'Save $monthlySavings%' : null;
+              final savingsLabel = monthlySavings > 0
+                  ? 'Save $monthlySavings%'
+                  : null;
 
               final plans = [
                 SubscriptionPlanModel(
@@ -81,7 +125,8 @@ class SubscriptionInfoScreen extends ConsumerWidget {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4.r),
                     child: LinearProgressIndicator(
-                      value: (onboardingState.currentStep + 1) /
+                      value:
+                          (onboardingState.currentStep + 1) /
                           onboardingState.totalSteps,
                       backgroundColor: AppColors.grey.withValues(alpha: 0.3),
                       valueColor: const AlwaysStoppedAnimation<Color>(
@@ -103,8 +148,10 @@ class SubscriptionInfoScreen extends ConsumerWidget {
                   SizedBox(height: 8.h),
                   RichText(
                     text: TextSpan(
-                      style:
-                          TextStyle(fontSize: 16.sp, color: AppColors.darkGrey),
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        color: AppColors.darkGrey,
+                      ),
                       children: [
                         const TextSpan(text: 'Enjoy '),
                         TextSpan(
@@ -142,15 +189,18 @@ class SubscriptionInfoScreen extends ConsumerWidget {
                   SizedBox(height: 12.h),
 
                   // Plan cards
-                  ...plans.map((plan) => Padding(
-                        padding: EdgeInsets.only(bottom: 12.h),
-                        child: _buildPlanCard(context, plan),
-                      )),
+                  ...plans.map(
+                    (plan) => Padding(
+                      padding: EdgeInsets.only(bottom: 12.h),
+                      child: _buildPlanCard(context, plan),
+                    ),
+                  ),
 
                   const Spacer(),
 
                   // Subscribe Now button
                   SizedBox(
+                    key: _subscribeTutorialKey,
                     width: double.infinity,
                     height: 48.h,
                     child: ElevatedButton(
@@ -174,6 +224,7 @@ class SubscriptionInfoScreen extends ConsumerWidget {
 
                   // Skip for Now button
                   SizedBox(
+                    key: _skipTutorialKey,
                     width: double.infinity,
                     height: 48.h,
                     child: TextButton(

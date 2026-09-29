@@ -12,7 +12,9 @@ import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/onboarding_step_provider.dart';
 import 'package:spendsmart/providers/wallet_setup_provider.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
 import 'package:spendsmart/views/onboarding/envelope_setup_screen.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class WalletSetupScreen extends ConsumerStatefulWidget {
   const WalletSetupScreen({super.key});
@@ -23,6 +25,8 @@ class WalletSetupScreen extends ConsumerStatefulWidget {
 
 class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
   final Map<WalletType, TextEditingController> _balanceControllers = {};
+  final GlobalKey _walletChoiceTutorialKey = GlobalKey();
+  final GlobalKey _continueTutorialKey = GlobalKey();
 
   /// The wallet types available as templates during onboarding.
   static const List<WalletType> _walletTemplates = [
@@ -33,6 +37,36 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
     WalletType.unionbank,
     WalletType.security_bank,
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showTutorial());
+  }
+
+  Future<void> _showTutorial() async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'wallet_setup',
+      steps: [
+        CoachMarkStep(
+          id: 'wallet_choice',
+          targetKey: _walletChoiceTutorialKey,
+          title: 'Choose your accounts',
+          description:
+              'Select each wallet, e-wallet, or bank you use and enter its current balance.',
+        ),
+        CoachMarkStep(
+          id: 'continue',
+          targetKey: _continueTutorialKey,
+          title: 'Continue to envelopes',
+          description:
+              'You can edit or add more accounts later from the Home tab.',
+          align: ContentAlign.top,
+        ),
+      ],
+    );
+  }
 
   @override
   void dispose() {
@@ -71,16 +105,14 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
     // Listen for errors
     ref.listen<OnboardingStepState>(onboardingStepProvider, (prev, next) {
       if (next.error != null && prev?.error != next.error) {
-        WidgetSnackbar.showError(
-          context: context,
-          message: next.error!,
-        );
+        WidgetSnackbar.showError(context: context, message: next.error!);
       }
     });
 
     // Determine if Continue should be disabled (only if there's an active error)
-    final hasActiveError = walletState.balanceErrors.values
-        .any((error) => error != null);
+    final hasActiveError = walletState.balanceErrors.values.any(
+      (error) => error != null,
+    );
 
     return Scaffold(
       body: SafeArea(
@@ -103,7 +135,8 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               ),
               SizedBox(height: 8.h),
               WidgetText(
-                text: 'Select the accounts you use and enter your current balance',
+                text:
+                    'Select the accounts you use and enter your current balance',
                 fontSize: 14.sp,
                 textColor: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
@@ -116,10 +149,13 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
                   separatorBuilder: (_, __) => SizedBox(height: 12.h),
                   itemBuilder: (context, index) {
                     final type = _walletTemplates[index];
-                    final isSelected = walletState.selectedWallets.containsKey(type);
+                    final isSelected = walletState.selectedWallets.containsKey(
+                      type,
+                    );
                     final error = walletState.balanceErrors[type];
 
                     return _buildWalletTile(
+                      tutorialKey: index == 0 ? _walletChoiceTutorialKey : null,
                       type: type,
                       isSelected: isSelected,
                       error: error,
@@ -131,6 +167,7 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
               // Continue button
               SizedBox(height: 16.h),
               WidgetButton(
+                key: _continueTutorialKey,
                 text: onboardingState.isCompleting
                     ? 'Completing...'
                     : 'Continue',
@@ -165,12 +202,11 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
           borderRadius: BorderRadius.circular(4.r),
           child: LinearProgressIndicator(
             value: progress,
-            valueColor: const AlwaysStoppedAnimation<Color>(
-              AppColors.primary,
-            ),
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
             backgroundColor: AppColors.primary.withValues(alpha: 0.15),
             minHeight: 6.h,
-            semanticsLabel: 'Onboarding progress: step ${state.currentStep + 1} of ${state.totalSteps}',
+            semanticsLabel:
+                'Onboarding progress: step ${state.currentStep + 1} of ${state.totalSteps}',
           ),
         ),
       ],
@@ -182,15 +218,19 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildWalletTile({
+    Key? tutorialKey,
     required WalletType type,
     required bool isSelected,
     required String? error,
   }) {
     return AnimatedContainer(
+      key: tutorialKey,
       duration: const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: isSelected
-            ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
+            ? Theme.of(
+                context,
+              ).colorScheme.primaryContainer.withValues(alpha: 0.3)
             : Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12.r),
         border: Border.all(
@@ -240,11 +280,7 @@ class _WalletSetupScreenState extends ConsumerState<WalletSetupScreen> {
           // Balance input (shown when selected)
           if (isSelected) ...[
             Padding(
-              padding: EdgeInsets.only(
-                left: 16.w,
-                right: 16.w,
-                bottom: 14.h,
-              ),
+              padding: EdgeInsets.only(left: 16.w, right: 16.w, bottom: 14.h),
               child: WidgetTextField(
                 controller: _controllerFor(type),
                 hintText: '0.00',
