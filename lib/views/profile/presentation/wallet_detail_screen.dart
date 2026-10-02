@@ -29,6 +29,10 @@ class WalletDetailScreen extends ConsumerStatefulWidget {
 class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
   DateTime _selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
+  /// null = All, income = Income only, expense = Expense only, 'bill' = Bills only
+  WalletTransactionType? _typeFilter;
+  bool _billsOnly = false;
+
   WalletModel get wallet => widget.wallet;
 
   @override
@@ -68,8 +72,13 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
 
                 // Filter by selected month
                 final filtered = transactions.where((tx) {
-                  return tx.date.year == _selectedMonth.year &&
+                  final matchesMonth =
+                      tx.date.year == _selectedMonth.year &&
                       tx.date.month == _selectedMonth.month;
+                  final matchesType = _billsOnly
+                      ? tx.operationType == 'billPayment'
+                      : (_typeFilter == null || tx.type == _typeFilter);
+                  return matchesMonth && matchesType;
                 }).toList();
 
                 // Sort by date descending
@@ -96,6 +105,12 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                         ],
                       ),
                     ),
+                    // Type filter chips
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16.w),
+                      child: _buildTypeFilterChips(),
+                    ),
+                    SizedBox(height: 8.h),
                     Expanded(
                       child: filtered.isEmpty
                           ? Center(
@@ -134,6 +149,54 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  // ─── Type Filter Chips ───────────────────────────────────────────────────
+
+  Widget _buildTypeFilterChips() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark ? Colors.grey.shade600 : Colors.grey.shade400;
+
+    // label, typeFilter value, billsOnly flag
+    final options = <({String label, WalletTransactionType? type, bool bills})>[
+      (label: 'All',      type: null,                            bills: false),
+      (label: 'Income',   type: WalletTransactionType.income,    bills: false),
+      (label: 'Expenses', type: WalletTransactionType.expense,   bills: false),
+      (label: 'Bills',    type: WalletTransactionType.expense,   bills: true),
+    ];
+
+    return Wrap(
+      spacing: 8.w,
+      runSpacing: 8.h,
+      children: options.map((option) {
+        final isSelected = _billsOnly == option.bills &&
+            _typeFilter == option.type;
+        return GestureDetector(
+          onTap: () => setState(() {
+            _typeFilter = option.type;
+            _billsOnly = option.bills;
+          }),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? AppColors.primary
+                  : Theme.of(context).cardColor,
+              borderRadius: BorderRadius.circular(20.r),
+              border: Border.all(
+                color: isSelected ? AppColors.primary : borderColor,
+              ),
+            ),
+            child: WidgetText(
+              text: option.label,
+              fontSize: 12.sp,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+              textColor: isSelected ? Colors.white : null,
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 

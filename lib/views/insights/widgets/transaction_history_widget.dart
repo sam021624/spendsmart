@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
 import 'package:ionicons/ionicons.dart';
-import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
@@ -101,64 +100,22 @@ class TransactionHistoryWidget extends ConsumerStatefulWidget {
 
 class _TransactionHistoryWidgetState
     extends ConsumerState<TransactionHistoryWidget> {
-  TransactionFilter _filter = TransactionFilter.all;
 
   List<TransactionWithWallet> _applyFilter(
     List<TransactionWithWallet> transactions,
   ) {
-    var filtered = transactions;
-
     // Filter by date if startDate is provided
     if (widget.startDate != null) {
-      filtered = filtered
+      return transactions
           .where((t) => !t.transaction.date.isBefore(widget.startDate!))
           .toList();
     }
-
-    // Filter by type
-    switch (_filter) {
-      case TransactionFilter.all:
-        break;
-      case TransactionFilter.income:
-        filtered = filtered
-            .where((t) => t.transaction.type == WalletTransactionType.income)
-            .toList();
-        break;
-      case TransactionFilter.expense:
-        filtered = filtered
-            .where((t) => t.transaction.type == WalletTransactionType.expense)
-            .toList();
-        break;
-      case TransactionFilter.walletExpense:
-        filtered = filtered
-            .where(
-              (t) =>
-                  t.transaction.type == WalletTransactionType.expense &&
-                  t.transaction.operationType != 'envelopeExpense' &&
-                  t.transaction.operationType != 'billPayment',
-            )
-            .toList();
-        break;
-      case TransactionFilter.envelopeExpense:
-        filtered = filtered
-            .where((t) => t.transaction.operationType == 'envelopeExpense')
-            .toList();
-        break;
-      case TransactionFilter.billPayment:
-        filtered = filtered
-            .where((t) => t.transaction.operationType == 'billPayment')
-            .toList();
-        break;
-    }
-
-    return filtered;
+    return transactions;
   }
 
   @override
   Widget build(BuildContext context) {
     final transactionsAsync = ref.watch(allWalletTransactionsProvider);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = isDark ? Colors.grey.shade600 : AppColors.grey;
 
     return transactionsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -188,49 +145,13 @@ class _TransactionHistoryWidgetState
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Filter chips
-            Wrap(
-              spacing: 8.w,
-              runSpacing: 8.h,
-              children: TransactionFilter.values.map((filter) {
-                final isSelected = _filter == filter;
-                return GestureDetector(
-                  onTap: () => setState(() => _filter = filter),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 14.w,
-                      vertical: 8.h,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary
-                          : Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(20.r),
-                      border: Border.all(
-                        color: isSelected ? AppColors.primary : borderColor,
-                      ),
-                    ),
-                    child: WidgetText(
-                      text: filter.label,
-                      fontSize: 12.sp,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.normal,
-                      textColor: isSelected ? Colors.white : null,
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            SizedBox(height: 8.h),
-
             // Filtered content
             if (transactions.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 24.h),
                 child: Center(
                   child: WidgetText(
-                    text: 'No ${_filter.label.toLowerCase()} transactions',
+                    text: 'No transactions found',
                     fontSize: 12.sp,
                     textColor: Colors.grey,
                   ),

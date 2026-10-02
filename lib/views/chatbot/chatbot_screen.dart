@@ -47,8 +47,10 @@ class ChatbotScreen extends ConsumerStatefulWidget {
 
 class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   final TextEditingController _controller = TextEditingController();
+  final TextEditingController _chatController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _expenseFocusNode = FocusNode();
+  final FocusNode _chatFocusNode = FocusNode();
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
   bool _isLoadingHistory = true;
@@ -81,8 +83,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _chatController.dispose();
     _scrollController.dispose();
     _expenseFocusNode.dispose();
+    _chatFocusNode.dispose();
     super.dispose();
   }
 
@@ -118,7 +122,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       if (loaded.isEmpty) {
         _messages.add(
           _ChatMessage(
-            text: "Hi! Choose an option below and I'll guide you through it.",
+            text: "Hi! Type anything to chat, or use the quick actions below to log an expense or learn about SpendSmart.",
             isUser: false,
           ),
         );
@@ -234,6 +238,21 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       _guidedExpenseWallet = null;
     });
     _controller.text = 'What are the features of SpendSmart?';
+    await _sendMessage();
+  }
+
+  Future<void> _sendFreeChat() async {
+    final text = _chatController.text.trim();
+    if (text.isEmpty || _isLoading || _remainingCredits == 0) return;
+    _chatFocusNode.unfocus();
+    // Route through _sendMessage by copying text into _controller,
+    // ensuring the guided wallet state is cleared so it's treated as plain chat.
+    setState(() {
+      _isSelectingExpenseWallet = false;
+      _guidedExpenseWallet = null;
+    });
+    _controller.text = text;
+    _chatController.clear();
     await _sendMessage();
   }
 
@@ -964,7 +983,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         WidgetText(
-          text: 'Choose an action',
+          text: 'Quick actions',
           fontSize: 12.sp,
           fontWeight: FontWeight.w600,
         ),
@@ -982,6 +1001,56 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               icon: Ionicons.receipt_outline,
               label: 'Log an expense',
               onTap: canAsk ? _startExpenseLogging : null,
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _chatController,
+                focusNode: _chatFocusNode,
+                onSubmitted: (_) {
+                  if (canAsk) _sendFreeChat();
+                },
+                maxLines: 2,
+                minLines: 1,
+                textInputAction: TextInputAction.send,
+                enabled: canAsk,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                maxLength: 150,
+                decoration: InputDecoration(
+                  hintText: _remainingCredits > 0
+                      ? 'Ask me anything…'
+                      : 'Daily limit reached',
+                  counterText: '',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 16.w,
+                    vertical: 12.h,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24.r),
+                    borderSide: BorderSide.none,
+                  ),
+                  filled: true,
+                  fillColor:
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                ),
+              ),
+            ),
+            SizedBox(width: 8.w),
+            IconButton(
+              tooltip: 'Send message',
+              onPressed: canAsk ? _sendFreeChat : null,
+              style: IconButton.styleFrom(
+                backgroundColor: canAsk ? AppColors.primary : AppColors.grey,
+                foregroundColor: AppColors.white,
+              ),
+              icon: Icon(Ionicons.send, size: 18.sp),
             ),
           ],
         ),

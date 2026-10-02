@@ -233,13 +233,6 @@ void showAdjustBudgetModal(
                                 );
                               }
 
-                              ref.invalidate(
-                                envelopeStreamProvider(envelope.id),
-                              );
-                              await ref.read(
-                                envelopeStreamProvider(envelope.id).future,
-                              );
-
                               if (context.mounted) Navigator.pop(context);
                             } catch (error) {
                               if (!context.mounted) return;
