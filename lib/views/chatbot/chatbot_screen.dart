@@ -45,6 +45,56 @@ class ChatbotScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatbotScreen> createState() => _ChatbotScreenState();
 }
 
+/// Tracks a partially-collected expense when the AI asks follow-up questions.
+class _PendingExpense {
+  double? amount;
+  String? item;
+
+  bool get isComplete => amount != null && item != null;
+
+  /// Try to extract an amount from a raw string like "200", "₱150", "300 pesos".
+  static double? _parseAmount(String text) {
+    final cleaned = text.replaceAll('₱', '').replaceAll(',', '').trim();
+    final match = RegExp(r'\d+(\.\d+)?').firstMatch(cleaned);
+    if (match == null) return null;
+    final value = double.tryParse(match.group(0)!);
+    return (value != null && value > 0) ? value : null;
+  }
+
+
+  /// Returns true if the text looks like a bare item name with no amount.
+  static bool looksLikeItemOnly(String text) {
+    final hasNumber = RegExp(r'\d').hasMatch(text);
+    return !hasNumber && text.trim().split(' ').length <= 4;
+  }
+
+  /// Absorb the user reply given what we're still waiting for.
+  /// Returns true if something was absorbed.
+  bool absorb(String text) {
+    if (amount == null && _parseAmount(text) != null) {
+      amount = _parseAmount(text);
+      // Also check if there's an item in the same message
+      if (item == null) {
+        final withoutNumber = text.replaceAll(RegExp(r'[\d₱,.]+'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+        final stopWords = {'cash', 'gcash', 'maya', 'pesos', 'php', 'on', 'for', 'spent', 'paid', 'bought', 'the', 'a', 'an'};
+        final words = withoutNumber.split(' ').where((w) => w.length > 1 && !stopWords.contains(w.toLowerCase())).toList();
+        if (words.isNotEmpty) item = words.join(' ');
+      }
+      return true;
+    }
+    if (item == null && looksLikeItemOnly(text)) {
+      item = text.trim();
+      return true;
+    }
+    return false;
+  }
+
+  /// Build the synthesized message to send to the AI.
+  String toMessage() {
+    return 'I spent ₱${amount!.toStringAsFixed(0)} on ${item!}';
+  }
+}
+
 class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   final TextEditingController _controller = TextEditingController();
   final TextEditingController _chatController = TextEditingController();
@@ -58,6 +108,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   WalletModel? _guidedExpenseWallet;
   int _todayMessageCount = 0;
   static const int _dailyLimit = 20;
+
+  // Pending expense accumulator — set when the AI asked a follow-up question
+  // about a partial expense (missing amount or item name).
+  _PendingExpense? _pendingExpense;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -245,6 +299,44 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     final text = _chatController.text.trim();
     if (text.isEmpty || _isLoading || _remainingCredits == 0) return;
     _chatFocusNode.unfocus();
+
+    // If we have a pending expense accumulation in progress, try to absorb
+    // this reply before sending anything to the AI.
+    if (_pendingExpense != null) {
+      final pending = _pendingExpense!;
+      pending.absorb(text);
+
+      // Show the user's reply in the chat immediately.
+      final userMsg = _ChatMessage(text: text, isUser: true);
+      setState(() {
+        _messages.add(userMsg);
+        _todayMessageCount++;
+      });
+      await _saveMessage(userMsg);
+      _chatController.clear();
+      _scrollToBottom();
+
+      if (pending.isComplete) {
+        // We have everything — send the synthesized message to the AI.
+        _pendingExpense = null;
+        _controller.text = pending.toMessage();
+        await _sendMessage();
+      } else {
+        // Still missing a piece — ask again with a local message, no AI call.
+        final missingAmount = pending.amount == null;
+        final askMsg = _ChatMessage(
+          text: missingAmount
+              ? 'How much did you spend on ${pending.item ?? 'that'}?'
+              : 'What did you buy or spend on?',
+          isUser: false,
+        );
+        setState(() => _messages.add(askMsg));
+        await _saveMessage(askMsg);
+        _scrollToBottom();
+      }
+      return;
+    }
+
     // Route through _sendMessage by copying text into _controller,
     // ensuring the guided wallet state is cleared so it's treated as plain chat.
     setState(() {
@@ -509,11 +601,33 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       final callable = FirebaseFunctions.instance.httpsCallable(
         'parseExpenseChat',
       );
-      final result = await callable.call({'message': text});
+
+      // Build conversation history from the last 10 messages (5 exchanges),
+      // excluding the message we just added so we send it as the current turn.
+      final historyMessages = _messages.length > 1
+          ? _messages
+                .sublist(0, _messages.length - 1) // exclude the just-added user msg
+                .where((m) => m.text.isNotEmpty)
+                .toList()
+                .reversed
+                .take(10)
+                .toList()
+                .reversed
+                .toList()
+          : <_ChatMessage>[];
+      final history = historyMessages
+          .map((m) => {
+                'role': m.isUser ? 'user' : 'assistant',
+                'content': m.text,
+              })
+          .toList();
+
+      final result = await callable.call({'message': text, 'history': history});
       final data = result.data as Map<String, dynamic>;
       final type = data['type'] as String? ?? 'chat';
 
       if (type == 'log') {
+        _pendingExpense = null; // clear any pending accumulation on success
         final amount = (data['amount'] as num).toDouble();
         final productName = data['productName'] as String;
         final envelopeId = data['envelopeId'] as String;
@@ -620,6 +734,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         setState(() => _messages.add(botMsg));
         await _saveMessage(botMsg);
       } else if (type == 'no_match') {
+        _pendingExpense = null; // clear any pending accumulation
         final amount = (data['amount'] as num).toDouble();
         final productName = data['productName'] as String;
         final suggestedName = data['suggestedEnvelopeName'] as String;
@@ -814,6 +929,40 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         final botMsg = _ChatMessage(text: reply, isUser: false);
         setState(() => _messages.add(botMsg));
         await _saveMessage(botMsg);
+
+        // Detect if the AI is asking a follow-up question to collect
+        // expense details (amount or item name). If so, start accumulating.
+        final replyLower = reply.toLowerCase();
+        final isAskingForAmount = replyLower.contains('how much') ||
+            replyLower.contains('what amount') ||
+            replyLower.contains('how much did you spend') ||
+            replyLower.contains('what was the amount');
+        final isAskingForItem = replyLower.contains('what did you buy') ||
+            replyLower.contains('what did you spend') ||
+            replyLower.contains('what was it for') ||
+            replyLower.contains('what item') ||
+            replyLower.contains('spend it on') ||
+            replyLower.contains('spent on') && replyLower.contains('?');
+
+        if (isAskingForAmount || isAskingForItem) {
+          // Seed the pending expense with whatever the user already told us.
+          // Scan the last few user messages for clues.
+          final pending = _PendingExpense();
+          final recentUserMsgs = _messages
+              .where((m) => m.isUser)
+              .toList()
+              .reversed
+              .take(5)
+              .toList();
+          for (final m in recentUserMsgs) {
+            if (pending.isComplete) break;
+            pending.absorb(m.text);
+          }
+          // Don't activate if somehow it's already complete (shouldn't happen).
+          if (!pending.isComplete) {
+            setState(() => _pendingExpense = pending);
+          }
+        }
       }
     } on FirebaseFunctionsException catch (e) {
       final errMsg = e.code == 'permission-denied'

@@ -85,8 +85,21 @@ export const parseExpenseChat = onCall(
     let message = request.data?.message as string;
     if (!message) throw new HttpsError("invalid-argument", "Message required.");
 
+    // Accept optional conversation history from the client
+    // Each entry: { role: "user" | "assistant", content: string }
+    const rawHistory = (request.data?.history as Array<{ role: string; content: string }> | undefined) ?? [];
+
     // ✅ SANITIZE USER INPUT TO PREVENT PROMPT INJECTION
     message = sanitizeUserInput(message);
+
+    // Sanitize and validate history entries (keep last 10 turns = 5 exchanges)
+    const conversationHistory = rawHistory
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-10)
+      .map((m) => ({
+        role: m.role as "user" | "assistant",
+        content: m.role === "user" ? sanitizeUserInput(m.content) : m.content.substring(0, 500),
+      }));
 
     const envelopesSnap = await admin.firestore()
       .collection("users").doc(uid).collection("envelopes")
@@ -195,6 +208,13 @@ ${txList}
 
 Unallocated balance (Ready to Assign): ₱${unallocated.toFixed(2)}
 
+IMPORTANT CONVERSATION RULES:
+- You receive the last few turns of chat history. Use it to understand context from prior messages.
+- If the user already provided an amount, product name, or wallet in an earlier message, do NOT ask for it again.
+- When you have all the info needed (amount + what was bought), return "log" or "no_match" immediately. Do not ask for confirmation — the app handles that separately.
+- Only ask a clarifying question if critical info (amount or item name) is genuinely missing from the entire conversation so far.
+- Never ask which wallet to use — the app handles wallet selection in a separate dialog.
+
 You must ALWAYS respond with valid JSON only. Choose the correct type:
 
 1. Logging an expense with a matching envelope:
@@ -236,6 +256,7 @@ Rules:
             role: "system",
             content: systemPrompt,
           },
+          ...conversationHistory,
           { role: "user", content: message },
         ],
       },
