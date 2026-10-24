@@ -1116,6 +1116,19 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           return;
         }
 
+        // Guard: source wallet must have enough balance (fee is 0 for AI transfers)
+        if (amount > fromWallet.balance) {
+          final errMsg = _ChatMessage(
+            text: "Not enough balance in ${fromWallet.name}. "
+                "It only has ${formatPeso(fromWallet.balance)}, "
+                "but you tried to transfer ${formatPeso(amount)}.",
+            isUser: false,
+          );
+          setState(() => _messages.add(errMsg));
+          await _saveMessage(errMsg);
+          return;
+        }
+
         // Confirm before transferring
         final confirmedTransfer = await showDialog<bool>(
           context: context,
@@ -1210,6 +1223,19 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             text: fromEnvelope == null
                 ? "I couldn't find the source envelope. Please try again."
                 : "I couldn't find the destination envelope. Please try again.",
+            isUser: false,
+          );
+          setState(() => _messages.add(errMsg));
+          await _saveMessage(errMsg);
+          return;
+        }
+
+        // Guard: source envelope must have enough remaining balance
+        if (amount > fromEnvelope.remainingAmount) {
+          final errMsg = _ChatMessage(
+            text: "Not enough balance in ${fromEnvelope.name}. "
+                "It only has ${formatPeso(fromEnvelope.remainingAmount)} remaining, "
+                "but you tried to move ${formatPeso(amount)}.",
             isUser: false,
           );
           setState(() => _messages.add(errMsg));

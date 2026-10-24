@@ -109,7 +109,10 @@ function detectForeignCurrency(text: string): { amount: number; currency: string
     { code: "SGD", re: /(\d+(?:\.\d+)?)\s*(?:sgd|singapore\s+dollars?)\b/i },
     // AUD
     { code: "AUD", re: /(\d+(?:\.\d+)?)\s*(?:aud|australian\s+dollars?)\b/i },
-    // KRW
+    // KRW — NOTE: "won" can appear in non-currency contexts (e.g. "I won a prize").
+    // The \b word boundary and the requirement for a leading digit significantly
+    // reduce false positives, but ambiguous short messages like "won 500" are
+    // intentionally matched as currency since the chatbot context is financial.
     { code: "KRW", re: /(\d+(?:\.\d+)?)\s*(?:won|krw|korean\s+won)\b/i },
     // CNY
     { code: "CNY", re: /(\d+(?:\.\d+)?)\s*(?:yuan|cny|rmb)\b/i },
@@ -178,11 +181,27 @@ export const parseExpenseChat = onCall(
         const phpPerUsd = rates["PHP"];
         const rateForSource = rates[fx.currency];
         if (!phpPerUsd || !rateForSource) throw new Error(`Missing rate for ${fx.currency} or PHP`);
-        const convertedPHP = Math.round((fx.amount * (phpPerUsd / rateForSource)) * 100) / 100;
-        systemPromptCurrencyNote = `\n\nNote: The user mentioned ${fx.amount} ${fx.currency} which was automatically converted to ₱${convertedPHP.toFixed(2)} at the current exchange rate.`;
-        // Rewrite the message using the regex already matched in detectForeignCurrency —
-        // no need to duplicate the pattern table here.
-        message = message.replace(fx.re, `₱${convertedPHP.toFixed(2)} [converted from ${fx.amount} ${fx.currency}]`);
+        // Build a global version of the matched regex so ALL occurrences of
+        // this currency in the message are replaced, not just the first.
+        const globalRe = new RegExp(fx.re.source, fx.re.flags.includes("g") ? fx.re.flags : fx.re.flags + "g");
+
+        // Track all converted amounts for the system prompt note.
+        const conversions: string[] = [];
+
+        message = message.replace(globalRe, (...args: unknown[]) => {
+          // args: [fullMatch, ...captureGroups, offset, originalString]
+          // Group 1 = symbol-first amount, group 2 = word-after amount
+          const g1 = args[1] as string | undefined;
+          const g2 = args[2] as string | undefined;
+          const rawAmt = g1 ?? g2;
+          if (rawAmt === undefined) return args[0] as string; // no capture, leave unchanged
+          const amt = parseFloat(rawAmt);
+          const converted = Math.round((amt * (phpPerUsd / rateForSource)) * 100) / 100;
+          conversions.push(`${amt} ${fx.currency} → ₱${converted.toFixed(2)}`);
+          return `₱${converted.toFixed(2)} [converted from ${amt} ${fx.currency}]`;
+        });
+
+        systemPromptCurrencyNote = `\n\nNote: The user mentioned amounts in ${fx.currency} which were automatically converted to PHP at the current exchange rate (${conversions.join(", ")}).`;
       }
     } catch (err) {
       console.error("Currency conversion failed, continuing with original message:", err);

@@ -1,0 +1,20 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": 1,
+      "label": "Non-global regex drops second currency amount",
+      "description": "message.replace(fx.re, ...) only replaces the first match because the regex carries no /g flag. A message like 'bought $50 coffee and $30 pastry' produces 'bought ₱2805.00 [converted from 50 USD] coffee and $30 pastry'. The AI sees the unconverted $30 and may extract 30 as the expense amount. Either add the /g flag (and adjust capture-group extraction to handle multiple matches) or document the single-match limitation explicitly.",
+      "severity": "blocking",
+      "confidence": "confirmed"
+    },
+    {
+      "id": 2,
+      "label": "won keyword ambiguity for KRW",
+      "description": "The KRW pattern /(\\ d+(?:\\.\\d+)?)\\s*(?:won|krw|korean\\s+won)\\b/i fires on any digit-then-'won' sequence. The word-order requirement prevents 'I won 500 raffle' from matching, but 'paid 500 won' in a non-KRW context would convert spuriously. Low severity for a PH-focused app, but the pattern should carry a comment noting the accepted trade-off.",
+      "severity": "non-blocking",
+      "confidence": "confirmed"
+    }
+  ],
+  "reviewDoc": "/Users/sam/Development/projects/spendsmart/functions/.agents/tasks/review.md"
+}

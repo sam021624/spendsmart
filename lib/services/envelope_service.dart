@@ -486,6 +486,15 @@ class EnvelopeService {
     required EnvelopeModel to,
     required double amount,
   }) async {
+    if (amount <= 0) {
+      throw ArgumentError('Transfer amount must be greater than zero.');
+    }
+    if (amount > from.remainingAmount) {
+      throw ArgumentError(
+        'Insufficient balance. "${from.name}" only has ${formatPeso(from.remainingAmount)} remaining.',
+      );
+    }
+
     final fromRef = _firestore
         .collection('users')
         .doc(uid)
