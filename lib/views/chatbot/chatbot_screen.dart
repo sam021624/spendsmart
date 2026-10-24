@@ -18,6 +18,7 @@ import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/models/wallet_transaction_model.dart';
 import 'package:spendsmart/services/activity_log_service.dart';
 import 'package:spendsmart/views/chatbot/widgets/chat_action_bubble.dart';
+import 'package:spendsmart/views/chatbot/widgets/chat_guide_sheet.dart';
 
 class _ChatMessage {
   final String text;
@@ -1371,6 +1372,15 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           fontWeight: FontWeight.bold,
         ),
         actions: [
+          IconButton(
+            icon: Icon(
+              Icons.help_outline_rounded,
+              size: 22.sp,
+              color: AppColors.primary,
+            ),
+            tooltip: 'Chat guide',
+            onPressed: () => showChatGuideSheet(context),
+          ),
           Container(
             margin: EdgeInsets.only(right: 12.w),
             padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),

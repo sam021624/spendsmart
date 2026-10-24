@@ -796,6 +796,17 @@ final goalsStreamProvider = StreamProvider<List<GoalModel>>((ref) {
   return service != null ? service.getGoals() : Stream.value([]);
 });
 
+/// Watches a single goal by id, derived from the existing goals stream.
+/// The detail screen uses this so it stays live after mutations (e.g. emergency release).
+final goalByIdProvider = Provider.family<GoalModel?, String>((ref, goalId) {
+  final goals = ref.watch(goalsStreamProvider).value ?? [];
+  try {
+    return goals.firstWhere((g) => g.id == goalId);
+  } catch (_) {
+    return null;
+  }
+});
+
 final vaultBalanceProvider = StreamProvider<double>((ref) {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) return Stream.value(0.0);

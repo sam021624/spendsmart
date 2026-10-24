@@ -27,8 +27,11 @@ const DEFAULT_USER_PROMPT_TEMPLATE = `Here is my current financial snapshot:
 📅 TIME CONTEXT
   • Day {{day}} of {{daysInMonth}} ({{monthProgress}}% through the month, {{daysLeft}} days remaining)
 
-💰 WALLET BALANCES (Total available: ₱{{totalBalance}})
+💰 WALLETS (individual balances for reference only)
 {{walletLines}}
+
+🟢 READY TO ASSIGN: ₱{{readyToAssign}}
+  (This is the only truly unallocated money. Wallet balances above are already spoken for by envelopes and goals — do NOT treat wallet balances as free cash.)
 
 💼 ENVELOPE BUDGETS
 {{envelopeLines}}
@@ -118,6 +121,15 @@ export const getBudgetTip = onCall(
     const daysLeft = daysInMonth - today.getDate();
     const monthProgress = ((today.getDate() / daysInMonth) * 100).toFixed(0);
 
+    // Compute Ready to Assign using the same formula as the client:
+    // walletBalance (budget-included debit only) - envelope remaining (clamped to 0).
+    // Goals and savings are NOT subtracted — their contributions already reduced the wallet balance.
+    const totalWalletBalance = wallets
+      .filter(w => w.type === "debit" && w.includeInBudget)
+      .reduce((s, w) => s + w.balance, 0);
+    const totalEnvelopeRemaining = activeEnvelopes.reduce((s, e) => s + Math.max(0, e.remainingAmount), 0);
+    const readyToAssign = Math.max(0, totalWalletBalance - totalEnvelopeRemaining);
+
     const envelopeLines = activeEnvelopes.length === 0
       ? "  • No envelopes with budget set yet."
       : activeEnvelopes.map(e => {
@@ -172,8 +184,8 @@ export const getBudgetTip = onCall(
     const topSpendingLines = topSpending.map(([name, amt]) => `  • ${name}: ₱${amt.toFixed(2)}`).join("\n") || "  • No recent spending.";
     const txLines = transactions.slice(0, 10).map(t => `  • ₱${t.amount.toFixed(2)} — ${t.productName}`).join("\n") || "  • No recent transactions.";
 
-    // Wallet lines
-    const totalBalance = wallets.filter(w => w.type === "debit" && w.includeInBudget).reduce((s, w) => s + w.balance, 0);
+    // Wallet lines — show individual balances for context, but make clear
+    // that Ready to Assign is the actual unallocated amount.
     const walletLines = wallets.length === 0
       ? "  • No wallets set up."
       : wallets.map(w => `  • ${w.name}: ₱${w.balance.toFixed(2)} (${w.type}${w.includeInBudget ? "" : ", excluded from budget"})`).join("\n");
@@ -190,7 +202,8 @@ export const getBudgetTip = onCall(
       .replace("{{topSpendingLines}}", topSpendingLines)
       .replace("{{txLines}}", txLines)
       .replace("{{walletLines}}", walletLines)
-      .replace("{{totalBalance}}", totalBalance.toFixed(2));
+      .replace("{{readyToAssign}}", readyToAssign.toFixed(2))
+      .replace("{{totalBalance}}", readyToAssign.toFixed(2)); // keep for CMS templates still using {{totalBalance}}
 
     const model = isPremium ? "openai/gpt-5-mini" : "openai/gpt-4o-mini";
     // const model = isPremium ? "google/gemini-2.0-flash-001" : "openai/gpt-4o-mini";

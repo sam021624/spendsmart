@@ -23,16 +23,19 @@ class GoalDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Watch the live goal so the UI reflects mutations (emergency release,
+    // contributions) without requiring a screen pop and re-push.
+    final liveGoal = ref.watch(goalByIdProvider(goal.id)) ?? goal;
     final goalService = ref.watch(goalServiceProvider);
-    final goalColor = Color(goal.colorValue);
-    final progress = goal.targetAmount > 0
-        ? goal.currentAmount / goal.targetAmount
+    final goalColor = Color(liveGoal.colorValue);
+    final progress = liveGoal.targetAmount > 0
+        ? liveGoal.currentAmount / liveGoal.targetAmount
         : 0.0;
     final percentage = (progress * 100).toInt();
     final isComplete =
-        (goal.targetAmount > 0 && goal.currentAmount >= goal.targetAmount) ||
-        (goal.completedWalletId?.trim().isNotEmpty ?? false);
-    final canReleaseEmergencyFunds = !isComplete && goal.currentAmount >= 0.01;
+        (liveGoal.targetAmount > 0 && liveGoal.currentAmount >= liveGoal.targetAmount) ||
+        (liveGoal.completedWalletId?.trim().isNotEmpty ?? false);
+    final canReleaseEmergencyFunds = !isComplete && liveGoal.currentAmount >= 0.01;
 
     return Scaffold(
       appBar: AppBar(
@@ -79,8 +82,8 @@ class GoalDetailScreen extends ConsumerWidget {
               children: [
                 if (canReleaseEmergencyFunds) ...[
                   FloatingActionButton.extended(
-                    heroTag: 'emergency-release-${goal.id}',
-                    onPressed: () => _showEmergencyReleaseSheet(context, ref),
+                    heroTag: 'emergency-release-${liveGoal.id}',
+                    onPressed: () => _showEmergencyReleaseSheet(context, ref, liveGoal),
                     backgroundColor: Colors.deepOrange,
                     foregroundColor: Colors.white,
                     icon: const Icon(Ionicons.arrow_down, size: 18),
@@ -89,9 +92,9 @@ class GoalDetailScreen extends ConsumerWidget {
                   SizedBox(height: 12.h),
                 ],
                 FloatingActionButton.extended(
-                  heroTag: 'add-savings-${goal.id}',
+                  heroTag: 'add-savings-${liveGoal.id}',
                   onPressed: () =>
-                      showContributeToGoalModal(context, ref, goal),
+                      showContributeToGoalModal(context, ref, liveGoal),
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                   icon: const Icon(Ionicons.add, size: 18),
@@ -111,7 +114,7 @@ class GoalDetailScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Progress card
-                        _buildProgressCard(context, goalColor, percentage),
+                        _buildProgressCard(context, liveGoal, goalColor, percentage, progress),
                         SizedBox(height: 24.h),
                         const WidgetText(
                           text: "Contribution History",
@@ -126,7 +129,7 @@ class GoalDetailScreen extends ConsumerWidget {
                 // Contribution list
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 100.h),
-                  sliver: _buildContributionList(goalService, goalColor, ref),
+                  sliver: _buildContributionList(goalService, liveGoal, goalColor, ref),
                 ),
               ],
             ),
@@ -135,8 +138,10 @@ class GoalDetailScreen extends ConsumerWidget {
 
   Widget _buildProgressCard(
     BuildContext context,
+    GoalModel liveGoal,
     Color goalColor,
     int percentage,
+    double progress,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -159,7 +164,7 @@ class GoalDetailScreen extends ConsumerWidget {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  IconData(goal.iconCode, fontFamily: 'MaterialIcons'),
+                  IconData(liveGoal.iconCode, fontFamily: 'MaterialIcons'),
                   color: goalColor,
                   size: 22.sp,
                 ),
@@ -170,14 +175,14 @@ class GoalDetailScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     WidgetText(
-                      text: goal.title,
+                      text: liveGoal.title,
                       textColor: Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 16.sp,
                     ),
-                    if (goal.hasDeadline)
+                    if (liveGoal.hasDeadline)
                       WidgetText(
-                        text: 'Target: ${goal.deadline}',
+                        text: 'Target: ${liveGoal.deadline}',
                         textColor: Colors.white70,
                         fontSize: 12.sp,
                       ),
@@ -207,13 +212,13 @@ class GoalDetailScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               WidgetText(
-                text: formatPeso(goal.currentAmount),
+                text: formatPeso(liveGoal.currentAmount),
                 textColor: Colors.white,
                 fontWeight: FontWeight.bold,
                 fontSize: 14.sp,
               ),
               WidgetText(
-                text: formatPeso(goal.targetAmount),
+                text: formatPeso(liveGoal.targetAmount),
                 textColor: Colors.white70,
                 fontSize: 14.sp,
               ),
@@ -222,7 +227,7 @@ class GoalDetailScreen extends ConsumerWidget {
           SizedBox(height: 4.h),
           WidgetText(
             text:
-                '${formatPeso(goal.targetAmount - goal.currentAmount)} remaining',
+                '${formatPeso(liveGoal.targetAmount - liveGoal.currentAmount)} remaining',
             textColor: Colors.white54,
             fontSize: 12.sp,
           ),
@@ -233,15 +238,16 @@ class GoalDetailScreen extends ConsumerWidget {
 
   Widget _buildContributionList(
     GoalService goalService,
+    GoalModel liveGoal,
     Color goalColor,
     WidgetRef ref,
   ) {
     final isComplete =
-        (goal.targetAmount > 0 && goal.currentAmount >= goal.targetAmount) ||
-        (goal.completedWalletId?.trim().isNotEmpty ?? false);
+        (liveGoal.targetAmount > 0 && liveGoal.currentAmount >= liveGoal.targetAmount) ||
+        (liveGoal.completedWalletId?.trim().isNotEmpty ?? false);
 
     return StreamBuilder<List<Map<String, dynamic>>>(
-      stream: goalService.getContributions(goal.id),
+      stream: goalService.getContributions(liveGoal.id),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const SliverToBoxAdapter(
@@ -355,8 +361,6 @@ class GoalDetailScreen extends ConsumerWidget {
     );
   }
 
-  double get progress =>
-      goal.targetAmount > 0 ? goal.currentAmount / goal.targetAmount : 0.0;
 
   void _confirmDeleteGoal(BuildContext context, WidgetRef ref) async {
     final confirmed = await showDialog<bool>(
@@ -404,7 +408,7 @@ class GoalDetailScreen extends ConsumerWidget {
     }
   }
 
-  void _showEmergencyReleaseSheet(BuildContext context, WidgetRef ref) {
+  void _showEmergencyReleaseSheet(BuildContext context, WidgetRef ref, GoalModel liveGoal) {
     final amountController = TextEditingController();
     WalletModel? selectedWallet;
     final parentContext = context;
@@ -436,9 +440,9 @@ class GoalDetailScreen extends ConsumerWidget {
             if (amountController.text.isNotEmpty) {
               if (amount < 0.01) {
                 error = 'Enter an amount of at least ₱0.01';
-              } else if (amount > goal.currentAmount) {
+              } else if (amount > liveGoal.currentAmount) {
                 error =
-                    'Exceeds available funds (${formatPeso(goal.currentAmount)})';
+                    'Exceeds available funds (${formatPeso(liveGoal.currentAmount)})';
               }
             }
 
@@ -486,7 +490,7 @@ class GoalDetailScreen extends ConsumerWidget {
                             textColor: Colors.grey,
                           ),
                           WidgetText(
-                            text: formatPeso(goal.currentAmount),
+                            text: formatPeso(liveGoal.currentAmount),
                             fontSize: 18.sp,
                             fontWeight: FontWeight.bold,
                             textColor: Colors.deepOrange,
@@ -603,7 +607,7 @@ class GoalDetailScreen extends ConsumerWidget {
 
                               try {
                                 await goalService.releaseEmergencyFunds(
-                                  goalId: goal.id,
+                                  goalId: liveGoal.id,
                                   destinationWalletId:
                                       selectedEligibleWallet!.id,
                                   amount: amount,

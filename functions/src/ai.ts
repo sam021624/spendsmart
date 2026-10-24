@@ -259,8 +259,13 @@ export const parseExpenseChat = onCall(
       })
       .reduce((sum, d) => sum + (d.data().balance ?? 0), 0);
 
-    const totalEnvelopeRemaining = envelopes.reduce((sum, e) => sum + e.remainingAmount, 0);
-    const unallocated = totalWalletBalance - totalEnvelopeRemaining - totalGoals - totalSavings;
+    const totalEnvelopeRemaining = envelopes.reduce((sum, e) => sum + Math.max(0, e.remainingAmount), 0);
+    // Match the client-side formula in ready_to_assign_calculator.dart:
+    // Ready to Assign = wallet balance - envelope remaining (clamped to 0).
+    // Goals and savings vault are NOT subtracted here — their funds are already
+    // reflected in the wallet balance reductions when contributions were made.
+    const unallocatedRaw = totalWalletBalance - totalEnvelopeRemaining;
+    const unallocated = Math.max(0, unallocatedRaw);
 
     // Fetch beginner guides from CMS for budget-related questions
     const cmsDoc = await admin.firestore().collection("cms").doc("main_content").get();
@@ -268,11 +273,18 @@ export const parseExpenseChat = onCall(
     const guides = (landingContent?.guides as any[] | undefined) ?? [];
     const guidesSummary = guides.map((g: any) => `- ${g.title}: ${(g.content || "").replace(/<[^>]*>/g, "").substring(0, 200)}`).join("\n") || "No guides available.";
 
-    // Wallet info for context — include id so AI can reference wallets in transfers
-    const walletList = walletsSnap.docs.map((d) => {
-      const data = d.data();
-      return `- ${data.name} (id: ${d.id}): ₱${(data.balance ?? 0).toFixed(2)} (${data.accountClassification ?? "debit"})`;
-    }).join("\n") || "No wallets.";
+    // Wallet info for context — only include budget-tracked debit wallets so the
+    // list matches what was used to compute unallocated. Credit wallets and
+    // excluded wallets are omitted to avoid the AI inferring a different balance.
+    const walletList = walletsSnap.docs
+      .filter((d) => {
+        const data = d.data();
+        return (data.accountClassification ?? "debit") === "debit" && (data.includeInBudget ?? true);
+      })
+      .map((d) => {
+        const data = d.data();
+        return `- ${data.name} (id: ${d.id}): ₱${(data.balance ?? 0).toFixed(2)}`;
+      }).join("\n") || "No wallets.";
 
     // Fetch chatbot system prompt from CMS
     let chatbotSystemPrompt = "";
@@ -306,7 +318,7 @@ APP FEATURES (SpendSmart):
 - AI Budget Tips & Smart Suggestions: Personalized financial insights based on spending data
 - Transaction History: Export to CSV, filter by period
 - 50/30/20 Budget Allocation: Auto-distribute income across Needs, Wants, and Savings
-- Ready to Assign: Unallocated balance = total wallet balance - envelope budgets - goals - savings vault
+- Ready to Assign: Unallocated balance = total wallet balance - envelope remaining amounts
 - UnionBank Integration: Link bank account for balance sync and transfers
 - Dark/Light Mode, Notifications, Activity Log, Guides & Tips
 
@@ -396,6 +408,7 @@ ENVELOPE CREATION RULES:
 CHAT RULES:
 - Use "chat" for greetings, app feature questions, budget advice, and anything that is not an action.
 - Answer naturally using the user's financial data when relevant.
+- When the user asks about their Ready to Assign or unallocated balance, state the exact amount directly. Do NOT follow up with suggestions to allocate it (e.g. do not suggest 50/30/20, envelopes, or savings goals unless the user explicitly asks for allocation advice).
 - Keep replies warm, short, and friendly.
 - NEVER use "chat" to confirm a pending action — return the action type directly.
 
@@ -514,8 +527,10 @@ export const getSmartSuggestions = onCall(
       })
       .reduce((sum, d) => sum + (d.data().balance ?? 0), 0);
 
-    const totalEnvelopeRemaining = envelopes.reduce((s, e) => s + e.remainingAmount, 0);
-    const unallocated = totalWalletBalance - totalEnvelopeRemaining - totalGoals - totalSavings;
+    const totalEnvelopeRemaining = envelopes.reduce((s, e) => s + Math.max(0, e.remainingAmount), 0);
+    // Match the client-side formula: Ready to Assign = wallet balance - envelope remaining (clamped to 0).
+    // Goals and savings are NOT subtracted — their contributions already reduced the wallet balance.
+    const unallocated = Math.max(0, totalWalletBalance - totalEnvelopeRemaining);
 
     const snapshot = `
 Monthly Income: ₱${monthlyIncome}
