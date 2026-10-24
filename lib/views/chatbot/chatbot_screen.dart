@@ -585,7 +585,14 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
               })
           .toList();
 
-      final result = await callable.call({'message': text, 'history': history});
+      final result = await callable.call({
+        'message': text,
+        'history': history,
+        // Send the already-correct Ready to Assign value straight from
+        // unallocatedBalanceProvider — the same number the Budget tab shows.
+        // This avoids any server-side recalculation drift.
+        'readyToAssign': ref.read(unallocatedBalanceProvider),
+      });
       final data = result.data as Map<String, dynamic>;
       final type = data['type'] as String? ?? 'chat';
 
