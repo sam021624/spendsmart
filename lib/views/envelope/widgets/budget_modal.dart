@@ -22,7 +22,7 @@ void showAdjustBudgetModal(
     text: envelope.budgetAmount.toStringAsFixed(0),
   );
   final nameController = TextEditingController(text: envelope.name);
-  String selectedType = envelope.type;
+  String selectedType = 'spending'; // always spending in edit mode
   String selectedClassification = envelope.classification;
 
   showModalBottomSheet(
@@ -66,33 +66,6 @@ void showAdjustBudgetModal(
                     hintText: 'Envelope name',
                     iconData: Ionicons.pricetag_outline,
                     onChanged: (_) => setModalState(() {}),
-                  ),
-                  SizedBox(height: 16.h),
-
-                  // Envelope type selection
-                  const WidgetText(text: "Type", fontWeight: FontWeight.w500),
-                  SizedBox(height: 8.h),
-                  Row(
-                    children: [
-                      _buildTypeChip(
-                        context: context,
-                        label: 'Spending',
-                        value: 'spending',
-                        selectedValue: selectedType,
-                        icon: Ionicons.cart_outline,
-                        onTap: () =>
-                            setModalState(() => selectedType = 'spending'),
-                      ),
-                      SizedBox(width: 8.w),
-                      _buildTypeChip(
-                        context: context,
-                        label: 'Bill',
-                        value: 'bill',
-                        selectedValue: selectedType,
-                        icon: Ionicons.receipt_outline,
-                        onTap: () => setModalState(() => selectedType = 'bill'),
-                      ),
-                    ],
                   ),
                   SizedBox(height: 16.h),
 

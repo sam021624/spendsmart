@@ -132,9 +132,17 @@ class _ChatGuideSheet extends StatelessWidget {
                   _PromptTile(prompt: 'What is my Cash balance?', cardBg: cardBg),
                   _PromptTile(prompt: 'How much did I spend on food this month?', cardBg: cardBg),
                   _PromptTile(prompt: 'Which envelope has the most remaining?', cardBg: cardBg),
-                  _PromptTile(prompt: 'What is my Ready to Assign balance?', cardBg: cardBg),
                   _PromptTile(prompt: 'Am I overspending this month?', cardBg: cardBg),
                   _PromptTile(prompt: 'Give me tips on my spending habits', cardBg: cardBg),
+                  SizedBox(height: 16.h),
+
+                  // ── Experimental ───────────────────────────────────────────
+                  _SectionHeader(title: 'Experimental', isExperimental: true),
+                  _ExperimentalNote(
+                    note: 'Balance queries are still being refined. Answers may not always match what you see in the Budget tab.',
+                    cardBg: cardBg,
+                  ),
+                  _PromptTile(prompt: 'What is my Ready to Assign balance?', cardBg: cardBg),
                   SizedBox(height: 8.h),
                 ],
               ),
@@ -147,18 +155,76 @@ class _ChatGuideSheet extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({required this.title, this.isExperimental = false});
 
   final String title;
+  final bool isExperimental;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: 8.h),
-      child: WidgetText(
-        text: title,
-        fontSize: 14.sp,
-        fontWeight: FontWeight.bold,
+      child: Row(
+        children: [
+          WidgetText(
+            text: title,
+            fontSize: 14.sp,
+            fontWeight: FontWeight.bold,
+          ),
+          if (isExperimental) ...[
+            SizedBox(width: 8.w),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 2.h),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(6.r),
+              ),
+              child: WidgetText(
+                text: 'EXPERIMENTAL',
+                fontSize: 9.sp,
+                fontWeight: FontWeight.bold,
+                textColor: Colors.orange,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ExperimentalNote extends StatelessWidget {
+  const _ExperimentalNote({required this.note, required this.cardBg});
+
+  final String note;
+  final Color cardBg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(bottom: 8.h),
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: Colors.orange.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10.r),
+        border: Border.all(
+          color: Colors.orange.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.science_outlined, size: 14.sp, color: Colors.orange),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: WidgetText(
+              text: note,
+              fontSize: 12.sp,
+              textColor: Colors.orange.shade700,
+            ),
+          ),
+        ],
       ),
     );
   }

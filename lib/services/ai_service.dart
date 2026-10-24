@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:spendsmart/models/transaction_model.dart';
+import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 
@@ -13,13 +14,15 @@ final lastAiResponseProvider = StateProvider<String>(
 final transactionCountSinceLastAiProvider = StateProvider<int>((ref) => 0);
 
 class AIService {
-  Future<String> getBudgetTip({required String uid}) async {
+  Future<String> getBudgetTip({required String uid, double? readyToAssign}) async {
     try {
       final callable = FirebaseFunctions.instance.httpsCallable(
         'getBudgetTip',
         options: HttpsCallableOptions(timeout: const Duration(seconds: 120)),
       );
-      final result = await callable.call();
+      final result = await callable.call(
+        readyToAssign != null ? {'readyToAssign': readyToAssign} : null,
+      );
       final data = result.data as Map<String, dynamic>;
       return data['tip'] as String? ??
           "You're on track! Keep monitoring your envelopes.";
@@ -81,7 +84,10 @@ class AiTipNotifier extends StateNotifier<AsyncValue<String>> {
     }
 
     try {
-      final newTip = await _ref.read(aiServiceProvider).getBudgetTip(uid: uid);
+      final newTip = await _ref.read(aiServiceProvider).getBudgetTip(
+        uid: uid,
+        readyToAssign: _ref.read(unallocatedBalanceProvider),
+      );
 
       _ref.read(lastAiResponseProvider.notifier).state = newTip;
       _ref.read(transactionCountSinceLastAiProvider.notifier).state =

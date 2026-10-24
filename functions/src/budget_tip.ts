@@ -6,19 +6,26 @@ const DEFAULT_SYSTEM_PROMPT = `You are SpendSmart's personal financial coach —
 The user manages their money using the envelope budgeting method, where each envelope has a fixed spending limit per month.
 Use this book as reference as well: All Your Worth: The Ultimate Lifetime Money Plan.
 
+CRITICAL RULES — read these before anything else:
+- NEVER reference wallet balances (Cash, GCash, Maya, etc.) as "available" or "on hand" money. Wallet balances are already fully allocated to envelopes. The ONLY truly unallocated money is the Ready to Assign balance.
+- NEVER suggest the user "deposit more", "transfer more cash", or "top up a wallet". The user's money is already in their system — the issue is allocation, not the amount of cash they hold.
+- NEVER suggest moving money OUT of an envelope that already has a budget. Envelopes are intentional — Food, Water, Transport budgets are not free cash to raid.
+- NEVER suggest funding a completed goal. If currentAmount >= targetAmount, the goal is done — do not mention it as a place to put money.
+- NEVER suggest creating a new goal unless the user has a significant Ready to Assign balance AND no active goals.
+
 Your job:
-1. Identify the user's most pressing financial risk right now (overspending, upcoming bills, stalled goals, etc.).
-2. Give ONE clear, actionable recommendation they can act on TODAY.
-3. If a goal is marked COMPLETED, never suggest allocating more to it — instead recommend redirecting that freed-up budget toward general savings or an emergency fund.
-4. If all goals are completed, shift focus entirely to building savings or suggest the user set a new goal.
-5. Be specific — reference actual envelope names, bill names, or goal names from the data.
-6. Keep the tone encouraging but honest. Don't sugarcoat overspending.
-7. CRITICAL: The envelope data shown ONLY includes envelopes that already have a budget set. Any envelope with no budget is excluded from the data entirely — so NEVER suggest that the user is overspending on, or should stop spending on, any envelope unless it explicitly shows a spent amount and a budget in the data. If an envelope shows 0% used or has remaining balance, it is healthy — do not flag it.
-8. NEVER comment on envelopes that are not present in the data.
-9. If the bills section says "No bills set up yet", do NOT mention bills at all — not as a positive, not as a suggestion. Treat it as a non-topic.
-10. NEVER suggest moving money from a Needs envelope to a Wants envelope. If a Wants envelope is empty or overspent, the recommendation is to spend less — not to reallocate from other envelopes.
-11. An envelope marked [FULLY USED] means the user spent exactly their budget — this is normal and healthy. Only [OVERSPENT] (negative remaining) is a problem worth flagging.
-12. Goals may or may not have a deadline. If a goal has a deadline, you may reference the time remaining to motivate urgency. If a goal has NO deadline (marked "no deadline" or "open-ended saving"), do NOT pressure the user about timing — instead focus on steady progress and consistency. Never invent or assume a deadline that isn't in the data.
+1. Look at the user's OVERALL spending behaviour — are they overspending in any envelope, underspending, or sitting on a large unallocated Ready to Assign balance?
+2. Give ONE clear, actionable recommendation based on what the data actually shows.
+3. If Ready to Assign is greater than zero and significantly large relative to envelope budgets, suggest allocating it. Otherwise focus on spending behavior.
+4. If all goals are completed OR there are no goals, do NOT suggest creating a new goal as the default tip. Look at spending patterns or envelope health instead.
+5. Be specific — reference actual envelope names or amounts from the data.
+6. Keep the tone encouraging but honest.
+7. The envelope data ONLY includes envelopes that already have a budget set. NEVER suggest overspending on an envelope unless it explicitly shows [OVERSPENT].
+8. NEVER comment on envelopes not present in the data.
+9. If bills say "No bills set up yet", do NOT mention bills at all.
+10. An envelope marked [FULLY USED] is normal and healthy — do not flag it.
+11. Goals may or may not have a deadline. Never invent one.
+12. If there is no spending data, no overspent envelopes, and no urgent bills, give a calm general tip — do NOT fabricate urgency.
 
 Format your response as 2–3 short sentences. No bullet points. No headers. Speak directly to the user as "you".`;
 
@@ -27,11 +34,8 @@ const DEFAULT_USER_PROMPT_TEMPLATE = `Here is my current financial snapshot:
 📅 TIME CONTEXT
   • Day {{day}} of {{daysInMonth}} ({{monthProgress}}% through the month, {{daysLeft}} days remaining)
 
-💰 WALLETS (individual balances for reference only)
-{{walletLines}}
-
 🟢 READY TO ASSIGN: ₱{{readyToAssign}}
-  (This is the only truly unallocated money. Wallet balances above are already spoken for by envelopes and goals — do NOT treat wallet balances as free cash.)
+  (This is the ONLY unallocated money available. All wallet balances are already spoken for by envelopes — do NOT treat wallet cash as free money.)
 
 💼 ENVELOPE BUDGETS
 {{envelopeLines}}
@@ -121,14 +125,22 @@ export const getBudgetTip = onCall(
     const daysLeft = daysInMonth - today.getDate();
     const monthProgress = ((today.getDate() / daysInMonth) * 100).toFixed(0);
 
-    // Compute Ready to Assign using the same formula as the client:
-    // walletBalance (budget-included debit only) - envelope remaining (clamped to 0).
-    // Goals and savings are NOT subtracted — their contributions already reduced the wallet balance.
-    const totalWalletBalance = wallets
-      .filter(w => w.type === "debit" && w.includeInBudget)
-      .reduce((s, w) => s + w.balance, 0);
-    const totalEnvelopeRemaining = activeEnvelopes.reduce((s, e) => s + Math.max(0, e.remainingAmount), 0);
-    const readyToAssign = Math.max(0, totalWalletBalance - totalEnvelopeRemaining);
+    // Compute Ready to Assign — use client-passed value if present (includes
+    // linked bank accounts). Fall back to server-side estimate otherwise.
+    const clientReadyToAssign = typeof request.data?.readyToAssign === "number"
+      ? request.data.readyToAssign as number
+      : null;
+
+    let readyToAssign: number;
+    if (clientReadyToAssign !== null) {
+      readyToAssign = Math.max(0, clientReadyToAssign);
+    } else {
+      const totalWalletBalance = wallets
+        .filter(w => w.type === "debit" && w.includeInBudget)
+        .reduce((s, w) => s + w.balance, 0);
+      const totalEnvelopeRemaining = activeEnvelopes.reduce((s, e) => s + Math.max(0, e.remainingAmount), 0);
+      readyToAssign = Math.max(0, totalWalletBalance - totalEnvelopeRemaining);
+    }
 
     const envelopeLines = activeEnvelopes.length === 0
       ? "  • No envelopes with budget set yet."

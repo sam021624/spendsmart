@@ -735,7 +735,12 @@ class GoalService {
     });
   }
 
-  /// Deletes a goal and reverts all contribution balances back to wallets.
+  /// Deletes a goal and handles funds correctly.
+  ///
+  /// If the goal had a completion wallet created, that wallet is deleted first
+  /// to avoid double-counting. Contributions are then refunded to their source
+  /// wallets. Emergency release contributions are skipped since that money was
+  /// already returned at release time.
   Future<void> deleteGoal(String goalId) async {
     final goalRef = _firestore
         .collection('users')
@@ -743,15 +748,47 @@ class GoalService {
         .collection('goals')
         .doc(goalId);
 
-    // Get all contributions to revert wallet balances
+    final goalSnap = await goalRef.get();
+    final goalData = goalSnap.data() ?? {};
+    final completedWalletId = goalData['completedWalletId'] as String?;
+    final isCompleted =
+        completedWalletId != null && completedWalletId.isNotEmpty;
+
     final contributions = await goalRef.collection('contributions').get();
 
     final batch = _firestore.batch();
 
+    // Delete the completion wallet (and its transactions) if it exists.
+    // This prevents double-counting when contributions are refunded below.
+    if (isCompleted) {
+      final completedWalletRef = _firestore
+          .collection('users')
+          .doc(uid)
+          .collection('wallets')
+          .doc(completedWalletId);
+      final completedWalletSnap = await completedWalletRef.get();
+      if (completedWalletSnap.exists) {
+        final walletTxSnap =
+            await completedWalletRef.collection('transactions').get();
+        for (final tx in walletTxSnap.docs) {
+          batch.delete(tx.reference);
+        }
+        batch.delete(completedWalletRef);
+      }
+    }
+
+    // Refund every contribution back to its source wallet.
     for (final doc in contributions.docs) {
       final data = doc.data();
       final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
       final walletId = data['walletId'] as String?;
+      final type = data['type'] as String?;
+
+      // Skip emergency_release entries — already returned to a wallet at release time.
+      if (type == 'emergency_release') {
+        batch.delete(doc.reference);
+        continue;
+      }
 
       if (walletId != null && amount > 0) {
         final walletRef = _firestore
@@ -760,10 +797,8 @@ class GoalService {
             .collection('wallets')
             .doc(walletId);
 
-        // We can't read inside a batch, so we'll use FieldValue.increment
         batch.update(walletRef, {'balance': FieldValue.increment(amount)});
 
-        // Add a refund transaction to the wallet
         final txRef = walletRef.collection('transactions').doc();
         batch.set(txRef, {
           'type': 'income',
@@ -774,7 +809,6 @@ class GoalService {
         });
       }
 
-      // Delete the contribution document
       batch.delete(doc.reference);
     }
 
