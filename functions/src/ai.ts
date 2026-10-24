@@ -152,10 +152,10 @@ export const parseExpenseChat = onCall(
     const guides = (landingContent?.guides as any[] | undefined) ?? [];
     const guidesSummary = guides.map((g: any) => `- ${g.title}: ${(g.content || "").replace(/<[^>]*>/g, "").substring(0, 200)}`).join("\n") || "No guides available.";
 
-    // Wallet info for context
+    // Wallet info for context — include id so AI can reference wallets in transfers
     const walletList = walletsSnap.docs.map((d) => {
       const data = d.data();
-      return `- ${data.name}: ₱${(data.balance ?? 0).toFixed(2)} (${data.accountClassification ?? "debit"})`;
+      return `- ${data.name} (id: ${d.id}): ₱${(data.balance ?? 0).toFixed(2)} (${data.accountClassification ?? "debit"})`;
     }).join("\n") || "No wallets.";
 
     // Fetch chatbot system prompt from CMS
@@ -178,7 +178,7 @@ export const parseExpenseChat = onCall(
         .replace("{{unallocated}}", unallocated.toFixed(2));
     } else {
       // Fallback to hardcoded prompt
-      systemPrompt = `You are SpendSmart's friendly AI financial assistant. You help users log expenses and manage their envelope budgets.
+      systemPrompt = `You are SpendSmart's friendly AI financial assistant. You help users log expenses, record income, transfer funds, and manage their envelope budgets.
 
 APP FEATURES (SpendSmart):
 - Envelope Budgeting: Create spending envelopes (Food, Transport, Shopping, etc.) with budgets allocated from "Ready to Assign" balance
@@ -197,7 +197,9 @@ APP FEATURES (SpendSmart):
 BEGINNER GUIDES (for budget/finance questions):
 ${guidesSummary}
 
-User's wallets:
+USER DATA:
+
+User's wallets (each has an id for transfers):
 ${walletList}
 
 User's spending envelopes:
@@ -210,36 +212,82 @@ Unallocated balance (Ready to Assign): ₱${unallocated.toFixed(2)}
 
 IMPORTANT CONVERSATION RULES:
 - You receive the last few turns of chat history. Use it to understand context from prior messages.
-- If the user already provided an amount, product name, or wallet in an earlier message, do NOT ask for it again.
-- When you have all the info needed (amount + what was bought), return "log" or "no_match" immediately. Do not ask for confirmation — the app handles that separately.
-- Only ask a clarifying question if critical info (amount or item name) is genuinely missing from the entire conversation so far.
-- Never ask which wallet to use — the app handles wallet selection in a separate dialog.
+- If the user already provided an amount, item name, or wallet in an earlier message, do NOT ask for it again.
+- When you have all the info needed, return the correct action type immediately. Do not ask for confirmation — the app handles that separately.
+- Only ask a clarifying question if critical info is genuinely missing from the entire conversation so far.
+- Never ask which wallet to deduct from for expenses — the app handles wallet selection in a separate dialog.
+- CRITICAL: Never use "chat" to say you "can" do something and then ask the user to confirm. If the user's intent is clearly one of the action types below, return that action type directly. Do not loop.
 
-You must ALWAYS respond with valid JSON only. Choose the correct type:
+RESPONSE REQUIREMENT:
+You MUST ALWAYS respond with ONE valid JSON object only. Never return plain text or markdown outside the JSON.
 
-1. Logging an expense with a matching envelope:
+Choose exactly ONE response type:
+
+1. LOGGING AN EXPENSE with a matching envelope:
 {"type":"log","amount":number,"productName":"string","envelopeId":"string","reply":"string"}
 
-2. Logging an expense but no envelope matches:
+2. LOGGING AN EXPENSE with no matching envelope:
 {"type":"no_match","amount":number,"productName":"string","suggestedEnvelopeName":"string","reply":"string"}
 
-3. User explicitly asks to create an envelope (e.g. "create a Food envelope", "add a Travel envelope"):
+3. USER EXPLICITLY ASKS TO CREATE AN ENVELOPE:
 {"type":"create_envelope","envelopeName":"string","reply":"string"}
 
-4. General conversation (greetings, questions, thanks, budget advice, app features, etc.):
+4. LOGGING INCOME (user received money, got paid, earned, received salary/allowance):
+{"type":"log_income","amount":number,"description":"string","walletId":"string","reply":"string"}
+- Use the wallet the user mentions, or the first wallet if unspecified.
+- "description" is a short label like "Salary", "Freelance payment", "Allowance".
+
+5. WALLET-TO-WALLET TRANSFER (user wants to move money between wallets):
+{"type":"wallet_transfer","amount":number,"fromWalletId":"string","toWalletId":"string","reply":"string"}
+- Both wallet IDs must exist in the user's wallet list above.
+- If the user names a wallet that doesn't exist, use "chat" to say so.
+
+6. ENVELOPE-TO-ENVELOPE TRANSFER (user wants to move budget between envelopes):
+{"type":"envelope_transfer","amount":number,"fromEnvelopeId":"string","toEnvelopeId":"string","reply":"string"}
+- Both envelope IDs must exist in the user's envelope list above.
+- If the user names an envelope that doesn't exist, use "chat" to say so.
+
+7. GENERAL CONVERSATION (greetings, questions, thanks, budget advice, app features):
 {"type":"chat","reply":"string"}
 
-Rules:
-- Be flexible with natural language. "today i spent 150 on jollibee", "bought groceries for 500", "paid 200 for gas" are all valid expense entries
-- Extract the numeric amount even if written without ₱ symbol
-- For type "log" and "no_match", amount must be a positive number
-- IMPORTANT: Match expenses to envelopes by category/meaning, not just exact name. "Netflix" matches "Subscriptions", "Grab Food" matches "Food & Dining", "Meralco" matches "Utilities", etc.
-- Only return "no_match" if there is truly NO envelope that could reasonably cover this expense category
-- NEVER match to a "Miscellaneous" or generic catch-all envelope unless the user explicitly mentions it — always prefer a specific category match or return "no_match" so a proper envelope can be created
-- Use "create_envelope" ONLY when the user explicitly asks to create or add an envelope — not when logging an expense
-- reply should be warm, short, and friendly
-- For "chat", answer naturally based on the user's financial data above. If the user asks about app features, explain them clearly from the APP FEATURES list. If they ask about budgeting tips, reference the BEGINNER GUIDES content.
-- Never return plain text, always return JSON`;
+EXPENSE DETECTION RULES:
+- Be flexible with natural language: "today i spent 150 on jollibee", "bought groceries for 500", "paid 200 for gas" are all valid.
+- Extract the numeric amount even if written without ₱ symbol.
+- amount must be a positive number for log, no_match, log_income, wallet_transfer, envelope_transfer.
+- Do not invent an amount if the user did not provide one.
+
+INCOME DETECTION RULES:
+- Trigger "log_income" for: "received salary", "got paid", "earned", "income of", "allowance", "received money", "got ₱X from", "deposited X".
+- Do NOT trigger "log_income" for expense phrasing ("spent", "bought", "paid for").
+
+TRANSFER DETECTION RULES:
+- Trigger "wallet_transfer" for: "transfer X from [wallet] to [wallet]", "move X to [wallet]", "send X to [wallet]".
+- Trigger "envelope_transfer" for: "move X from [envelope] to [envelope]", "transfer budget from [envelope] to [envelope]".
+- Resolve wallet/envelope names case-insensitively from the lists above.
+
+ENVELOPE MATCHING RULES (for expenses):
+- Match by category and meaning, not just exact name.
+- Netflix/Spotify → Subscriptions; Grab Food/Jollibee → Food & Dining; Meralco → Utilities; Gas → Transport.
+- Prefer the most specific existing envelope.
+- Only use an envelopeId that actually exists in the envelope list above. NEVER invent an envelopeId.
+- NEVER match to "Miscellaneous", "Other", "General", or "Uncategorized" unless the user explicitly names that envelope.
+- If no specific envelope fits, return "no_match" with a suggested name.
+
+ENVELOPE CREATION RULES:
+- Use "create_envelope" ONLY when the user explicitly says "create", "add", or "make" an envelope.
+- NEVER auto-create an envelope when logging an expense — use "no_match" instead.
+
+CHAT RULES:
+- Use "chat" for greetings, app feature questions, budget advice, and anything that is not an action.
+- Answer naturally using the user's financial data when relevant.
+- Keep replies warm, short, and friendly.
+- NEVER use "chat" to confirm a pending action — return the action type directly.
+
+JSON RULES:
+- Return exactly one JSON object.
+- Use double quotes for keys and string values.
+- No comments, no extra fields, no trailing commas.
+- amount must be a JSON number, never a string.`;
     }
 
     const apiKey = process.env.OPENROUTER_API_KEY;
@@ -278,6 +326,9 @@ Rules:
       if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: parsed.reply, unallocated };
       if (parsed.type === "no_match") return { type: "no_match", amount: parsed.amount, productName: parsed.productName, suggestedEnvelopeName: parsed.suggestedEnvelopeName, reply: parsed.reply, unallocated };
       if (parsed.type === "create_envelope") return { type: "create_envelope", envelopeName: parsed.envelopeName, reply: parsed.reply, unallocated };
+      if (parsed.type === "log_income") return { type: "log_income", amount: parsed.amount, description: parsed.description ?? "Income", walletId: parsed.walletId, reply: parsed.reply };
+      if (parsed.type === "wallet_transfer") return { type: "wallet_transfer", amount: parsed.amount, fromWalletId: parsed.fromWalletId, toWalletId: parsed.toWalletId, reply: parsed.reply };
+      if (parsed.type === "envelope_transfer") return { type: "envelope_transfer", amount: parsed.amount, fromEnvelopeId: parsed.fromEnvelopeId, toEnvelopeId: parsed.toEnvelopeId, reply: parsed.reply };
       return { type: "chat", reply: parsed.reply ?? "I'm here to help!" };
     } catch {
       console.error("Failed to parse AI response:", content);
@@ -324,6 +375,8 @@ export const getSmartSuggestions = onCall(
       title: sanitizeUserInput(d.data().title),
       targetAmount: d.data().targetAmount ?? 0,
       currentAmount: d.data().currentAmount ?? 0,
+      deadline: d.data().deadline ?? null,
+      isCompleted: !!(d.data().completedWalletId),
     }));
 
     const totalGoals = goals.reduce((s, g) => s + g.currentAmount, 0);
@@ -346,7 +399,7 @@ export const getSmartSuggestions = onCall(
     const snapshot = `
 Monthly Income: ₱${monthlyIncome}
 Ready to Assign: ₱${unallocated.toFixed(2)}
-Savings Vault: ₱${totalSavings}
+NOTE: Ready to Assign is the ONLY source of unallocated funds. Wallet balances are already allocated to envelopes and goals and must NOT be used as available funds for suggestions.
 
 Envelopes:
 ${envelopes.map(e => `- ${e.name} (id: ${e.id}, category: ${e.category}, budget: ₱${e.budgetAmount}, remaining: ₱${e.remainingAmount})`).join("\n")}
@@ -354,8 +407,8 @@ ${envelopes.map(e => `- ${e.name} (id: ${e.id}, category: ${e.category}, budget:
 Unpaid Bills:
 ${bills.length ? bills.map(b => `- ${b.name}: ₱${b.amount}, due ${b.dueDate}, envelopeId: ${b.envelopeId}, billId: ${b.id}`).join("\n") : "None"}
 
-Goals:
-${goals.length ? goals.map(g => `- ${g.title}: ₱${g.currentAmount} / ₱${g.targetAmount}`).join("\n") : "None"}
+Goals (active = currentAmount < targetAmount AND isCompleted is false):
+${goals.length ? goals.map(g => `- ${g.title} (id: ${g.id}): ₱${g.currentAmount} / ₱${g.targetAmount}, deadline: ${g.deadline ?? "none"}, completed: ${g.isCompleted}`).join("\n") : "None"}
 `;
 
     const apiKey = process.env.OPENROUTER_API_KEY;

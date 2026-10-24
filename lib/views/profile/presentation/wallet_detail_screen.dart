@@ -6,6 +6,7 @@ import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
+import 'package:spendsmart/common/helper/error_message_helper.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -733,13 +734,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
                                     } catch (error) {
                                       if (sheetContext.mounted) {
                                         setModalState(() {
-                                          editError = error
-                                              .toString()
-                                              .replaceFirst(
-                                                'ArgumentError: ',
-                                                '',
-                                              )
-                                              .replaceFirst('Exception: ', '');
+                                          editError = friendlyErrorMessage(error);
                                         });
                                       }
                                     } finally {
@@ -1020,7 +1015,7 @@ class _WalletDetailScreenState extends ConsumerState<WalletDetailScreen> {
       if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: 'Failed to delete: $e',
+          message: friendlyErrorMessage(e),
         );
       }
     }

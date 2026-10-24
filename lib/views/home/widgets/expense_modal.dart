@@ -4,6 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
+import 'package:spendsmart/common/helper/error_message_helper.dart';
 import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/models/envelope_model.dart';
@@ -159,7 +160,7 @@ class _ExpenseModalState extends ConsumerState<ExpenseModal> {
       if (mounted) {
         WidgetSnackbar.showError(
           context: context,
-          message: e.toString().replaceAll('Exception: ', ''),
+          message: friendlyErrorMessage(e),
         );
       }
     } finally {

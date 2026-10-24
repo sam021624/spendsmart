@@ -15,6 +15,8 @@ import 'package:spendsmart/providers/balance_provider.dart';
 import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/wallet_model.dart';
+import 'package:spendsmart/models/wallet_transaction_model.dart';
+import 'package:spendsmart/services/activity_log_service.dart';
 import 'package:spendsmart/views/chatbot/widgets/chat_action_bubble.dart';
 
 class _ChatMessage {
@@ -923,6 +925,351 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             await _saveMessage(confirmMsg);
           }
         }
+      } else if (type == 'log_income') {
+        // ── Income logging ─────────────────────────────────────────────────
+        final amount = (data['amount'] as num).toDouble();
+        final description = data['description'] as String? ?? 'Income';
+        final walletId = data['walletId'] as String?;
+        final reply = data['reply'] as String? ?? 'Income recorded!';
+
+        final wallets =
+            ref.read(walletsStreamProvider).value ?? <WalletModel>[];
+
+        if (wallets.isEmpty || !mounted) {
+          final errMsg = _ChatMessage(
+            text: 'No wallet found to record the income.',
+            isUser: false,
+          );
+          setState(() => _messages.add(errMsg));
+          await _saveMessage(errMsg);
+          return;
+        }
+
+        // Pre-select the wallet the AI suggested, fall back to first wallet.
+        WalletModel? aiSuggestedWallet;
+        if (walletId != null && walletId.isNotEmpty) {
+          for (final w in wallets) {
+            if (w.id == walletId) {
+              aiSuggestedWallet = w;
+              break;
+            }
+          }
+        }
+        aiSuggestedWallet ??= wallets.first;
+
+        // Show confirmation dialog with an editable wallet dropdown.
+        final selectedWallet = await showDialog<WalletModel>(
+          context: context,
+          builder: (ctx) {
+            WalletModel picked = aiSuggestedWallet!;
+            final isDark =
+                Theme.of(ctx).brightness == Brightness.dark;
+            final borderColor = isDark
+                ? Colors.grey.shade600
+                : Colors.grey.shade300;
+            return StatefulBuilder(
+              builder: (ctx, setDialogState) => AlertDialog(
+                title: const Text('Record Income'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _summaryRow('Amount', formatPeso(amount)),
+                    SizedBox(height: 8.h),
+                    _summaryRow('Description', description),
+                    SizedBox(height: 16.h),
+                    Text(
+                      'Add to wallet',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: Colors.grey,
+                      ),
+                    ),
+                    SizedBox(height: 8.h),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12.w,
+                        vertical: 4.h,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: borderColor),
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<WalletModel>(
+                          value: picked,
+                          isExpanded: true,
+                          items: wallets.map((wallet) {
+                            return DropdownMenuItem<WalletModel>(
+                              value: wallet,
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Ionicons.wallet_outline,
+                                    size: 16.sp,
+                                    color: AppColors.primary,
+                                  ),
+                                  SizedBox(width: 8.w),
+                                  Expanded(
+                                    child: WidgetText(
+                                      text: wallet.name,
+                                      fontSize: 13.sp,
+                                    ),
+                                  ),
+                                  WidgetText(
+                                    text: formatPeso(wallet.balance),
+                                    fontSize: 11.sp,
+                                    textColor: Colors.grey,
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (wallet) {
+                            if (wallet != null) {
+                              setDialogState(() => picked = wallet);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.pop(ctx, picked),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: const Text('Confirm'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+
+        if (selectedWallet == null || !mounted) {
+          final cancelMsg = _ChatMessage(
+            text: 'Cancelled. Income was not recorded.',
+            isUser: false,
+          );
+          setState(() => _messages.add(cancelMsg));
+          await _saveMessage(cancelMsg);
+          return;
+        }
+
+        final walletService = ref.read(walletServiceProvider);
+        if (walletService == null) throw Exception('Wallet service unavailable.');
+        await walletService.addTransaction(
+          walletId: selectedWallet.id,
+          type: WalletTransactionType.income,
+          amount: amount,
+          description: description,
+          date: DateTime.now(),
+          currentBalance: selectedWallet.balance,
+        );
+        await ActivityLogService.log(
+          type: ActivityType.incomeDeposited,
+          description:
+              'Recorded income "${formatPeso(amount)}" to ${selectedWallet.name}',
+          metadata: {
+            'amount': amount,
+            'walletId': selectedWallet.id,
+            'walletName': selectedWallet.name,
+          },
+        );
+
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+      } else if (type == 'wallet_transfer') {
+        // ── Wallet-to-wallet transfer ───────────────────────────────────────
+        final amount = (data['amount'] as num).toDouble();
+        final fromWalletId = data['fromWalletId'] as String? ?? '';
+        final toWalletId = data['toWalletId'] as String? ?? '';
+        final reply = data['reply'] as String? ?? 'Transfer done!';
+
+        final wallets =
+            ref.read(walletsStreamProvider).value ?? <WalletModel>[];
+        WalletModel? fromWallet;
+        WalletModel? toWallet;
+        for (final w in wallets) {
+          if (w.id == fromWalletId) fromWallet = w;
+          if (w.id == toWalletId) toWallet = w;
+        }
+
+        if (fromWallet == null || toWallet == null || !mounted) {
+          final errMsg = _ChatMessage(
+            text: fromWallet == null
+                ? "I couldn't find the source wallet. Please try again."
+                : "I couldn't find the destination wallet. Please try again.",
+            isUser: false,
+          );
+          setState(() => _messages.add(errMsg));
+          await _saveMessage(errMsg);
+          return;
+        }
+
+        // Confirm before transferring
+        final confirmedTransfer = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Confirm Transfer'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _summaryRow('Amount', formatPeso(amount)),
+                SizedBox(height: 8.h),
+                _summaryRow('From', fromWallet!.name),
+                SizedBox(height: 8.h),
+                _summaryRow('To', toWallet!.name),
+                SizedBox(height: 16.h),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(12.w),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8.r),
+                  ),
+                  child: Text(
+                    '${formatPeso(amount)} will be moved from ${fromWallet.name} to ${toWallet.name}.',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.orange.shade700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Transfer'),
+              ),
+            ],
+          ),
+        );
+
+        if (confirmedTransfer != true || !mounted) {
+          final cancelMsg = _ChatMessage(
+            text: 'Transfer cancelled.',
+            isUser: false,
+          );
+          setState(() => _messages.add(cancelMsg));
+          await _saveMessage(cancelMsg);
+          return;
+        }
+
+        final walletService = ref.read(walletServiceProvider);
+        if (walletService == null) throw Exception('Wallet service unavailable.');
+        await walletService.transferBetweenWallets(
+          fromWalletId: fromWallet.id,
+          toWalletId: toWallet.id,
+          amount: amount,
+          fee: 0,
+          description: 'Transfer via AI assistant',
+          date: DateTime.now(),
+          fromCurrentBalance: fromWallet.balance,
+        );
+
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
+      } else if (type == 'envelope_transfer') {
+        // ── Envelope-to-envelope transfer ──────────────────────────────────
+        final amount = (data['amount'] as num).toDouble();
+        final fromEnvelopeId = data['fromEnvelopeId'] as String? ?? '';
+        final toEnvelopeId = data['toEnvelopeId'] as String? ?? '';
+        final reply = data['reply'] as String? ?? 'Budget moved!';
+
+        final envelopes =
+            ref.read(envelopesStreamProvider).value ?? <EnvelopeModel>[];
+        EnvelopeModel? fromEnvelope;
+        EnvelopeModel? toEnvelope;
+        for (final e in envelopes) {
+          if (e.id == fromEnvelopeId) fromEnvelope = e;
+          if (e.id == toEnvelopeId) toEnvelope = e;
+        }
+
+        if (fromEnvelope == null || toEnvelope == null || !mounted) {
+          final errMsg = _ChatMessage(
+            text: fromEnvelope == null
+                ? "I couldn't find the source envelope. Please try again."
+                : "I couldn't find the destination envelope. Please try again.",
+            isUser: false,
+          );
+          setState(() => _messages.add(errMsg));
+          await _saveMessage(errMsg);
+          return;
+        }
+
+        // Confirm before transferring
+        final confirmedEnvTransfer = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Move Envelope Budget'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _summaryRow('Amount', formatPeso(amount)),
+                SizedBox(height: 8.h),
+                _summaryRow('From envelope', fromEnvelope!.name),
+                SizedBox(height: 8.h),
+                _summaryRow('To envelope', toEnvelope!.name),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Move'),
+              ),
+            ],
+          ),
+        );
+
+        if (confirmedEnvTransfer != true || !mounted) {
+          final cancelMsg = _ChatMessage(
+            text: 'Budget move cancelled.',
+            isUser: false,
+          );
+          setState(() => _messages.add(cancelMsg));
+          await _saveMessage(cancelMsg);
+          return;
+        }
+
+        final envelopeService = ref.read(envelopeServiceProvider);
+        if (envelopeService == null) throw Exception('Envelope service unavailable.');
+        await envelopeService.transferBetweenEnvelopes(
+          from: fromEnvelope,
+          to: toEnvelope,
+          amount: amount,
+        );
+
+        final botMsg = _ChatMessage(text: reply, isUser: false);
+        setState(() => _messages.add(botMsg));
+        await _saveMessage(botMsg);
       } else {
         // type == 'chat'
         final reply = data['reply'] as String? ?? "I'm here to help!";

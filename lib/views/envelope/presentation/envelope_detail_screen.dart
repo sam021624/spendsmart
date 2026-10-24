@@ -1,4 +1,5 @@
 import 'package:spendsmart/common/helper/currency_formatter.dart';
+import 'package:spendsmart/common/helper/error_message_helper.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -451,26 +452,17 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                     if (context.mounted) Navigator.pop(context);
                                   } on ArgumentError catch (error) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
+                                      ScaffoldMessenger.of(context).showSnackBar(
                                         SnackBar(
-                                          content: Text(
-                                            error.message?.toString() ??
-                                                'Unable to log this expense.',
-                                          ),
+                                          content: Text(friendlyErrorMessage(error)),
                                         ),
                                       );
                                     }
-                                  } catch (_) {
+                                  } catch (e) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Unable to log this expense. Please try again.',
-                                          ),
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(friendlyErrorMessage(e)),
                                         ),
                                       );
                                     }
@@ -1437,7 +1429,7 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
                                   } catch (e) {
                                     scaffoldMessenger.showSnackBar(
                                       SnackBar(
-                                        content: Text('Failed to update: $e'),
+                                        content: Text(friendlyErrorMessage(e)),
                                       ),
                                     );
                                   }
@@ -1550,9 +1542,9 @@ class _EnvelopeDetailScreenState extends ConsumerState<EnvelopeDetailScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to delete: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyErrorMessage(e))),
+        );
       }
     }
   }
