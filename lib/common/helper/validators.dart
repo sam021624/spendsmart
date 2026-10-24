@@ -1,4 +1,12 @@
 class Validators {
+  /// Converts a Google display name to the first whitespace-delimited name
+  /// accepted by the username onboarding field.
+  static String normalizeGoogleUsername(String? displayName) {
+    final trimmedName = displayName?.trim() ?? '';
+    if (trimmedName.isEmpty) return '';
+    return trimmedName.split(RegExp(r'\s+')).first;
+  }
+
   static String? validateUsername(String? value) {
     if (value == null || value.isEmpty) return 'Please enter a username.';
     if (value.length < 3) return 'Username must be at least 3 characters.';
@@ -16,7 +24,7 @@ class Validators {
 
   static String? validateEmail(String? value) {
     if (value == null || value.isEmpty) return 'Please enter your email.';
-    if (value.length > 50) return 'Email must not exceed 50 characters.';
+    if (value.length > 254) return 'Email must not exceed 254 characters.';
     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
       return 'Enter a valid email address.';
     }
@@ -50,8 +58,9 @@ class Validators {
   }
 
   static String? validatePhoneNumber(String? value) {
-    if (value == null || value.isEmpty)
+    if (value == null || value.isEmpty) {
       return 'Please enter your phone number.';
+    }
     final cleaned = value.replaceAll(RegExp(r'[^\d]'), '');
     if (cleaned.length < 11) return 'Enter a valid phone number (11 digits).';
     if (cleaned.length > 12) return 'Phone number must not exceed (12 digits).';

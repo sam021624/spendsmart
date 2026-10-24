@@ -1,45 +1,43 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:spendsmart/providers/auth_provider.dart';
+import 'package:spendsmart/common/helper/ready_to_assign_calculator.dart';
 import 'package:spendsmart/providers/envelop_provider.dart';
-import 'package:spendsmart/services/goal_service.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/services/bank_simulator_service.dart';
 
+/// Total balance across ALL wallets and ALL linked banks (for the "Total Balance" display).
+final totalAvailableProvider = Provider<double>((ref) {
+  final wallets = ref.watch(walletsStreamProvider).value ?? [];
+  final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
+
+  final walletTotal = wallets
+      .where((w) => w.isDebit)
+      .fold(0.0, (sum, w) => sum + w.balance);
+  final linkedTotal = linkedBanks.fold(
+    0.0,
+    (sum, b) => sum + (b.lastBalance ?? 0.0),
+  );
+
+  return walletTotal + linkedTotal;
+});
+
+/// Computes Ready to Assign from budget-included wallets and linked banks.
 final unallocatedBalanceProvider = Provider<double>((ref) {
-  final user = ref.watch(userDataProvider).value;
+  final wallets = ref.watch(walletsStreamProvider).value ?? [];
   final envelopes = ref.watch(envelopesStreamProvider).value ?? [];
-  final goals = ref.watch(goalsStreamProvider).value ?? [];
+  final linkedBanks = ref.watch(linkedBanksStreamProvider).value ?? [];
 
-  if (user == null) {
-    debugPrint("--- UnallocatedProvider: User is NULL ---");
-    return 0.0;
-  }
+  final walletBalance = wallets
+      .where((wallet) => wallet.isDebit && wallet.includeInBudget)
+      .fold(0.0, (sum, wallet) => sum + wallet.balance);
+  final linkedBankBalance = linkedBanks
+      .where((bank) => bank.includeInBudget)
+      .fold(0.0, (sum, bank) => sum + (bank.lastBalance ?? 0.0));
 
-  // 1. Static Salary
-  final income = user.monthlyIncome;
-
-  // 2. Total Budgeted in Envelopes
-  final totalEnvelopes = envelopes.fold(0.0, (sum, e) => sum + e.budgetAmount);
-
-  // 3. Total Progress in all Goals
-  final totalInGoals = goals.fold(0.0, (sum, g) => sum + g.currentAmount);
-
-  // 4. Loose Vault Cash (totalSavings field in DB)
-  final vault = user.totalSavings;
-
-  // Calculation
-  final result = income - totalEnvelopes - totalInGoals - vault;
-
-  // --- THE LOGS ---
-  debugPrint("""
-  ╔════════ BUDGET MATH LOG ════════╗
-  ║ Income:        PHP ${income.toStringAsFixed(2)}
-  ║ (-) Envelopes: PHP ${totalEnvelopes.toStringAsFixed(2)}
-  ║ (-) Goals:     PHP ${totalInGoals.toStringAsFixed(2)}
-  ║ (-) Vault:     PHP ${vault.toStringAsFixed(2)}
-  ╠═════════════════════════════════╣
-  ║ UNALLOCATED:   PHP ${result.toStringAsFixed(2)}
-  ╚═════════════════════════════════╝
-  """);
-
-  return result < 0 ? 0.0 : result;
+  return calculateReadyToAssign(
+    walletBalance: walletBalance,
+    linkedBankBalance: linkedBankBalance,
+    envelopeRemainingAmounts: envelopes.map(
+      (envelope) => envelope.remainingAmount,
+    ),
+  );
 });

@@ -10,9 +10,12 @@ final authStateProvider = StreamProvider<User?>((ref) {
   return FirebaseAuth.instance.authStateChanges();
 });
 
-// Ensure this has <UserModel?>
 final userDataProvider = StreamProvider<UserModel?>((ref) {
-  final user = ref.watch(authStateProvider).value;
+  final authAsync = ref.watch(authStateProvider);
+
+  if (authAsync.isLoading) return const Stream.empty();
+
+  final user = authAsync.value;
 
   if (user == null) return Stream.value(null);
 
@@ -22,8 +25,6 @@ final userDataProvider = StreamProvider<UserModel?>((ref) {
       .snapshots()
       .map((snapshot) {
         if (!snapshot.exists || snapshot.data() == null) return null;
-
-        // This is where the conversion happens
         return UserModel.fromMap(snapshot.data()!, snapshot.id);
       });
 });

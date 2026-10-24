@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
+import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
+import 'package:spendsmart/views/profile/presentation/contact_support_screen.dart';
 
 class SupportSettingsScreen extends ConsumerWidget {
   const SupportSettingsScreen({super.key});
@@ -35,8 +37,8 @@ class SupportSettingsScreen extends ConsumerWidget {
                   _buildSupportTile(
                     icon: Ionicons.mail_outline,
                     title: "Email Support",
-                    subtitle: "support@spendsmart.app",
-                    onTap: () {},
+                    subtitle: "Send us a message",
+                    onTap: () => context.navigateTo(const ContactSupportScreen()),
                   ),
                   _buildSupportTile(
                     icon: Ionicons.book_outline,

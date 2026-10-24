@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -13,11 +14,8 @@ import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/common/widgets/password_strength_indicator.dart';
 import 'package:spendsmart/models/onboarding_model.dart';
 import 'package:spendsmart/providers/onboarding_provider.dart';
-import 'package:spendsmart/services/auth_service.dart';
-import 'package:spendsmart/services/biometric_service.dart';
 import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
-import 'package:spendsmart/views/auth/sign_up/presentation/biometric_setup_screen.dart';
-import 'package:spendsmart/views/auth/sign_up/presentation/envelope_template_screen.dart';
+import 'package:spendsmart/views/auth/sign_up/presentation/otp_screen.dart';
 
 class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
@@ -37,6 +35,8 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   String _password = '';
   bool _passwordFocused = false;
   bool _confirmFocused = false;
+  bool _isSending = false;
+  bool _termsAccepted = false;
   late final FocusNode _passwordFocus;
   late final FocusNode _confirmFocus;
 
@@ -133,6 +133,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           controller: emailController,
           hintText: 'Enter email',
           validator: Validators.validateEmail,
+          maxLength: 50,
         ),
         WidgetTextField(
           controller: phoneNumberController,
@@ -172,51 +173,50 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   }
 
   Widget _buildTermsAndAgreement() {
-    return TermsAndAgreement();
+    return TermsAndAgreement(
+      onChanged: (val) => setState(() => _termsAccepted = val),
+    );
   }
 
   Widget _buildButton(BuildContext context) {
     return Column(
       children: [
         WidgetButton(
-          text: 'Create Account',
-          onPressed: !PasswordStrengthIndicator.isStrong(_password)
+          text: _isSending ? 'Sending code...' : 'Continue',
+          onPressed:
+              (!PasswordStrengthIndicator.isStrong(_password) ||
+                  _isSending ||
+                  !_termsAccepted)
               ? null
               : () async {
                   if (_formKey.currentState!.validate()) {
-                    final user = await AuthService().signUp(
-                      email: emailController.text.trim(),
-                      password: passwordController.text.trim(),
-                      username: usernameController.text.trim(),
-                      phoneNumber: phoneNumberController.text.trim(),
-                    );
-
-                    if (!mounted) return;
-                    if (user != null) {
-                      final biometricsAvailable =
-                          await BiometricService.isAvailable();
+                    setState(() => _isSending = true);
+                    try {
+                      final callable = FirebaseFunctions.instance.httpsCallable(
+                        'sendOtp',
+                      );
+                      await callable.call({
+                        'email': emailController.text.trim(),
+                      });
                       if (!mounted) return;
-                      if (biometricsAvailable) {
-                        context.pushAndClear(
-                          BiometricSetupScreen(
-                            uid: user.uid,
-                            email: emailController.text.trim(),
-                            password: passwordController.text.trim(),
-                          ),
-                        );
-                      } else {
-                        context.pushAndClear(
-                          EnvelopeTemplateScreen(uid: user.uid),
-                        );
-                      }
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            "Registration Failed. Please try again.",
-                          ),
+                      this.context.navigateTo(
+                        OtpScreen(
+                          email: emailController.text.trim(),
+                          password: passwordController.text.trim(),
+                          username: usernameController.text.trim(),
+                          phoneNumber: phoneNumberController.text.trim(),
                         ),
                       );
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text("Failed to send code. Try again."),
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isSending = false);
                     }
                   }
                 },

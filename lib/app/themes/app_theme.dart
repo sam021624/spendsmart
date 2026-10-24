@@ -2,17 +2,36 @@ import 'package:flutter/material.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 
 class AppTheme {
+  static TextTheme _baseTextTheme(Color color) {
+    const style = TextStyle(
+      fontFamilyFallback: ['NotoSans', 'Roboto', 'sans-serif'],
+    );
+    return TextTheme(
+      bodyLarge: style.copyWith(color: color),
+      bodyMedium: style.copyWith(color: color),
+      bodySmall: style.copyWith(color: color.withValues(alpha: 0.7)),
+      titleLarge: style.copyWith(color: color),
+      titleMedium: style.copyWith(color: color),
+      titleSmall: style.copyWith(color: color),
+      labelLarge: style.copyWith(color: color),
+      labelMedium: style.copyWith(color: color),
+      labelSmall: style.copyWith(color: color),
+    );
+  }
+
   static ThemeData lightTheme() {
     return ThemeData(
       fontFamily: 'Poppins',
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),
+      textTheme: _baseTextTheme(Colors.black),
 
       scaffoldBackgroundColor: AppColors.scaffoldColor,
       appBarTheme: const AppBarTheme(backgroundColor: AppColors.white),
 
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
         elevation: 3,
       ),
 
@@ -104,14 +123,14 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         floatingLabelBehavior: FloatingLabelBehavior.never,
         fillColor: AppColors.lightGrey,
-        hintStyle: const TextStyle(color: AppColors.grey, fontSize: 12),
+        hintStyle: const TextStyle(color: AppColors.darkGrey, fontSize: 12),
         labelStyle: const TextStyle(color: AppColors.darkGrey, fontSize: 12),
         disabledBorder: OutlineInputBorder(
           borderSide: BorderSide.none,
           borderRadius: BorderRadius.circular(16),
         ),
         enabledBorder: OutlineInputBorder(
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.grey),
           borderRadius: BorderRadius.circular(16),
         ),
         focusedBorder: OutlineInputBorder(
@@ -140,6 +159,7 @@ class AppTheme {
         seedColor: AppColors.primary,
         brightness: Brightness.dark,
       ),
+      textTheme: _baseTextTheme(Colors.white),
 
       scaffoldBackgroundColor: const Color(0xFF121212),
       appBarTheme: const AppBarTheme(
@@ -271,15 +291,6 @@ class AppTheme {
           borderSide: BorderSide(color: AppColors.red.withValues(alpha: 0.8)),
           borderRadius: BorderRadius.circular(16),
         ),
-      ),
-
-      textTheme: const TextTheme(
-        bodyLarge: TextStyle(color: Colors.white),
-        bodyMedium: TextStyle(color: Colors.white),
-        bodySmall: TextStyle(color: Colors.white70),
-        titleLarge: TextStyle(color: Colors.white),
-        titleMedium: TextStyle(color: Colors.white),
-        titleSmall: TextStyle(color: Colors.white),
       ),
     );
   }

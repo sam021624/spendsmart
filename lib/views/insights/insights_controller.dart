@@ -81,8 +81,35 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     }
   }
 
+  Future<bool> _confirmAction(BuildContext context, String message) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Action'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> markBillPaid(BillModel bill, BuildContext context) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Mark "${bill.name}" as paid?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(billServiceProvider);
     if (service == null) {
@@ -99,8 +126,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -112,6 +140,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Allocate ${formatPeso(amount)} to "${envelope.name}"?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(envelopeServiceProvider);
     if (service == null) {
@@ -121,11 +155,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     final unallocated = ref.read(unallocatedBalanceProvider);
     final toAdd = amount > unallocated ? unallocated : amount;
     if (toAdd <= 0) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message: "No unallocated funds available.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -143,8 +178,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -152,6 +188,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
 
   Future<void> moveToVault(double amount, BuildContext context) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(amount)} to your savings vault?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final goalService = ref.read(goalServiceProvider);
     if (goalService == null) {
@@ -160,12 +202,13 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     }
     final unallocated = ref.read(unallocatedBalanceProvider);
     if (amount > unallocated) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message:
               "Not enough unallocated funds. You only have ${formatPeso(unallocated)} available.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -179,8 +222,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -191,14 +235,21 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(envelope.remainingAmount)} remaining from "${envelope.name}" to savings vault?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final remaining = envelope.remainingAmount;
     if (remaining <= 0) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message: "No remaining balance in ${envelope.name}.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -224,8 +275,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }
@@ -237,6 +289,12 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
     BuildContext context,
   ) async {
     if (state.actionInProgress) return;
+
+    final confirmed = await _confirmAction(
+      context,
+      'Move ${formatPeso(amount)} from savings vault to "${envelope.name}"?',
+    );
+    if (!confirmed) return;
     state = state.copyWith(actionInProgress: true);
     final service = ref.read(envelopeServiceProvider);
     final goalService = ref.read(goalServiceProvider);
@@ -250,12 +308,13 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         .get();
     final currentSavings = (userDoc.data()?['totalSavings'] ?? 0.0).toDouble();
     if (amount > currentSavings) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(
           context: context,
           message:
               "Not enough in savings vault. You have ${formatPeso(currentSavings)}.",
         );
+      }
       state = state.copyWith(actionInProgress: false);
       return;
     }
@@ -275,8 +334,9 @@ class InsightsController extends Notifier<InsightsSuggestionsState> {
         await loadSuggestions();
       }
     } catch (e) {
-      if (context.mounted)
+      if (context.mounted) {
         WidgetSnackbar.showError(context: context, message: "Error: $e");
+      }
     } finally {
       state = state.copyWith(actionInProgress: false);
     }

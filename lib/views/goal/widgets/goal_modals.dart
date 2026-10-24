@@ -10,13 +10,17 @@ import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/models/goal_model.dart';
+import 'package:spendsmart/models/wallet_model.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
+import 'package:spendsmart/providers/wallet_provider.dart';
 import 'package:spendsmart/services/goal_service.dart';
 
 void showCreateGoalModal(BuildContext context, WidgetRef ref) {
   final titleController = TextEditingController();
-  final amountController = TextEditingController();
+  final targetController = TextEditingController();
+  final savedController = TextEditingController();
   final dateController = TextEditingController();
+  final notesController = TextEditingController();
 
   DateTime? selectedDate;
 
@@ -32,83 +36,173 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
           bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
           left: 24.w,
           right: 24.w,
+          top: 20.h,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8.h,
-          children: [
-            const WidgetText(
-              text: "Set a New Goal",
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              WidgetText(
+                text: "New Goal",
+                fontSize: 20.sp,
+                fontWeight: FontWeight.bold,
+              ),
+              SizedBox(height: 4.h),
+              WidgetText(
+                text:
+                    "Set the target first. The already saved amount is your starting point.",
+                fontSize: 12.sp,
+                textColor: Colors.grey,
+              ),
+              SizedBox(height: 16.h),
 
-            WidgetTextField(
-              controller: titleController,
-              hintText: "Goal Title (e.g. Dream House)",
-              iconData: Ionicons.trophy_outline,
-            ),
+              // Goal name
+              const WidgetText(text: "GOAL NAME", fontWeight: FontWeight.w500),
+              SizedBox(height: 6.h),
+              WidgetTextField(
+                controller: titleController,
+                hintText: "e.g. Japan vacation",
+                iconData: Ionicons.trophy_outline,
+              ),
+              SizedBox(height: 12.h),
 
-            WidgetTextField(
-              controller: amountController,
-              hintText: "How much do you need?",
-              prefixText: "₱ ",
-              inputFormatters: [CurrencyInputFormatter()],
-              keyboardType: TextInputType.number,
-              iconData: Ionicons.cash_outline,
-              maxValue: 999999999,
-            ),
+              // Target amount + Already saved
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const WidgetText(
+                          text: "TARGET AMOUNT",
+                          fontWeight: FontWeight.w500,
+                        ),
+                        SizedBox(height: 6.h),
+                        WidgetTextField(
+                          controller: targetController,
+                          hintText: "0",
+                          prefixText: "₱ ",
+                          inputFormatters: [CurrencyInputFormatter()],
+                          keyboardType: TextInputType.number,
+                          maxValue: 999999999,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const WidgetText(
+                          text: "ALREADY SAVED",
+                          fontWeight: FontWeight.w500,
+                        ),
+                        SizedBox(height: 6.h),
+                        WidgetTextField(
+                          controller: savedController,
+                          hintText: "0",
+                          prefixText: "₱ ",
+                          inputFormatters: [CurrencyInputFormatter()],
+                          keyboardType: TextInputType.number,
+                          maxValue: 999999999,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 12.h),
 
-            GestureDetector(
-              onTap: () async {
-                DateTime? pickedDate = await showDatePicker(
-                  context: context,
-                  initialDate: selectedDate ?? DateTime.now(),
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime(2035),
-                );
-
-                if (pickedDate != null) {
-                  setModalState(() {
-                    selectedDate = pickedDate;
-                    dateController.text = formatDate(pickedDate);
-                  });
-                }
-              },
-              child: AbsorbPointer(
-                child: WidgetTextField(
-                  controller: dateController,
-                  hintText: "Target Date",
-                  iconData: Ionicons.calendar_outline,
+              // Target date (optional)
+              const WidgetText(
+                text: "TARGET DATE (OPTIONAL)",
+                fontWeight: FontWeight.w500,
+              ),
+              SizedBox(height: 6.h),
+              GestureDetector(
+                onTap: () async {
+                  final pickedDate = await showDatePicker(
+                    context: context,
+                    initialDate:
+                        selectedDate ??
+                        DateTime.now().add(const Duration(days: 30)),
+                    firstDate: DateTime.now(),
+                    lastDate: DateTime(2035),
+                  );
+                  if (pickedDate != null) {
+                    setModalState(() {
+                      selectedDate = pickedDate;
+                      dateController.text = formatDate(pickedDate);
+                    });
+                  }
+                },
+                child: AbsorbPointer(
+                  child: WidgetTextField(
+                    controller: dateController,
+                    hintText: "No target date",
+                    iconData: Ionicons.calendar_outline,
+                  ),
                 ),
               ),
-            ),
+              if (dateController.text.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () {
+                      setModalState(() {
+                        selectedDate = null;
+                        dateController.clear();
+                      });
+                    },
+                    child: const Text("Clear date"),
+                  ),
+                ),
+              SizedBox(height: 12.h),
 
-            WidgetButton(
-              text: "Create Goal",
-              onPressed: () async {
-                final title = titleController.text.trim();
-                final target = CurrencyInputFormatter.parse(
-                  amountController.text,
-                );
-                final dateDisplay = dateController.text;
+              // Notes
+              const WidgetText(text: "NOTES", fontWeight: FontWeight.w500),
+              SizedBox(height: 6.h),
+              WidgetTextField(
+                controller: notesController,
+                hintText: "Optional reminder for yourself",
+                iconData: Ionicons.document_text_outline,
+              ),
+              SizedBox(height: 20.h),
 
-                if (title.isNotEmpty && target > 0 && dateDisplay.isNotEmpty) {
-                  await ref
-                      .read(goalServiceProvider)
-                      ?.createGoal(
+              // Create button
+              WidgetButton(
+                text: "Create goal",
+                onPressed: () async {
+                  final title = titleController.text.trim();
+                  final target = CurrencyInputFormatter.parse(
+                    targetController.text,
+                  );
+                  final alreadySaved = CurrencyInputFormatter.parse(
+                    savedController.text,
+                  );
+                  final dateDisplay = dateController.text;
+
+                  if (title.isNotEmpty && target > 0) {
+                    final service = ref.read(goalServiceProvider);
+                    if (service != null) {
+                      await service.createGoalWithInitial(
                         title: title,
                         target: target,
-                        deadline: dateDisplay,
+                        initialAmount: alreadySaved,
+                        deadline: dateDisplay.isNotEmpty ? dateDisplay : null,
                         iconCode: Ionicons.star.codePoint,
                         color: Colors.indigo,
                       );
-                  if (context.mounted) Navigator.pop(context);
-                }
-              },
-            ),
-          ],
+                      if (context.mounted) Navigator.pop(context);
+                    }
+                  }
+                },
+              ),
+              SizedBox(height: 8.h),
+            ],
+          ),
         ),
       ),
     ),
@@ -118,11 +212,10 @@ void showCreateGoalModal(BuildContext context, WidgetRef ref) {
 void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
   final titleController = TextEditingController(text: goal.title);
   final targetController = TextEditingController(
-    text: goal.targetAmount.toString(),
+    text: goal.targetAmount.toStringAsFixed(0),
   );
-
-  final dateController = TextEditingController(text: goal.deadline);
-  DateTime selectedDate = DateTime.now();
+  final dateController = TextEditingController(text: goal.deadline ?? '');
+  DateTime? selectedDate;
 
   showModalBottomSheet(
     context: context,
@@ -133,7 +226,7 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
     builder: (context) => StatefulBuilder(
       builder: (context, setModalState) => Padding(
         padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
           left: 24.w,
           right: 24.w,
           top: 24.h,
@@ -142,36 +235,39 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const WidgetText(
-              text: "Edit Savings Goal",
-              fontSize: 20,
+            WidgetText(
+              text: "Edit Goal",
+              fontSize: 20.sp,
               fontWeight: FontWeight.bold,
             ),
-            const SizedBox(height: 20),
-
+            SizedBox(height: 16.h),
             WidgetTextField(
               controller: titleController,
               hintText: "Goal Title",
               iconData: Ionicons.pencil_outline,
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: 12.h),
             WidgetTextField(
               controller: targetController,
               hintText: "Target Amount",
+              prefixText: "₱ ",
               keyboardType: TextInputType.number,
               iconData: Ionicons.cash_outline,
             ),
-            const SizedBox(height: 12),
-
+            SizedBox(height: 12.h),
+            const WidgetText(
+              text: "TARGET DATE (OPTIONAL)",
+              fontWeight: FontWeight.w500,
+            ),
+            SizedBox(height: 6.h),
             GestureDetector(
               onTap: () async {
-                DateTime? pickedDate = await showDatePicker(
+                final pickedDate = await showDatePicker(
                   context: context,
-                  initialDate: selectedDate,
+                  initialDate: selectedDate ?? DateTime.now(),
                   firstDate: DateTime.now(),
                   lastDate: DateTime(2035),
                 );
-
                 if (pickedDate != null) {
                   setModalState(() {
                     selectedDate = pickedDate;
@@ -182,25 +278,38 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
               child: AbsorbPointer(
                 child: WidgetTextField(
                   controller: dateController,
-                  hintText: "Target Date",
+                  hintText: "No target date",
                   iconData: Ionicons.calendar_outline,
                 ),
               ),
             ),
-            const SizedBox(height: 24),
-
+            if (dateController.text.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {
+                    setModalState(() {
+                      selectedDate = null;
+                      dateController.clear();
+                    });
+                  },
+                  child: const Text("Clear date"),
+                ),
+              ),
+            SizedBox(height: 20.h),
             WidgetButton(
               text: "Update Goal",
               onPressed: () async {
                 final service = ref.read(goalServiceProvider);
                 if (service != null) {
+                  final dateText = dateController.text.trim();
                   await service.updateGoal(
                     goalId: goal.id,
                     title: titleController.text.trim(),
                     targetAmount:
                         double.tryParse(targetController.text) ??
                         goal.targetAmount,
-                    deadline: dateController.text,
+                    deadline: dateText.isNotEmpty ? dateText : null,
                     colorValue: goal.colorValue,
                     iconCode: goal.iconCode,
                   );
@@ -216,8 +325,14 @@ void showEditGoalModal(BuildContext context, WidgetRef ref, GoalModel goal) {
   );
 }
 
-void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
-  final controller = TextEditingController();
+/// Shows a modal to contribute savings to a goal from a budget wallet.
+void showContributeToGoalModal(
+  BuildContext context,
+  WidgetRef ref,
+  GoalModel goal,
+) {
+  final amountController = TextEditingController();
+  WalletModel? selectedWallet;
 
   showModalBottomSheet(
     context: context,
@@ -226,162 +341,45 @@ void showAllocationModal(BuildContext context, WidgetRef ref, GoalModel goal) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) {
-      final vaultBalance = ref.watch(vaultBalanceProvider).value ?? 0.0;
-      final unallocated = ref.watch(unallocatedBalanceProvider);
-      bool fromVault = false;
-      final remaining = goal.targetAmount - goal.currentAmount;
-
-      return StatefulBuilder(
-        builder: (context, setInnerState) {
-          final balance = fromVault ? vaultBalance : unallocated;
-          final inputAmount = CurrencyInputFormatter.parse(controller.text);
-          String? err;
-          if (controller.text.isNotEmpty && inputAmount > balance) {
-            err = fromVault
-                ? "Not enough in Vault (Available: ${formatPeso(vaultBalance)})"
-                : "Not enough unallocated (Available: ${formatPeso(unallocated)})";
-          }
-          if (controller.text.isNotEmpty && inputAmount > remaining) {
-            err =
-                "Exceeds remaining goal amount (${formatPeso(remaining)} left)";
-          }
-
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(context).viewInsets.bottom + 24.h,
-              left: 24.w,
-              right: 24.w,
-              top: 20.h,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 8.h,
-              children: [
-                WidgetText(
-                  text: "Allocate to ${goal.title}",
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-
-                Container(
-                  padding: EdgeInsets.all(4.w),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(16.r),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: WidgetButton(
-                          text: "Unallocated",
-                          color: !fromVault
-                              ? AppColors.primary
-                              : Colors.transparent,
-                          textColor: !fromVault
-                              ? Colors.white
-                              : AppColors.primary,
-                          onPressed: () => setInnerState(() {
-                            fromVault = false;
-                            controller.clear();
-                          }),
-                        ),
-                      ),
-                      Expanded(
-                        child: WidgetButton(
-                          text: "Savings Vault",
-                          color: fromVault
-                              ? AppColors.primary
-                              : Colors.transparent,
-                          textColor: fromVault
-                              ? Colors.white
-                              : AppColors.primary,
-                          onPressed: () => setInnerState(() {
-                            fromVault = true;
-                            controller.clear();
-                          }),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                WidgetText(
-                  text: fromVault
-                      ? "Vault Balance: ${formatPeso(vaultBalance)}"
-                      : "Unallocated: ${formatPeso(unallocated)}",
-                  fontSize: 12.sp,
-                  textColor: Colors.grey,
-                ),
-                WidgetText(
-                  text: "Still needed: ${formatPeso(remaining)}",
-                  fontSize: 11.sp,
-                  textColor: Colors.grey,
-                ),
-
-                WidgetTextField(
-                  controller: controller,
-                  keyboardType: TextInputType.number,
-                  hintText: "Amount to allocate",
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  iconData: Ionicons.wallet_outline,
-                  onChanged: (_) => setInnerState(() {}),
-                ),
-
-                if (err != null)
-                  WidgetText(text: err, textColor: Colors.red, fontSize: 12.sp),
-
-                WidgetButton(
-                  text: "Confirm Transfer",
-                  onPressed: (err != null || inputAmount <= 0)
-                      ? null
-                      : () async {
-                          final service = ref.read(goalServiceProvider);
-                          if (service == null) return;
-                          if (fromVault) {
-                            await service.allocateToGoal(goal, inputAmount);
-                          } else {
-                            await service.allocateFromUnallocated(
-                              goal,
-                              inputAmount,
-                              unallocated,
-                            );
-                          }
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                ),
-              ],
-            ),
-          );
-        },
-      );
-    },
-  );
-}
-
-void showAddSavingsModal(BuildContext context, WidgetRef ref) {
-  final controller = TextEditingController();
-
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (context) {
-      // 1. Watch the Single Source of Truth provider
-      final unallocated = ref.watch(unallocatedBalanceProvider);
+      final walletsAsync = ref.watch(walletsStreamProvider);
 
       return StatefulBuilder(
         builder: (context, setModalState) {
-          final inputAmount = CurrencyInputFormatter.parse(controller.text);
-          String? errorMessage;
+          final amount = CurrencyInputFormatter.parse(amountController.text);
+          final remaining = goal.targetAmount - goal.currentAmount;
+          final readyToAssign = ref
+              .watch(unallocatedBalanceProvider)
+              .clamp(0.0, double.infinity)
+              .toDouble();
+          final budgetWallets = (walletsAsync.value ?? [])
+              .where((wallet) => wallet.isDebit && wallet.includeInBudget)
+              .toList();
+          WalletModel? selectedBudgetWallet;
 
-          // 2. Validation uses the same live provider
-          if (controller.text.isNotEmpty && inputAmount > unallocated) {
-            errorMessage =
-                "Exceeds unallocated income (${formatPesoInt(unallocated)} left)";
+          for (final wallet in budgetWallets) {
+            if (wallet.id == selectedWallet?.id) {
+              selectedBudgetWallet = wallet;
+              break;
+            }
+          }
+
+          final availableToSave = selectedBudgetWallet == null
+              ? 0.0
+              : selectedBudgetWallet.balance < readyToAssign
+              ? selectedBudgetWallet.balance
+              : readyToAssign;
+          String? error;
+
+          if (amountController.text.isNotEmpty) {
+            if (amount <= 0) {
+              error = 'Enter an amount greater than ₱0';
+            } else if (selectedBudgetWallet != null &&
+                amount > availableToSave) {
+              error =
+                  'Exceeds available budget (${formatPeso(availableToSave)} ready to assign)';
+            } else if (amount > remaining) {
+              error = 'Exceeds remaining (${formatPeso(remaining)} left)';
+            }
           }
 
           return Padding(
@@ -391,49 +389,196 @@ void showAddSavingsModal(BuildContext context, WidgetRef ref) {
               right: 24.w,
               top: 20.h,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12.h,
-              children: [
-                const WidgetText(
-                  text: "Add to Savings Vault",
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-                WidgetText(
-                  text: "Available to save: ${formatPeso(unallocated)}",
-                  fontSize: 12.sp,
-                  textColor: Colors.grey,
-                ),
-                WidgetTextField(
-                  controller: controller,
-                  hintText: "Amount to add",
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: TextInputType.number,
-                  iconData: Ionicons.wallet_outline,
-                  onChanged: (_) => setModalState(() {}),
-                  maxValue: 999999999,
-                ),
-                if (errorMessage != null)
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   WidgetText(
-                    text: errorMessage,
-                    textColor: Colors.red,
-                    fontSize: 12.sp,
+                    text: "Add to ${goal.title}",
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18.sp,
                   ),
-                WidgetButton(
-                  text: "Add to Vault",
-                  onPressed: (errorMessage != null || inputAmount <= 0)
-                      ? null
-                      : () async {
-                          await ref
-                              .read(goalServiceProvider)
-                              ?.updateGlobalSavings(inputAmount);
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                ),
-              ],
+                  SizedBox(height: 4.h),
+                  WidgetText(
+                    text: "Still needed: ${formatPeso(remaining)}",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
+                  ),
+                  SizedBox(height: 16.h),
+
+                  WidgetTextField(
+                    controller: amountController,
+                    keyboardType: TextInputType.number,
+                    hintText: "Amount to save",
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                    maxValue: 999999999,
+                  ),
+                  if (error != null) ...[
+                    SizedBox(height: 4.h),
+                    WidgetText(
+                      text: error,
+                      textColor: Colors.red,
+                      fontSize: 12.sp,
+                    ),
+                  ],
+                  SizedBox(height: 16.h),
+
+                  const WidgetText(
+                    text: "From account",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  walletsAsync.when(
+                    data: (_) => budgetWallets.isEmpty
+                        ? const WidgetText(
+                            text:
+                                'No budget accounts are available for savings.',
+                            textColor: Colors.grey,
+                          )
+                        : Wrap(
+                            spacing: 8.w,
+                            runSpacing: 8.h,
+                            children: budgetWallets.map((wallet) {
+                              final isSelected =
+                                  selectedBudgetWallet?.id == wallet.id;
+                              return GestureDetector(
+                                onTap: () => setModalState(
+                                  () => selectedWallet = wallet,
+                                ),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 8.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? AppColors.primary.withValues(
+                                            alpha: 0.15,
+                                          )
+                                        : Theme.of(
+                                            context,
+                                          ).colorScheme.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(12.r),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : Colors.transparent,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Ionicons.wallet_outline,
+                                        size: 18.sp,
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.grey,
+                                      ),
+                                      SizedBox(width: 6.w),
+                                      WidgetText(
+                                        text: wallet.name,
+                                        fontSize: 12.sp,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        textColor: isSelected
+                                            ? AppColors.primary
+                                            : null,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (_, __) =>
+                        const WidgetText(text: 'Failed to load wallets'),
+                  ),
+
+                  if (selectedBudgetWallet != null) ...[
+                    SizedBox(height: 12.h),
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12.w,
+                        vertical: 10.h,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Ionicons.wallet_outline,
+                            size: 18.sp,
+                            color: AppColors.primary,
+                          ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                WidgetText(
+                                  text:
+                                      '${selectedBudgetWallet.name} available to save',
+                                  fontSize: 11.sp,
+                                  textColor: Colors.grey,
+                                ),
+                                WidgetText(
+                                  text: formatPeso(availableToSave),
+                                  fontSize: 15.sp,
+                                  fontWeight: FontWeight.bold,
+                                  textColor: AppColors.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: 20.h),
+
+                  WidgetButton(
+                    text: "Save to goal",
+                    onPressed:
+                        (error != null ||
+                            amount <= 0 ||
+                            selectedBudgetWallet == null ||
+                            readyToAssign <= 0)
+                        ? null
+                        : () async {
+                            final wallet = selectedBudgetWallet!;
+                            final goalService = ref.read(goalServiceProvider);
+                            if (goalService == null) {
+                              return;
+                            }
+
+                            await goalService.contributeFromWallet(
+                              goal: goal,
+                              walletId: wallet.id,
+                              walletName: wallet.name,
+                              amount: amount,
+                            );
+
+                            if (context.mounted) Navigator.pop(context);
+                          },
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
             ),
           );
         },

@@ -46,7 +46,38 @@ class _EnvelopeTemplateScreenState
                 fontSize: 12.sp,
                 textColor: Colors.grey,
               ),
-              SizedBox(height: 20.h),
+              SizedBox(height: 12.h),
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.star_rounded,
+                      color: AppColors.primary,
+                      size: 18.sp,
+                    ),
+                    SizedBox(width: 8.w),
+                    Expanded(
+                      child: WidgetText(
+                        text:
+                            "🎉 30-day free trial unlocked! Upgrade to Premium anytime to keep full access.",
+                        fontSize: 11.sp,
+                        textColor: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12.h),
               Expanded(
                 child: templatesAsync.when(
                   loading: () =>

@@ -84,6 +84,18 @@ class NotificationsSettingsScreen extends ConsumerWidget {
               onChanged: (val) => _toggle('billReminders', val),
               icon: Ionicons.receipt_outline,
             ),
+            SizedBox(height: 8.h),
+            _buildSectionHeader("Spending Habits"),
+            SizedBox(height: 8.h),
+            _buildSwitchTile(
+              context,
+              title: "Daily Expense Reminder",
+              subtitle:
+                  "Remind me at 8 PM to log my expenses if I haven't tracked anything yet.",
+              value: prefs['expenseReminders'] ?? true,
+              onChanged: (val) => _toggle('expenseReminders', val),
+              icon: Ionicons.pencil_outline,
+            ),
           ],
         ),
       ),

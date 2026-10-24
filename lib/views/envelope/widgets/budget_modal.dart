@@ -1,28 +1,29 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:spendsmart/common/helper/currency_formatter.dart';
 import 'package:spendsmart/common/helper/currency_input_formatter.dart';
-import 'package:spendsmart/services/activity_log_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
+import 'package:spendsmart/common/widgets/widget_snackbar.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
 import 'package:spendsmart/common/widgets/widget_text_field.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/providers/balance_provider.dart';
-import '../../../services/envelope_service.dart';
+import 'package:spendsmart/providers/envelop_provider.dart';
 
 void showAdjustBudgetModal(
   BuildContext context,
   WidgetRef ref,
   EnvelopeModel envelope,
 ) {
-  final TextEditingController adjustController = TextEditingController();
-  bool isAdding = true;
-  String selectedCategory = envelope.category;
+  final budgetController = TextEditingController(
+    text: envelope.budgetAmount.toStringAsFixed(0),
+  );
+  final nameController = TextEditingController(text: envelope.name);
+  String selectedType = 'spending'; // always spending in edit mode
+  String selectedClassification = envelope.classification;
 
   showModalBottomSheet(
     context: context,
@@ -31,19 +32,12 @@ void showAdjustBudgetModal(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (context) {
-      final unallocated = ref.watch(unallocatedBalanceProvider);
-
       return StatefulBuilder(
         builder: (context, setModalState) {
-          String? adjustError;
-          final amount = CurrencyInputFormatter.parse(adjustController.text);
-
-          if (isAdding && amount > unallocated) {
-            adjustError = "Not enough unallocated funds!";
-          } else if (!isAdding && amount > envelope.remainingAmount) {
-            adjustError =
-                "Cannot deduct more than remaining ${formatPeso(envelope.remainingAmount)}";
-          }
+          final newAmount = CurrencyInputFormatter.parse(budgetController.text);
+          final unallocated = ref.watch(unallocatedBalanceProvider);
+          // How much extra budget is being requested beyond current
+          final budgetIncrease = newAmount - envelope.budgetAmount;
 
           return Padding(
             padding: EdgeInsets.only(
@@ -52,172 +46,228 @@ void showAdjustBudgetModal(
               top: 20.h,
               bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 12.h,
-              children: [
-                WidgetText(
-                  text: "Adjust ${envelope.name}",
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-
-                // Add/Deduct toggle
-                Container(
-                  padding: EdgeInsets.all(4.w),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(16.r),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  WidgetText(
+                    text: "Edit Envelope",
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
                   ),
-                  child: Row(
+                  SizedBox(height: 16.h),
+
+                  // Envelope name
+                  const WidgetText(text: "Name", fontWeight: FontWeight.w500),
+                  SizedBox(height: 8.h),
+                  WidgetTextField(
+                    controller: nameController,
+                    hintText: 'Envelope name',
+                    iconData: Ionicons.pricetag_outline,
+                    onChanged: (_) => setModalState(() {}),
+                  ),
+                  SizedBox(height: 16.h),
+
+                  // Classification: Needs or Wants
+                  const WidgetText(
+                    text: "Classification",
+                    fontWeight: FontWeight.w500,
+                  ),
+                  SizedBox(height: 8.h),
+                  Row(
                     children: [
-                      Expanded(
-                        child: WidgetButton(
-                          text: "Add Funds",
-                          textColor: isAdding
-                              ? AppColors.white
-                              : AppColors.primary,
-                          color: isAdding
-                              ? AppColors.primary
-                              : Colors.transparent,
-                          onPressed: () => setModalState(() => isAdding = true),
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Needs',
+                        value: 'needs',
+                        selectedValue: selectedClassification,
+                        icon: Ionicons.shield_checkmark_outline,
+                        onTap: () => setModalState(
+                          () => selectedClassification = 'needs',
                         ),
                       ),
-                      Expanded(
-                        child: WidgetButton(
-                          text: "Deduct",
-                          textColor: !isAdding
-                              ? AppColors.white
-                              : AppColors.red,
-                          color: !isAdding ? AppColors.red : Colors.transparent,
-                          onPressed: () =>
-                              setModalState(() => isAdding = false),
+                      SizedBox(width: 8.w),
+                      _buildTypeChip(
+                        context: context,
+                        label: 'Wants',
+                        value: 'wants',
+                        selectedValue: selectedClassification,
+                        icon: Ionicons.heart_outline,
+                        onTap: () => setModalState(
+                          () => selectedClassification = 'wants',
                         ),
                       ),
                     ],
                   ),
-                ),
+                  SizedBox(height: 16.h),
 
-                WidgetText(
-                  text: isAdding
-                      ? "Available to add: ${formatPeso(unallocated)}"
-                      : "Remaining in Envelope: ${formatPeso(envelope.remainingAmount)}",
-                  fontSize: 12.sp,
-                  textColor: Colors.grey,
-                ),
-
-                WidgetTextField(
-                  controller: adjustController,
-                  hintText: 'Enter amount',
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: TextInputType.number,
-                  iconData: Ionicons.cash_outline,
-                  onChanged: (val) => setModalState(() {}),
-                  maxValue: 999999999,
-                ),
-
-                if (adjustError != null)
+                  // Budget amount
+                  const WidgetText(text: "Budget", fontWeight: FontWeight.w500),
+                  SizedBox(height: 4.h),
                   WidgetText(
-                    text: adjustError,
-                    textColor: Colors.red,
-                    fontSize: 10.sp,
+                    text: "Current: ${formatPeso(envelope.budgetAmount)}",
+                    fontSize: 12.sp,
+                    textColor: Colors.grey,
                   ),
+                  SizedBox(height: 8.h),
 
-                // Category selector
-                const WidgetText(text: "Category", fontWeight: FontWeight.bold),
-                Row(
-                  children: ["Needs", "Wants"].map((cat) {
-                    final isSelected =
-                        selectedCategory == cat ||
-                        (selectedCategory == 'Need' && cat == 'Needs') ||
-                        (selectedCategory == 'Want' && cat == 'Wants');
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () =>
-                            setModalState(() => selectedCategory = cat),
-                        child: Container(
-                          margin: EdgeInsets.symmetric(horizontal: 4.w),
-                          padding: EdgeInsets.symmetric(vertical: 10.h),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppColors.primary
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(12.r),
-                          ),
-                          alignment: Alignment.center,
-                          child: WidgetText(
-                            text: cat,
-                            textColor: isSelected ? Colors.white : null,
-                            fontSize: 12.sp,
-                          ),
+                  // Ready to Assign indicator
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 8.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: unallocated > 0
+                          ? AppColors.primary.withValues(alpha: 0.08)
+                          : Colors.red.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Ionicons.wallet_outline,
+                          size: 16.sp,
+                          color: unallocated > 0
+                              ? AppColors.primary
+                              : Colors.red,
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+                        SizedBox(width: 8.w),
+                        WidgetText(
+                          text: 'Ready to Assign: ${formatPeso(unallocated)}',
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w500,
+                          textColor: unallocated > 0
+                              ? AppColors.primary
+                              : Colors.red,
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
 
-                WidgetButton(
-                  text: "Confirm",
-                  onPressed:
-                      (adjustError != null || adjustController.text.isEmpty)
-                      ? null
-                      : () async {
-                          final amt = CurrencyInputFormatter.parse(
-                            adjustController.text,
-                          );
-                          final service = ref.read(envelopeServiceProvider);
-                          if (service == null) return;
+                  WidgetTextField(
+                    controller: budgetController,
+                    hintText: 'New budget amount',
+                    prefixText: "₱ ",
+                    inputFormatters: [CurrencyInputFormatter()],
+                    keyboardType: TextInputType.number,
+                    iconData: Ionicons.cash_outline,
+                    onChanged: (_) => setModalState(() {}),
+                    maxValue: 999999999,
+                  ),
+                  SizedBox(height: 16.h),
 
-                          final newBudget = isAdding
-                              ? envelope.budgetAmount + amt
-                              : envelope.budgetAmount - amt;
-                          final newRemaining = isAdding
-                              ? envelope.remainingAmount + amt
-                              : envelope.remainingAmount - amt;
-
-                          await service.updateEnvelopeBudget(
-                            id: envelope.id,
-                            newBudget: newBudget,
-                            newRemaining: newRemaining,
-                          );
-
-                          // Update category if changed
-                          if (selectedCategory != envelope.category &&
-                              selectedCategory != 'Need' &&
-                              selectedCategory != 'Want') {
-                            final uid = FirebaseAuth.instance.currentUser?.uid;
-                            if (uid != null) {
-                              await FirebaseFirestore.instance
-                                  .collection('users')
-                                  .doc(uid)
-                                  .collection('envelopes')
-                                  .doc(envelope.id)
-                                  .update({'category': selectedCategory});
+                  WidgetButton(
+                    text: "Save Changes",
+                    onPressed:
+                        (newAmount <= 0 || nameController.text.trim().isEmpty)
+                        ? null
+                        : () async {
+                            if (budgetIncrease > 0 &&
+                                budgetIncrease > unallocated) {
+                              WidgetSnackbar.showError(
+                                context: context,
+                                message:
+                                    'Insufficient Ready to Assign balance.',
+                              );
+                              return;
                             }
-                          }
 
-                          await ActivityLogService.log(
-                            type: ActivityType.budgetAdjusted,
-                            description:
-                                '${isAdding ? "Added" : "Deducted"} ${formatPeso(amt)} ${isAdding ? "to" : "from"} ${envelope.name}',
-                            metadata: {
-                              'envelopeId': envelope.id,
-                              'amount': amt,
-                              'isAdding': isAdding,
-                            },
-                          );
+                            final service = ref.read(envelopeServiceProvider);
+                            if (service == null) return;
 
-                          if (context.mounted) Navigator.pop(context);
-                        },
-                ),
-              ],
+                            try {
+                              final newName = nameController.text.trim();
+                              if (newName != envelope.name ||
+                                  selectedType != envelope.type ||
+                                  selectedClassification !=
+                                      envelope.classification) {
+                                await service.updateEnvelopeDetails(
+                                  id: envelope.id,
+                                  name: newName,
+                                  type: selectedType,
+                                  classification: selectedClassification,
+                                );
+                              }
+
+                              if (newAmount != envelope.budgetAmount) {
+                                final spent =
+                                    envelope.budgetAmount -
+                                    envelope.remainingAmount;
+                                final newRemaining = newAmount - spent;
+
+                                await service.updateEnvelopeBudget(
+                                  id: envelope.id,
+                                  newBudget: newAmount,
+                                  newRemaining: newRemaining,
+                                );
+                              }
+
+                              if (context.mounted) Navigator.pop(context);
+                            } catch (error) {
+                              if (!context.mounted) return;
+                              WidgetSnackbar.showError(
+                                context: context,
+                                message: error
+                                    .toString()
+                                    .replaceFirst('Exception: ', '')
+                                    .replaceFirst('ArgumentError: ', ''),
+                              );
+                            }
+                          },
+                  ),
+                  SizedBox(height: 8.h),
+                ],
+              ),
             ),
           );
         },
       );
     },
+  );
+}
+
+Widget _buildTypeChip({
+  required BuildContext context,
+  required String label,
+  required String value,
+  required String selectedValue,
+  required IconData icon,
+  required VoidCallback onTap,
+}) {
+  final isSelected = value == selectedValue;
+  return Expanded(
+    child: GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 12.h),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.primary
+              : Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 16.sp,
+              color: isSelected ? Colors.white : Colors.grey,
+            ),
+            SizedBox(width: 6.w),
+            WidgetText(
+              text: label,
+              textColor: isSelected ? Colors.white : null,
+              fontSize: 13.sp,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

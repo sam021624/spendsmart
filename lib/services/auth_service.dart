@@ -4,26 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:spendsmart/common/helper/validators.dart';
 import 'package:spendsmart/models/user_model.dart';
-
-final authStateProvider = StreamProvider<User?>((ref) {
-  return FirebaseAuth.instance.authStateChanges();
-});
-
-final userDataProvider = StreamProvider<UserModel?>((ref) {
-  final user = ref.watch(authStateProvider).value;
-
-  if (user == null) return Stream.value(null);
-
-  return FirebaseFirestore.instance
-      .collection('users')
-      .doc(user.uid)
-      .snapshots()
-      .map((snapshot) {
-        if (!snapshot.exists || snapshot.data() == null) return null;
-        return UserModel.fromMap(snapshot.data()!, snapshot.id);
-      });
-});
 
 final authServiceProvider = Provider((ref) => AuthService());
 
@@ -32,6 +14,23 @@ class AuthService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   final GoogleSignIn _googleUser = GoogleSignIn.instance;
+
+  /// Logging in during the deletion grace period restores the existing
+  /// profile instead of allowing the scheduled job to remove it.
+  Future<void> _restoreScheduledAccount(User user) async {
+    final userRef = _firestore.collection('users').doc(user.uid);
+    final snapshot = await userRef.get();
+    if (!snapshot.exists || snapshot.data()?['scheduledDeletionDate'] == null) {
+      return;
+    }
+
+    await userRef.update({
+      'scheduledDeletionDate': FieldValue.delete(),
+      'deletionClaimId': FieldValue.delete(),
+      'deletionClaimedAt': FieldValue.delete(),
+      'deletionCancelledAt': FieldValue.serverTimestamp(),
+    });
+  }
 
   Future<User?> signUp({
     required String email,
@@ -48,17 +47,22 @@ class AuthService {
       User? user = result.user;
 
       if (user != null) {
+        final trialExpiry = DateTime.now().add(const Duration(days: 30));
         final newUser = UserModel(
           uid: user.uid,
           username: username,
           email: email,
           phoneNumber: phoneNumber,
           monthlyIncome: 0.0,
+          trialExpiry: trialExpiry,
         );
 
         await _firestore.collection('users').doc(user.uid).set(newUser.toMap());
       }
       return user;
+    } on FirebaseAuthException catch (e) {
+      debugPrint("Error in SignUp: ${e.code}");
+      rethrow; // let the caller handle specific codes
     } catch (e) {
       debugPrint("Error in SignUp: $e");
       return null;
@@ -71,7 +75,11 @@ class AuthService {
         email: email,
         password: password,
       );
-      return result.user;
+      final user = result.user;
+      if (user != null) {
+        await _restoreScheduledAccount(user);
+      }
+      return user;
     } on FirebaseAuthException catch (e) {
       debugPrint("Login Error: ${e.message}");
       return null;
@@ -102,17 +110,22 @@ class AuthService {
 
         if (!userDoc.exists) {
           isNewUser = true;
+          final trialExpiry = DateTime.now().add(const Duration(days: 30));
           // Save minimal data — username/phone collected on next screen
           await _firestore.collection('users').doc(user.uid).set({
             'uid': user.uid,
             'email': user.email ?? '',
-            'username': user.displayName ?? '',
+            'username': Validators.normalizeGoogleUsername(user.displayName),
             'phoneNumber': '',
             'monthlyIncome': 0.0,
             'totalSavings': 0.0,
             'profilePicture': user.photoURL ?? '',
             'createdAt': FieldValue.serverTimestamp(),
+            'trialExpiry': trialExpiry,
+            'onboardingCompleted': false,
           });
+        } else {
+          await _restoreScheduledAccount(user);
         }
       }
 

@@ -1,3 +1,4 @@
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -37,6 +38,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _isLoading = false;
   bool _rememberMe = false;
   bool _biometricsEnabled = false;
+
+  int _failedAttempts = 0;
 
   static const String _rememberMeKey = 'rememberMe';
   static const String _emailKey = 'savedEmail';
@@ -117,12 +120,49 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (_formKey.currentState?.validate() ?? false) {
       setState(() => _isLoading = true);
 
+      final email = emailController.text.trim();
+
+      // Check if account is locked via cloud function
+      try {
+        final checkCallable = FirebaseFunctions.instance.httpsCallable(
+          'checkAccountStatus',
+        );
+        final checkResult = await checkCallable.call({'email': email});
+        final isLocked = checkResult.data['isLocked'] as bool? ?? false;
+
+        if (isLocked) {
+          setState(() => _isLoading = false);
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Account Locked",
+              message:
+                  "Your account has been locked due to too many failed attempts. Please reset your password to unlock.",
+            );
+          }
+          return;
+        }
+      } catch (e) {
+        // If check fails, allow login attempt
+        debugPrint('[SignIn] Account status check failed: $e');
+      }
+
       final user = await AuthService().login(
-        emailController.text.trim(),
+        email,
         passwordController.text.trim(),
       );
 
       if (user != null) {
+        _failedAttempts = 0;
+        // Reactivate account via cloud function
+        try {
+          final callable = FirebaseFunctions.instance.httpsCallable(
+            'unlockAccount',
+          );
+          await callable.call();
+        } catch (e) {
+          debugPrint('[SignIn] Failed to unlock account: $e');
+        }
         await _saveOrClearCredentials();
         if (mounted) {
           WidgetSnackbar.showSuccess(
@@ -133,13 +173,37 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           context.pushAndClear(const NavigationScreen());
         }
       } else {
+        _failedAttempts++;
         setState(() => _isLoading = false);
-        if (mounted) {
-          WidgetSnackbar.showError(
-            context: context,
-            title: "Login Failed",
-            message: "Please check your credentials and try again.",
-          );
+
+        if (_failedAttempts >= 3) {
+          // Lock the account via cloud function
+          try {
+            final callable = FirebaseFunctions.instance.httpsCallable(
+              'lockAccount',
+            );
+            await callable.call({'email': email});
+          } catch (e) {
+            debugPrint('[SignIn] Failed to lock account: $e');
+          }
+
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Account Locked",
+              message:
+                  "Account locked due to too many failed attempts. Please reset your password to unlock.",
+            );
+          }
+        } else {
+          if (mounted) {
+            WidgetSnackbar.showError(
+              context: context,
+              title: "Login Failed",
+              message:
+                  "Please check your credentials and try again. (${3 - _failedAttempts} attempt${3 - _failedAttempts == 1 ? '' : 's'} remaining)",
+            );
+          }
         }
       }
     }
@@ -156,6 +220,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (!mounted) return;
 
       if (user != null) {
+        // Reactivate account on successful OAuth login
+        _failedAttempts = 0;
+        try {
+          final callable = FirebaseFunctions.instance.httpsCallable(
+            'unlockAccount',
+          );
+          await callable.call();
+        } catch (e) {
+          debugPrint('[SignIn] Failed to unlock account: $e');
+        }
+
         if (isNewUser) {
           context.pushAndClear(
             CompleteProfileScreen(
@@ -240,6 +315,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           controller: emailController,
           hintText: 'Enter email',
           validator: Validators.validateEmail,
+          maxLength: 50,
         ),
         SizedBox(height: 8.h),
         WidgetTextField(
@@ -297,6 +373,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             onPressed: _isLoading ? null : _triggerBiometricLogin,
             color: Colors.white,
             textColor: AppColors.primary,
+            adaptWhiteBackgroundForDarkMode: false,
           ),
           SizedBox(height: 16.h),
         ],
@@ -332,6 +409,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           onPressed: _isLoading ? null : submitGoogleLogin,
           color: Colors.white,
           textColor: Colors.black,
+          adaptWhiteBackgroundForDarkMode: false,
         ),
 
         SizedBox(height: 8.h),
@@ -340,6 +418,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           onPressed: () => context.navigateTo(const SignUpScreen()),
           color: Colors.white,
           textColor: Colors.black,
+          adaptWhiteBackgroundForDarkMode: false,
         ),
         SizedBox(height: 16.h),
       ],

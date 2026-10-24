@@ -12,13 +12,20 @@ import 'package:spendsmart/common/helper/date_formatter.dart';
 import 'package:spendsmart/common/helper/navigation_extension.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
 import 'package:spendsmart/services/image_service.dart';
+import 'package:spendsmart/views/auth/sign_up/widgets/terms_and_agreements.dart';
 import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/profile/presentation/activity_log_screen.dart';
+import 'package:spendsmart/views/profile/presentation/edit_profile_screen.dart';
+import 'package:spendsmart/views/profile/presentation/guides_screen.dart';
 import 'package:spendsmart/views/profile/presentation/appearance_settings_screen.dart';
 import 'package:spendsmart/views/profile/presentation/notifications_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/payment_history_screen.dart';
 import 'package:spendsmart/views/profile/presentation/security_settings_screen.dart';
-import 'package:spendsmart/views/profile/presentation/support_settings_screen.dart';
+import 'package:spendsmart/views/profile/presentation/contact_support_screen.dart';
+import 'package:spendsmart/views/profile/presentation/faq_screen.dart';
+import 'package:spendsmart/views/profile/presentation/review_screen.dart';
+import 'package:spendsmart/views/profile/widgets/delete_account_modal.dart';
 import 'package:spendsmart/views/profile/widgets/reset_modal.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -136,13 +143,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
 
               SizedBox(height: 4.h),
-              const Align(
-                alignment: Alignment.topLeft,
-                child: WidgetText(
-                  text: "Preferences",
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
               _buildPreferencesTab(
                 context,
                 ref,
@@ -167,9 +167,68 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ? "Active until ${formatDate(expiry)}"
         : "Unlock all features";
 
+    final isDeletionScheduled = user?.isDeletionScheduled ?? false;
+    final deletionDaysLeft = user?.deletionDaysLeft ?? 0;
+    final isTrialActive = user?.isTrialActive ?? false;
+    final trialDaysLeft = user?.trialDaysLeft ?? 0;
+
     return Column(
-      spacing: 8.h,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Deletion scheduled warning banner
+        if (isDeletionScheduled)
+          GestureDetector(
+            onTap: () => showDeleteAccountModal(
+              context,
+              ref,
+              isDeletionScheduled: true,
+              deletionDaysLeft: deletionDaysLeft,
+            ),
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                spacing: 10.w,
+                children: [
+                  Icon(
+                    Ionicons.warning_outline,
+                    color: Colors.orange,
+                    size: 18.sp,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        WidgetText(
+                          text:
+                              "Account deletion in $deletionDaysLeft day${deletionDaysLeft == 1 ? '' : 's'}",
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.bold,
+                          textColor: Colors.orange,
+                        ),
+                        WidgetText(
+                          text: "Tap to cancel deletion",
+                          fontSize: 10.sp,
+                          textColor: Colors.orange,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: Colors.orange, size: 18.sp),
+                ],
+              ),
+            ),
+          ),
+
+        if (isDeletionScheduled) SizedBox(height: 12.h),
+
+        // --- Preferences Section ---
+        _buildSectionHeader("Preferences"),
         _buildSettingsTile(
           icon: Ionicons.notifications_outline,
           title: "Notifications",
@@ -188,11 +247,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: "Dark Mode & Themes",
           onTap: () => context.navigateTo(const AppearanceSettingsScreen()),
         ),
+
+        SizedBox(height: 20.h),
+
+        // --- Subscription Section ---
+        _buildSectionHeader("Subscription"),
+        _buildSettingsTile(
+          icon: isPremium ? Ionicons.star : Ionicons.star_outline,
+          iconColor: Colors.amber,
+          title: isPremium ? "Premium Active" : "Go Premium",
+          titleColor: Colors.amber,
+          subtitle: isPremium
+              ? expiryText
+              : isTrialActive
+              ? "Trial ends in $trialDaysLeft day${trialDaysLeft == 1 ? '' : 's'} — Upgrade now"
+              : "Unlock all features",
+          onTap: isPremium ? null : () => handleGoPremium(context),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.receipt_outline,
+          title: "Payment History",
+          subtitle: "View your subscription transactions",
+          onTap: () => context.navigateTo(const PaymentHistoryScreen()),
+        ),
+
+        SizedBox(height: 20.h),
+
+        // --- More Info & Support Section ---
+        _buildSectionHeader("More Info & Support"),
+        _buildSettingsTile(
+          icon: Ionicons.book_outline,
+          title: "Guides",
+          subtitle: "Tips and tutorials for budgeting",
+          onTap: () => context.navigateTo(const GuidesScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.help_buoy_outline,
+          title: "FAQs",
+          subtitle: "Answers to common questions",
+          onTap: () => context.navigateTo(const FaqScreen()),
+        ),
         _buildSettingsTile(
           icon: Ionicons.help_circle_outline,
           title: "Support",
           subtitle: "Chat with us",
-          onTap: () => context.navigateTo(const SupportSettingsScreen()),
+          onTap: () => context.navigateTo(const ContactSupportScreen()),
+        ),
+        _buildSettingsTile(
+          icon: Ionicons.star_outline,
+          iconColor: Colors.amber,
+          title: "Rate SpendSmart",
+          subtitle: "Share your experience with us",
+          onTap: () => context.navigateTo(const ReviewScreen()),
         ),
         _buildSettingsTile(
           icon: Ionicons.time_outline,
@@ -201,13 +307,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => context.navigateTo(const ActivityLogScreen()),
         ),
         _buildSettingsTile(
-          icon: isPremium ? Ionicons.star : Ionicons.star_outline,
-          iconColor: Colors.amber,
-          title: isPremium ? "Premium Active" : "Go Premium",
-          titleColor: Colors.amber,
-          subtitle: expiryText,
-          onTap: isPremium ? null : () => handleGoPremium(context),
+          icon: Ionicons.document_text_outline,
+          title: "Terms & Conditions",
+          subtitle: "Terms of Service and Privacy Policy",
+          onTap: () => showTermsAndConditionsModal(context),
         ),
+
+        SizedBox(height: 20.h),
+
+        // --- Danger Zone Section ---
+        _buildSectionHeader("Account"),
         _buildSettingsTile(
           icon: Ionicons.refresh_outline,
           iconColor: Colors.orange,
@@ -215,6 +324,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           titleColor: Colors.orange,
           subtitle: "Clear all data and start over",
           onTap: () => showResetConfirmation(context, ref),
+        ),
+        _buildSettingsTile(
+          icon: isDeletionScheduled
+              ? Ionicons.close_circle_outline
+              : Ionicons.trash_outline,
+          iconColor: AppColors.red,
+          title: isDeletionScheduled
+              ? "Cancel Account Deletion"
+              : "Delete Account",
+          titleColor: AppColors.red,
+          subtitle: isDeletionScheduled
+              ? "Deletion in $deletionDaysLeft day${deletionDaysLeft == 1 ? '' : 's'} — tap to cancel"
+              : "Schedule permanent account removal",
+          onTap: () => showDeleteAccountModal(
+            context,
+            ref,
+            isDeletionScheduled: isDeletionScheduled,
+            deletionDaysLeft: deletionDaysLeft,
+          ),
         ),
         _buildSettingsTile(
           icon: Ionicons.exit_outline,
@@ -225,6 +353,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           onTap: () => _showLogoutDialog(context, ref),
         ),
       ],
+    );
+  }
+
+  Widget _buildSectionHeader(String title) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 4.h),
+      child: WidgetText(
+        text: title,
+        fontSize: 14.sp,
+        fontWeight: FontWeight.bold,
+        textColor: Colors.grey,
+      ),
     );
   }
 
@@ -299,6 +439,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                 ),
               ),
+            GestureDetector(
+              onTap: () => context.navigateTo(const EditProfileScreen()),
+              child: Icon(
+                Ionicons.pencil_outline,
+                size: 16.sp,
+                color: Colors.grey,
+              ),
+            ),
           ],
         ),
         WidgetText(text: email, textColor: Colors.grey, fontSize: 12.sp),
@@ -343,17 +491,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     VoidCallback? onTap,
   }) {
     final defaultColor = Theme.of(context).colorScheme.onSurface;
-    return ListTile(
-      leading: Icon(icon, color: iconColor ?? defaultColor),
-      title: WidgetText(
-        text: title,
-        fontSize: 12.sp,
-        fontWeight: FontWeight.bold,
-        textColor: titleColor ?? defaultColor,
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: ListTile(
+        leading: Icon(icon, color: iconColor ?? defaultColor),
+        title: WidgetText(
+          text: title,
+          fontSize: 12.sp,
+          fontWeight: FontWeight.bold,
+          textColor: titleColor ?? defaultColor,
+        ),
+        subtitle: WidgetText(text: subtitle, fontSize: 10.sp),
+        trailing: const Icon(Icons.chevron_right, size: 20),
+        onTap: onTap,
       ),
-      subtitle: WidgetText(text: subtitle, fontSize: 10.sp),
-      trailing: const Icon(Icons.chevron_right, size: 20),
-      onTap: onTap,
     );
   }
 }

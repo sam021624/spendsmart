@@ -21,3 +21,7 @@ class CurrencyUtils {
 // Convenience top-level functions to match existing usage
 String formatPeso(double amount) => CurrencyUtils.formatCurrency(amount);
 String formatPesoInt(double amount) => CurrencyUtils.formatCurrencyInt(amount);
+
+/// Formats a peso amount or hides it without exposing its sign or magnitude.
+String formatPrivatePeso(double amount, {required bool isVisible}) =>
+    isVisible ? formatPeso(amount) : '₱ ••••••';

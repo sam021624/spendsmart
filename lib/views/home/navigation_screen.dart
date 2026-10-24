@@ -3,35 +3,171 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:ionicons/ionicons.dart';
 import 'package:spendsmart/common/constants/app_colors.dart';
-import 'package:spendsmart/common/helper/currency_input_formatter.dart';
-import 'package:spendsmart/common/helper/navigation_extension.dart';
-import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/common/widgets/widget_text_field.dart';
+import 'package:spendsmart/models/trial_warning_config.dart';
 import 'package:spendsmart/providers/auth_provider.dart';
-import 'package:spendsmart/providers/envelop_provider.dart';
-import 'package:spendsmart/views/chatbot/chatbot_screen.dart';
+import 'package:spendsmart/providers/trial_warning_config_provider.dart';
 import 'package:spendsmart/views/envelope/presentation/envelope_screen.dart';
-import 'package:spendsmart/views/goal/presentation/goal_screen.dart';
+import 'package:spendsmart/views/envelope/widgets/subscription_modal.dart';
+import 'package:spendsmart/views/home/trial_expired_gate.dart';
+import 'package:spendsmart/views/home/widgets/transaction_selector_sheet.dart';
 import 'package:spendsmart/views/insights/presentation/insights_screen.dart';
-import 'package:spendsmart/views/profile/presentation/profile_screen.dart';
+import 'package:spendsmart/views/plan/presentation/plan_screen.dart';
+import 'package:spendsmart/views/profile/presentation/wallet_screen.dart';
+
+import 'package:spendsmart/providers/wallet_provider.dart';
+import 'package:spendsmart/services/tutorial_coach_service.dart';
+import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
 
 class NavigationScreen extends ConsumerStatefulWidget {
-  const NavigationScreen({super.key});
+  final bool showPremiumSuccess;
+
+  const NavigationScreen({super.key, this.showPremiumSuccess = false});
 
   @override
   ConsumerState<NavigationScreen> createState() => _NavigationScreenState();
 }
 
 class _NavigationScreenState extends ConsumerState<NavigationScreen> {
-  int _selectedIndex = 0;
+  final GlobalKey _balanceVisibilityTutorialKey = GlobalKey();
+  final GlobalKey _profileTutorialKey = GlobalKey();
+  final GlobalKey _addAccountTutorialKey = GlobalKey();
+  final GlobalKey _homeTabTutorialKey = GlobalKey();
+  final GlobalKey _budgetTabTutorialKey = GlobalKey();
+  final GlobalKey _planTabTutorialKey = GlobalKey();
+  final GlobalKey _historyTabTutorialKey = GlobalKey();
+  final GlobalKey _quickAddTutorialKey = GlobalKey();
 
-  final List<Widget> _pages = [
-    const EnvelopeScreen(),
-    const GoalsScreen(),
-    const InsightsScreen(),
-    const ProfileScreen(),
-  ];
+  int _selectedIndex = 0;
+  bool _overviewScheduled = false;
+  late final List<Widget> _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = [
+      WalletScreen(
+        balanceVisibilityTutorialKey: _balanceVisibilityTutorialKey,
+        profileTutorialKey: _profileTutorialKey,
+        addAccountTutorialKey: _addAccountTutorialKey,
+      ),
+      const EnvelopeScreen(),
+      const PlanScreen(),
+      const InsightsScreen(),
+    ];
+    if (widget.showPremiumSuccess) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('You are now subscribed to SpendSmart Premium!'),
+          ),
+        );
+      });
+    }
+    // Trigger background bank balance refresh once user data is ready
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshBankBalanceWhenReady();
+    });
+  }
+
+  Future<void> _showOverviewTutorial(String userId) async {
+    await TutorialCoachService.showOnce(
+      context: context,
+      tutorialId: 'home_overview',
+      userId: userId,
+      steps: [
+        CoachMarkStep(
+          id: 'balance_privacy',
+          targetKey: _balanceVisibilityTutorialKey,
+          title: 'Protect your balances',
+          description:
+              'Use this button to hide or reveal monetary amounts when using SpendSmart in public.',
+          shape: ShapeLightFocus.Circle,
+        ),
+        CoachMarkStep(
+          id: 'profile',
+          targetKey: _profileTutorialKey,
+          title: 'Your profile',
+          description:
+              'Update your details, security preferences, subscription, and account settings here.',
+          shape: ShapeLightFocus.Circle,
+        ),
+        CoachMarkStep(
+          id: 'add_account',
+          targetKey: _addAccountTutorialKey,
+          title: 'Add an account',
+          description:
+              'Create a cash, bank, or e-wallet account and track its current balance.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'home_tab',
+          targetKey: _homeTabTutorialKey,
+          title: 'Home',
+          description:
+              'Review total balances, open account transactions, and link supported banks or e-wallets.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'budget_tab',
+          targetKey: _budgetTabTutorialKey,
+          title: 'Budget',
+          description:
+              'Assign money to Needs and Wants envelopes. Tap an envelope for expenses or long-press it for more actions.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'plan_tab',
+          targetKey: _planTabTutorialKey,
+          title: 'Plan',
+          description:
+              'Manage savings goals, bill envelopes, and recurring expenses.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'history_tab',
+          targetKey: _historyTabTutorialKey,
+          title: 'History and insights',
+          description:
+              'View AI insights, filter spending periods, review transactions, and export records.',
+          align: ContentAlign.top,
+        ),
+        CoachMarkStep(
+          id: 'quick_add',
+          targetKey: _quickAddTutorialKey,
+          title: 'Quick Add',
+          description:
+              'Use this menu for the AI assistant, transfers, income, and expense logging.',
+          align: ContentAlign.top,
+          shape: ShapeLightFocus.Circle,
+        ),
+      ],
+    );
+  }
+
+  void _scheduleOverviewTutorial(String userId) {
+    if (_overviewScheduled || widget.showPremiumSuccess) return;
+    _overviewScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showOverviewTutorial(userId);
+    });
+  }
+
+  Future<void> _refreshBankBalanceWhenReady() async {
+    // Wait for user data to be loaded before refreshing bank balances
+    final userData = ref.read(userDataProvider).value;
+    if (userData != null) {
+      ref.read(walletNotifierProvider.notifier).refresh();
+    } else {
+      // Listen for user data to become available, then refresh
+      ref.listenManual(userDataProvider, (prev, next) {
+        if (next.value != null && (prev?.value == null)) {
+          ref.read(walletNotifierProvider.notifier).refresh();
+        }
+      });
+    }
+  }
 
   void _onItemTapped(int index) {
     setState(() => _selectedIndex = index);
@@ -39,76 +175,118 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isPremium = ref.watch(userDataProvider).value?.isPremium ?? false;
+    final userAsync = ref.watch(userDataProvider);
+
+    if (userAsync.isLoading) {
+      return const Scaffold(body: SizedBox.shrink());
+    }
+
+    final user = userAsync.value;
+    final trialWarningConfig =
+        ref.watch(trialWarningConfigProvider).value ??
+        const TrialWarningConfig();
+
+    if (user != null && user.isTrialExpired) {
+      return const TrialExpiredGate();
+    }
+    if (user?.onboardingCompleted == true) {
+      _scheduleOverviewTutorial(user!.uid);
+    }
+
+    final trialDaysLeft = user?.trialDaysLeft ?? 0;
+    final showTrialBanner =
+        user != null &&
+        user.isTrialActive &&
+        trialWarningConfig.isActive &&
+        trialWarningConfig.warningDays.contains(trialDaysLeft);
 
     return Scaffold(
-      body: Stack(
+      body: Column(
         children: [
-          IndexedStack(index: _selectedIndex, children: _pages),
-          if (isPremium)
-            Positioned(
-              bottom: 10.h,
-              right: 16.w,
-              child: FloatingActionButton.small(
-                heroTag: 'ai_chat',
-                onPressed: () => context.navigateTo(const ChatbotScreen()),
-                backgroundColor: Colors.deepPurple,
-                shape: const CircleBorder(),
-                child: Icon(
-                  Ionicons.chatbubble_ellipses,
-                  size: 18.sp,
-                  color: Colors.white,
+          if (showTrialBanner)
+            GestureDetector(
+              onTap: () => handleGoPremium(context),
+              child: Container(
+                width: double.infinity,
+                color: _colorFromHex(
+                  trialWarningConfig.backgroundColorHex,
+                  Colors.amber.shade700,
+                ),
+                padding: EdgeInsets.symmetric(vertical: 6.h, horizontal: 16.w),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Ionicons.time_outline,
+                      size: 12.sp,
+                      color: _colorFromHex(
+                        trialWarningConfig.textColorHex,
+                        Colors.white,
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                    Flexible(
+                      child: WidgetText(
+                        text: _trialWarningText(
+                          trialWarningConfig,
+                          trialDaysLeft,
+                        ),
+                        fontSize: 11.sp,
+                        textColor: _colorFromHex(
+                          trialWarningConfig.textColorHex,
+                          Colors.white,
+                        ),
+                        fontWeight: FontWeight.bold,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: _pages),
+          ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'add_expense',
-        onPressed: () => _showTransactionModal(context),
-        backgroundColor: AppColors.primary,
-        shape: const CircleBorder(),
-        child: const Icon(Ionicons.add, size: 30, color: Colors.white),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
         color:
             Theme.of(context).bottomAppBarTheme.color ??
             Theme.of(context).colorScheme.surface,
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8.0,
         child: SizedBox(
           height: 60,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Row(
-                children: [
-                  _navItem(
-                    Ionicons.wallet_outline,
-                    Ionicons.wallet,
-                    "Envelopes",
-                    0,
-                  ),
-                  _navItem(Ionicons.star_outline, Ionicons.star, "Goals", 1),
-                ],
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _navItem(
+                Ionicons.home_outline,
+                Ionicons.home,
+                "Home",
+                0,
+                tutorialKey: _homeTabTutorialKey,
               ),
-              Row(
-                children: [
-                  _navItem(
-                    Ionicons.analytics_outline,
-                    Ionicons.analytics,
-                    "Insights",
-                    2,
-                  ),
-                  _navItem(
-                    Ionicons.person_outline,
-                    Ionicons.person,
-                    "Profile",
-                    3,
-                  ),
-                ],
+              _navItem(
+                Ionicons.wallet_outline,
+                Ionicons.wallet,
+                "Budget",
+                1,
+                tutorialKey: _budgetTabTutorialKey,
               ),
+              _navItem(
+                Ionicons.grid_outline,
+                Ionicons.grid,
+                "Plan",
+                2,
+                tutorialKey: _planTabTutorialKey,
+              ),
+              _navItem(
+                Ionicons.time_outline,
+                Ionicons.time,
+                "History",
+                3,
+                tutorialKey: _historyTabTutorialKey,
+              ),
+              _buildAddButton(),
             ],
           ),
         ),
@@ -116,12 +294,37 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     );
   }
 
-  Widget _navItem(IconData icon, IconData activeIcon, String label, int index) {
+  String _trialWarningText(TrialWarningConfig config, int daysLeft) {
+    final fallback =
+        '$daysLeft day${daysLeft == 1 ? '' : 's'} left in trial — Upgrade now';
+    final message = config.warningText.trim().isEmpty
+        ? fallback
+        : config.warningText.trim();
+    return message
+        .replaceAll('{{daysLeft}}', daysLeft.toString())
+        .replaceAll('{daysLeft}', daysLeft.toString());
+  }
+
+  Color _colorFromHex(String value, Color fallback) {
+    final normalized = value.trim().replaceFirst('#', '');
+    final colorValue = normalized.length == 6 ? 'FF$normalized' : normalized;
+    final parsedValue = int.tryParse(colorValue, radix: 16);
+    return parsedValue == null ? fallback : Color(parsedValue);
+  }
+
+  Widget _navItem(
+    IconData icon,
+    IconData activeIcon,
+    String label,
+    int index, {
+    GlobalKey? tutorialKey,
+  }) {
     bool isActive = _selectedIndex == index;
     final inactiveColor = Theme.of(context).brightness == Brightness.dark
         ? Colors.grey.shade500
         : Colors.grey;
     return MaterialButton(
+      key: tutorialKey,
       minWidth: 40,
       onPressed: () => _onItemTapped(index),
       child: Column(
@@ -137,149 +340,18 @@ class _NavigationScreenState extends ConsumerState<NavigationScreen> {
     );
   }
 
-  void _showTransactionModal(BuildContext context) {
-    final TextEditingController amountController = TextEditingController();
-    final TextEditingController productNameController = TextEditingController();
-
-    final ValueNotifier<String?> selectedId = ValueNotifier<String?>(null);
-    final ValueNotifier<double> selectedBudget = ValueNotifier<double>(0.0);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => Consumer(
-        builder: (context, ref, child) {
-          final envelopesAsync = ref.watch(envelopesStreamProvider);
-
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 20.w,
-              right: 20.w,
-              top: 20.h,
-              bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WidgetText(
-                  text: "Log Expense",
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                SizedBox(height: 16.h),
-                WidgetTextField(
-                  controller: productNameController,
-                  hintText: "What did you buy? (e.g. Starbucks)",
-                  iconData: Ionicons.create_outline,
-                ),
-                SizedBox(height: 12.h),
-                WidgetTextField(
-                  controller: amountController,
-                  hintText: "0.00",
-                  prefixText: "₱ ",
-                  inputFormatters: [CurrencyInputFormatter()],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  iconData: Ionicons.cash_outline,
-                ),
-                SizedBox(height: 12.h),
-
-                envelopesAsync.when(
-                  data: (envelopes) {
-                    final spendingEnvelopes = envelopes
-                        .where((env) => env.type == 'spending')
-                        .toList();
-
-                    return DropdownButtonFormField<String>(
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Ionicons.wallet_outline,
-                          color: AppColors.primary,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15.r),
-                        ),
-                        hintText: "Select Spending Category",
-                      ),
-                      items: spendingEnvelopes.map((env) {
-                        final bool isZero = env.budgetAmount <= 0;
-                        return DropdownMenuItem(
-                          value: env.id,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              WidgetText(text: env.name, fontSize: 14.sp),
-                              if (isZero)
-                                WidgetText(
-                                  text: "(Unallocated)",
-                                  fontSize: 10.sp,
-                                  textColor: Colors.redAccent,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (val) {
-                        selectedId.value = val;
-                        final match = spendingEnvelopes.firstWhere(
-                          (e) => e.id == val,
-                        );
-                        selectedBudget.value = match.budgetAmount;
-                      },
-                    );
-                  },
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => const WidgetText(
-                    text: "Error loading categories",
-                    textColor: Colors.red,
-                  ),
-                ),
-
-                SizedBox(height: 20.h),
-
-                ValueListenableBuilder<double>(
-                  valueListenable: selectedBudget,
-                  builder: (context, budget, child) {
-                    final bool isBlocked =
-                        budget <= 0 && selectedId.value != null;
-
-                    return WidgetButton(
-                      text: isBlocked
-                          ? "Allocate Budget First"
-                          : "Deduct from Envelope",
-                      onPressed: isBlocked
-                          ? null
-                          : () async {
-                              final amount = CurrencyInputFormatter.parse(
-                                amountController.text,
-                              );
-
-                              if (selectedId.value != null && amount > 0) {
-                                await ref
-                                    .read(envelopeServiceProvider)!
-                                    .addTransaction(
-                                      envelopeId: selectedId.value!,
-                                      amount: amount,
-                                      productName: productNameController.text,
-                                    );
-                                if (context.mounted) Navigator.pop(context);
-                              }
-                            },
-                    );
-                  },
-                ),
-              ],
-            ),
-          );
-        },
+  Widget _buildAddButton() {
+    return GestureDetector(
+      key: _quickAddTutorialKey,
+      onTap: () => showTransactionSelectorSheet(context),
+      child: Container(
+        width: 42,
+        height: 42,
+        decoration: const BoxDecoration(
+          color: AppColors.primary,
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(Ionicons.add, size: 24, color: Colors.white),
       ),
     );
   }

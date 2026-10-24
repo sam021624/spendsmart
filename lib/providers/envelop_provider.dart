@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spendsmart/models/envelope_model.dart';
 import 'package:spendsmart/models/transaction_model.dart';
+import 'package:spendsmart/providers/auth_provider.dart';
 import '../services/envelope_service.dart';
 
 final envelopeServiceProvider = Provider<EnvelopeService?>((ref) {
@@ -12,6 +13,13 @@ final envelopeServiceProvider = Provider<EnvelopeService?>((ref) {
   if (user == null) return null;
   return EnvelopeService(user.uid);
 });
+
+final envelopeStreamProvider = StreamProvider.autoDispose
+    .family<EnvelopeModel?, String>((ref, envelopeId) {
+      final service = ref.watch(envelopeServiceProvider);
+      if (service == null) return Stream.value(null);
+      return service.watchEnvelope(envelopeId);
+    });
 
 final envelopesStreamProvider = StreamProvider<List<EnvelopeModel>>((ref) {
   final service = ref.watch(envelopeServiceProvider);
@@ -31,13 +39,14 @@ final transactionsStreamProvider =
           .doc(service.uid)
           .collection('transactions')
           .where('envelopeId', isEqualTo: envelopeId)
-          .orderBy('timestamp', descending: true)
           .snapshots()
-          .map(
-            (snapshot) => snapshot.docs
+          .map((snapshot) {
+            final list = snapshot.docs
                 .map((doc) => TransactionModel.fromMap(doc.data()))
-                .toList(),
-          );
+                .toList();
+            list.sort((a, b) => b.date.compareTo(a.date));
+            return list;
+          });
     });
 
 final allTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((
@@ -51,7 +60,6 @@ final allTransactionsStreamProvider = StreamProvider<List<TransactionModel>>((
       .doc(service.uid)
       .collection('transactions')
       .orderBy('timestamp', descending: true)
-      .limit(20)
       .snapshots()
       .map(
         (snapshot) => snapshot.docs

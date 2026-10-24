@@ -39,11 +39,12 @@ class _SecuritySettingsScreenState
   Future<void> _loadBiometricState() async {
     final available = await BiometricService.isAvailable();
     final enabled = await BiometricService.isEnabled();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _biometricsAvailable = available;
         _biometricsEnabled = enabled;
       });
+    }
   }
 
   Future<void> _toggleBiometrics(bool value) async {
@@ -52,20 +53,22 @@ class _SecuritySettingsScreenState
       if (user == null) return;
       final available = await BiometricService.isAvailable();
       if (!available) {
-        if (mounted)
+        if (mounted) {
           WidgetSnackbar.showError(
             context: context,
             message: "Biometrics not available on this device.",
           );
+        }
         return;
       }
       final authenticated = await BiometricService.authenticate();
       if (!authenticated) {
-        if (mounted)
+        if (mounted) {
           WidgetSnackbar.showError(
             context: context,
             message: "Biometric authentication failed.",
           );
+        }
         return;
       }
       final password = await _promptPassword();
@@ -78,11 +81,12 @@ class _SecuritySettingsScreenState
         );
         await user.reauthenticateWithCredential(credential);
       } on FirebaseAuthException {
-        if (mounted)
+        if (mounted) {
           WidgetSnackbar.showError(
             context: context,
             message: "Incorrect password. Biometrics not enabled.",
           );
+        }
         return;
       }
 
