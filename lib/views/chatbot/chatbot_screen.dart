@@ -109,8 +109,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   bool _isLoadingHistory = true;
   bool _isSelectingExpenseWallet = false;
   WalletModel? _guidedExpenseWallet;
-  int _todayMessageCount = 0;
-  static const int _dailyLimit = 20;
 
   // Pending expense accumulator — set when the AI asked a follow-up question
   // about a partial expense (missing amount or item name).
@@ -127,14 +125,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         .collection('chatHistory');
   }
 
-  int get _remainingCredits =>
-      (_dailyLimit - _todayMessageCount).clamp(0, _dailyLimit);
-
   @override
   void initState() {
     super.initState();
     _loadHistory();
-    _loadTodayCount();
   }
 
   @override
@@ -145,26 +139,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     _expenseFocusNode.dispose();
     _chatFocusNode.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadTodayCount() async {
-    final ref = _chatRef;
-    if (ref == null) return;
-
-    final now = DateTime.now();
-    final startOfDay = DateTime(now.year, now.month, now.day);
-
-    final snap = await ref
-        .where('isUser', isEqualTo: true)
-        .where(
-          'timestamp',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay),
-        )
-        .get();
-
-    if (mounted) {
-      setState(() => _todayMessageCount = snap.docs.length);
-    }
   }
 
   Future<void> _loadHistory() async {
@@ -289,7 +263,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Future<void> _askAboutFeatures() async {
-    if (_isLoading || _remainingCredits == 0) return;
+    if (_isLoading) return;
     setState(() {
       _isSelectingExpenseWallet = false;
       _guidedExpenseWallet = null;
@@ -300,7 +274,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
   Future<void> _sendFreeChat() async {
     final text = _chatController.text.trim();
-    if (text.isEmpty || _isLoading || _remainingCredits == 0) return;
+    if (text.isEmpty || _isLoading) return;
     _chatFocusNode.unfocus();
 
     // If we have a pending expense accumulation in progress, try to absorb
@@ -313,7 +287,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       final userMsg = _ChatMessage(text: text, isUser: true);
       setState(() {
         _messages.add(userMsg);
-        _todayMessageCount++;
       });
       await _saveMessage(userMsg);
       _chatController.clear();
@@ -352,7 +325,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   void _startExpenseLogging() {
-    if (_isLoading || _remainingCredits == 0) return;
+    if (_isLoading) return;
     _controller.clear();
     _expenseFocusNode.unfocus();
     setState(() {
@@ -578,24 +551,11 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     final text = _controller.text.trim();
     if (text.isEmpty || _isLoading) return;
 
-    // Check daily limit
-    if (_todayMessageCount >= _dailyLimit) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Daily limit reached ($_dailyLimit/$_dailyLimit). Try again tomorrow.',
-          ),
-        ),
-      );
-      return;
-    }
-
     _controller.clear();
     final userMsg = _ChatMessage(text: text, isUser: true);
     setState(() {
       _messages.add(userMsg);
       _isLoading = true;
-      _todayMessageCount++;
     });
     _scrollToBottom();
 
@@ -1381,36 +1341,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             tooltip: 'Chat guide',
             onPressed: () => showChatGuideSheet(context),
           ),
-          Container(
-            margin: EdgeInsets.only(right: 12.w),
-            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
-            decoration: BoxDecoration(
-              color: _remainingCredits > 0
-                  ? AppColors.primary.withValues(alpha: 0.1)
-                  : AppColors.red.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20.r),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Ionicons.flash,
-                  size: 12.sp,
-                  color: _remainingCredits > 0
-                      ? AppColors.primary
-                      : AppColors.red,
-                ),
-                SizedBox(width: 4.w),
-                WidgetText(
-                  text: "$_remainingCredits credits",
-                  fontSize: 11.sp,
-                  textColor: _remainingCredits > 0
-                      ? AppColors.primary
-                      : AppColors.red,
-                  fontWeight: FontWeight.w600,
-                ),
-              ],
-            ),
-          ),
         ],
       ),
       body: _isLoadingHistory
@@ -1509,7 +1439,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Widget _buildPromptActions() {
-    final canAsk = !_isLoading && _remainingCredits > 0;
+    final canAsk = !_isLoading;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1556,9 +1486,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 ),
                 maxLength: 150,
                 decoration: InputDecoration(
-                  hintText: _remainingCredits > 0
-                      ? 'Ask me anything…'
-                      : 'Daily limit reached',
+                  hintText: 'Ask me anything…',
                   counterText: '',
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 16.w,
@@ -1586,14 +1514,6 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
             ),
           ],
         ),
-        if (_remainingCredits == 0) ...[
-          SizedBox(height: 8.h),
-          WidgetText(
-            text: 'Daily limit reached. Try again tomorrow.',
-            fontSize: 11.sp,
-            textColor: AppColors.red,
-          ),
-        ],
       ],
     );
   }
@@ -1651,7 +1571,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
   }
 
   Widget _buildExpenseComposer(WalletModel wallet) {
-    final canSend = !_isLoading && _remainingCredits > 0;
+    final canSend = !_isLoading;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1699,9 +1619,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 ),
                 maxLength: 150,
                 decoration: InputDecoration(
-                  hintText: _remainingCredits > 0
-                      ? 'e.g. ₱150 on groceries'
-                      : 'Daily limit reached',
+                  hintText: 'e.g. ₱150 on groceries',
                   counterText: '',
                   contentPadding: EdgeInsets.symmetric(
                     horizontal: 16.w,

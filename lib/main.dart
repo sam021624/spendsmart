@@ -9,10 +9,8 @@ import 'package:spendsmart/app/themes/app_theme.dart';
 import 'package:spendsmart/firebase_options.dart';
 import 'package:spendsmart/providers/theme_provider.dart';
 import 'package:spendsmart/services/notification_service.dart';
-import 'package:spendsmart/common/widgets/idle_timeout_guard.dart';
 import 'package:spendsmart/common/widgets/widget_button.dart';
 import 'package:spendsmart/common/widgets/widget_text.dart';
-import 'package:spendsmart/views/auth/sign_in/presentation/sign_in_screen.dart';
 import 'package:spendsmart/views/auth/sign_up/presentation/complete_profile_screen.dart';
 import 'package:spendsmart/views/onboarding/onboarding_screen.dart';
 import 'package:spendsmart/views/home/navigation_screen.dart';
@@ -31,44 +29,6 @@ final _navigatorKey = GlobalKey<NavigatorState>();
 
 class SpendSmart extends ConsumerWidget {
   const SpendSmart({super.key});
-
-  Future<void> _signOutAfterInactivity(WidgetRef ref) async {
-    try {
-      await ref.read(authServiceProvider).signOut();
-    } finally {
-      final navigator = _navigatorKey.currentState;
-      if (navigator != null) {
-        navigator.pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const SignInScreen()),
-          (route) => false,
-        );
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final context = _navigatorKey.currentContext;
-          if (context == null) return;
-
-          showDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (dialogContext) => PopScope(
-              canPop: false,
-              child: AlertDialog(
-                title: const Text('Session expired'),
-                content: const Text(
-                  "You've been automatically logged out due to inactivity.",
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('OK'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        });
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,10 +51,7 @@ class SpendSmart extends ConsumerWidget {
               child: authState.when(
                 data: (user) {
                   if (user != null) {
-                    return IdleTimeoutGuard(
-                      onTimeout: () => _signOutAfterInactivity(ref),
-                      child: const _AuthenticatedRouter(),
-                    );
+                    return const _AuthenticatedRouter();
                   }
                   return const OnboardingScreen();
                 },
