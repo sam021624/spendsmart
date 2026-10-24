@@ -74,6 +74,69 @@ async function trackTokenUsage(
   await batch.commit();
 }
 
+// ─── Currency conversion cache ──────────────────────────────────────────────
+let rateCache: { rates: Record<string, number>; fetchedAt: number } | null = null;
+const RATE_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * Detects a foreign currency amount in a sanitized message.
+ * Returns { amount, currency } on match, or null if no foreign currency found.
+ */
+function detectForeignCurrency(text: string): { amount: number; currency: string } | null {
+  // Each entry: [currencyCode, regex]
+  // The regex captures the numeric part (group 1) in both "symbol amount" and "amount keyword" orderings.
+  const patterns: Array<{ code: string; re: RegExp }> = [
+    // USD — symbol first ($5) or word after (5 dollars / 5 usd)
+    { code: "USD", re: /\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|usd)\b/i },
+    // EUR
+    { code: "EUR", re: /€\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:euros?|eur)\b/i },
+    // GBP
+    { code: "GBP", re: /£\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:pounds?|gbp)\b/i },
+    // JPY
+    { code: "JPY", re: /(\d+(?:\.\d+)?)\s*(?:yen|jpy)\b/i },
+    // SGD
+    { code: "SGD", re: /(\d+(?:\.\d+)?)\s*(?:sgd|singapore\s+dollars?)\b/i },
+    // AUD
+    { code: "AUD", re: /(\d+(?:\.\d+)?)\s*(?:aud|australian\s+dollars?)\b/i },
+    // KRW
+    { code: "KRW", re: /(\d+(?:\.\d+)?)\s*(?:won|krw|korean\s+won)\b/i },
+    // CNY
+    { code: "CNY", re: /(\d+(?:\.\d+)?)\s*(?:yuan|cny|rmb)\b/i },
+    // HKD
+    { code: "HKD", re: /(\d+(?:\.\d+)?)\s*(?:hkd|hong\s+kong\s+dollars?)\b/i },
+    // MYR
+    { code: "MYR", re: /(\d+(?:\.\d+)?)\s*(?:myr|ringgit)\b/i },
+  ];
+
+  for (const { code, re } of patterns) {
+    const m = text.match(re);
+    if (m) {
+      // Capture group 1 or 2 depending on ordering
+      const raw = m[1] ?? m[2];
+      if (raw !== undefined) {
+        return { amount: parseFloat(raw), currency: code };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Fetches (or returns cached) exchange rates from open.er-api.com.
+ * Base currency: USD.
+ */
+async function getExchangeRates(): Promise<Record<string, number>> {
+  const now = Date.now();
+  if (rateCache && now - rateCache.fetchedAt < RATE_CACHE_TTL_MS) {
+    return rateCache.rates;
+  }
+  const resp = await axios.get("https://open.er-api.com/v6/latest/USD", { timeout: 8000 });
+  const rates = resp.data?.rates as Record<string, number>;
+  if (!rates || typeof rates !== "object") throw new Error("Invalid rate response");
+  rateCache = { rates, fetchedAt: now };
+  return rates;
+}
+
 export const parseExpenseChat = onCall(
   { secrets: ["PAYMONGO_SK_KEY", "OPENROUTER_API_KEY"] },
   async (request) => {
@@ -91,6 +154,46 @@ export const parseExpenseChat = onCall(
 
     // ✅ SANITIZE USER INPUT TO PREVENT PROMPT INJECTION
     message = sanitizeUserInput(message);
+
+    // ─── Currency detection + conversion ────────────────────────────────────
+    // Runs after sanitization, before the OpenRouter call.
+    // On any failure the original message and systemPrompt are left unchanged.
+    let systemPromptCurrencyNote = ""; // appended to systemPrompt after it is built
+    let detectedFx: { originalAmount: number; currency: string; convertedPHP: number } | null = null;
+
+    try {
+      const fx = detectForeignCurrency(message);
+      if (fx && fx.currency !== "PHP") {
+        const rates = await getExchangeRates();
+        const phpPerUsd = rates["PHP"];
+        const rateForSource = rates[fx.currency];
+        if (!phpPerUsd || !rateForSource) throw new Error(`Missing rate for ${fx.currency} or PHP`);
+        const convertedPHP = Math.round((fx.amount * (phpPerUsd / rateForSource)) * 100) / 100;
+        detectedFx = { originalAmount: fx.amount, currency: fx.currency, convertedPHP };
+        systemPromptCurrencyNote = `\n\nNote: The user mentioned ${fx.amount} ${fx.currency} which was automatically converted to ₱${convertedPHP.toFixed(2)} at the current exchange rate.`;
+        // Rewrite the message: replace the currency mention with the PHP equivalent
+        // Use a broad pattern that covers the matched text
+        const currencyPatterns: Record<string, RegExp> = {
+          USD: /\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars?|usd)\b/i,
+          EUR: /€\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:euros?|eur)\b/i,
+          GBP: /£\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:pounds?|gbp)\b/i,
+          JPY: /(\d+(?:\.\d+)?)\s*(?:yen|jpy)\b/i,
+          SGD: /(\d+(?:\.\d+)?)\s*(?:sgd|singapore\s+dollars?)\b/i,
+          AUD: /(\d+(?:\.\d+)?)\s*(?:aud|australian\s+dollars?)\b/i,
+          KRW: /(\d+(?:\.\d+)?)\s*(?:won|krw|korean\s+won)\b/i,
+          CNY: /(\d+(?:\.\d+)?)\s*(?:yuan|cny|rmb)\b/i,
+          HKD: /(\d+(?:\.\d+)?)\s*(?:hkd|hong\s+kong\s+dollars?)\b/i,
+          MYR: /(\d+(?:\.\d+)?)\s*(?:myr|ringgit)\b/i,
+        };
+        const matchRe = currencyPatterns[fx.currency];
+        if (matchRe) {
+          message = message.replace(matchRe, `₱${convertedPHP.toFixed(2)} [converted from ${fx.amount} ${fx.currency}]`);
+        }
+      }
+    } catch (err) {
+      console.error("Currency conversion failed, continuing with original message:", err);
+    }
+    // ────────────────────────────────────────────────────────────────────────
 
     // Sanitize and validate history entries (keep last 10 turns = 5 exchanges)
     const conversationHistory = rawHistory
@@ -288,6 +391,11 @@ JSON RULES:
 - Use double quotes for keys and string values.
 - No comments, no extra fields, no trailing commas.
 - amount must be a JSON number, never a string.`;
+    }
+
+    // Append the currency conversion note to the system prompt if a conversion happened
+    if (systemPromptCurrencyNote) {
+      systemPrompt += systemPromptCurrencyNote;
     }
 
     const apiKey = process.env.OPENROUTER_API_KEY;
