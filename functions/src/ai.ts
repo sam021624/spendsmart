@@ -459,13 +459,20 @@ JSON RULES:
 
       trackTokenUsage(uid, "parseExpenseChat", response.data.usage).catch(console.error);
 
-      if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: parsed.reply, unallocated };
-      if (parsed.type === "no_match") return { type: "no_match", amount: parsed.amount, productName: parsed.productName, suggestedEnvelopeName: parsed.suggestedEnvelopeName, reply: parsed.reply, unallocated };
-      if (parsed.type === "create_envelope") return { type: "create_envelope", envelopeName: parsed.envelopeName, reply: parsed.reply, unallocated };
-      if (parsed.type === "log_income") return { type: "log_income", amount: parsed.amount, description: parsed.description ?? "Income", walletId: parsed.walletId, reply: parsed.reply };
-      if (parsed.type === "wallet_transfer") return { type: "wallet_transfer", amount: parsed.amount, fromWalletId: parsed.fromWalletId, toWalletId: parsed.toWalletId, reply: parsed.reply };
-      if (parsed.type === "envelope_transfer") return { type: "envelope_transfer", amount: parsed.amount, fromEnvelopeId: parsed.fromEnvelopeId, toEnvelopeId: parsed.toEnvelopeId, reply: parsed.reply };
-      return { type: "chat", reply: parsed.reply ?? "I'm here to help!" };
+      // Sanitize the AI reply: replace any unsubstituted {{unallocated}} placeholder
+      // that the model copied from the system prompt instead of filling in a real value.
+      const sanitizeReply = (reply: string | undefined): string => {
+        if (!reply) return "";
+        return reply.replace(/\{\{unallocated\}\}/g, `${unallocated.toFixed(2)}`);
+      };
+
+      if (parsed.type === "log") return { type: "log", amount: parsed.amount, productName: parsed.productName, envelopeId: parsed.envelopeId, reply: sanitizeReply(parsed.reply), unallocated };
+      if (parsed.type === "no_match") return { type: "no_match", amount: parsed.amount, productName: parsed.productName, suggestedEnvelopeName: parsed.suggestedEnvelopeName, reply: sanitizeReply(parsed.reply), unallocated };
+      if (parsed.type === "create_envelope") return { type: "create_envelope", envelopeName: parsed.envelopeName, reply: sanitizeReply(parsed.reply), unallocated };
+      if (parsed.type === "log_income") return { type: "log_income", amount: parsed.amount, description: parsed.description ?? "Income", walletId: parsed.walletId, reply: sanitizeReply(parsed.reply) };
+      if (parsed.type === "wallet_transfer") return { type: "wallet_transfer", amount: parsed.amount, fromWalletId: parsed.fromWalletId, toWalletId: parsed.toWalletId, reply: sanitizeReply(parsed.reply) };
+      if (parsed.type === "envelope_transfer") return { type: "envelope_transfer", amount: parsed.amount, fromEnvelopeId: parsed.fromEnvelopeId, toEnvelopeId: parsed.toEnvelopeId, reply: sanitizeReply(parsed.reply) };
+      return { type: "chat", reply: sanitizeReply(parsed.reply) || "I'm here to help!" };
     } catch {
       console.error("Failed to parse AI response:", content);
       return { type: "chat", reply: "I didn't quite catch that. Try telling me what you spent, like \"₱150 on Jollibee\"." };

@@ -219,7 +219,7 @@ export const getBudgetTip = onCall(
 
     const model = isPremium ? "openai/gpt-5-mini" : "openai/gpt-4o-mini";
     // const model = isPremium ? "google/gemini-2.0-flash-001" : "openai/gpt-4o-mini";
-    const maxTokens = isPremium ? 500 : 300;
+    const maxTokens = isPremium ? 500 : 400; // 400 minimum to avoid mid-sentence cutoff
     const useReasoning = isPremium;
     const apiKey = process.env.OPENROUTER_API_KEY;
 

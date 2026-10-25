@@ -137,12 +137,12 @@ class _ChatGuideSheet extends StatelessWidget {
                   SizedBox(height: 16.h),
 
                   // ── Experimental ───────────────────────────────────────────
-                  _SectionHeader(title: 'Experimental', isExperimental: true),
-                  _ExperimentalNote(
-                    note: 'Balance queries are still being refined. Answers may not always match what you see in the Budget tab.',
-                    cardBg: cardBg,
-                  ),
-                  _PromptTile(prompt: 'What is my Ready to Assign balance?', cardBg: cardBg),
+                  // _SectionHeader(title: 'Experimental', isExperimental: true),
+                  // _ExperimentalNote(
+                  //   note: 'Balance queries are still being refined. Answers may not always match what you see in the Budget tab.',
+                  //   cardBg: cardBg,
+                  // ),
+                  // _PromptTile(prompt: 'What is my Ready to Assign balance?', cardBg: cardBg),
                   SizedBox(height: 8.h),
                 ],
               ),
