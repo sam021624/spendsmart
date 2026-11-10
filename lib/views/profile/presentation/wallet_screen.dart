@@ -63,6 +63,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
       ),
@@ -1032,142 +1033,162 @@ class _AddAccountFormState extends ConsumerState<_AddAccountForm> {
 
   @override
   Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    final keyboardInset = mediaQuery.viewInsets.bottom;
+    // Keyboard open: sit right above it. Closed: clear the home indicator.
+    final bottomInset = keyboardInset > 0
+        ? keyboardInset
+        : mediaQuery.viewPadding.bottom;
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20.w,
         right: 20.w,
         top: 20.h,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20.h,
+        bottom: bottomInset + 16.h,
       ),
       child: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Title
-            Center(
-              child: WidgetText(
-                text: 'Add Account',
-                fontSize: 18.sp,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            SizedBox(height: 20.h),
+            // Fields scroll; the submit button below stays pinned above the keyboard
+            Flexible(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Title
+                    Center(
+                      child: WidgetText(
+                        text: 'Add Account',
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: 20.h),
 
-            // Account Name
-            TextFormField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                labelText: 'Account Name',
-                hintText: 'e.g. GCash, BPI Savings, Cash',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.r),
+                    // Account Name
+                    TextFormField(
+                      controller: _nameController,
+                      decoration: InputDecoration(
+                        labelText: 'Account Name',
+                        hintText: 'e.g. GCash, BPI Savings, Cash',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      maxLength: 50,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Account name is required.';
+                        }
+                        if (value.length > 50) {
+                          return 'Name must be 50 characters or fewer.';
+                        }
+                        return null;
+                      },
+                    ),
+                    SizedBox(height: 12.h),
+
+                    // Interest Rate (optional)
+                    TextFormField(
+                      controller: _interestRateController,
+                      decoration: InputDecoration(
+                        labelText: 'Interest Rate (% per year)',
+                        hintText: 'e.g. 2.5',
+                        suffixText: '%',
+                        helperText: 'Optional',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) return null;
+                        final parsed = double.tryParse(value.trim());
+                        if (parsed == null) {
+                          return 'Enter a valid number.';
+                        }
+                        if (parsed < 0 || parsed > 100) {
+                          return 'Must be between 0 and 100.';
+                        }
+                        return null;
+                      },
+                    ),
+                    SizedBox(height: 12.h),
+
+                    // Starting Balance (optional)
+                    TextFormField(
+                      controller: _balanceController,
+                      decoration: InputDecoration(
+                        labelText: 'Starting Balance',
+                        hintText: 'e.g. 1,000',
+                        prefixText: '₱ ',
+                        helperText: 'Optional — will be recorded as income',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [CurrencyInputFormatter()],
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) return null;
+                        final parsed = CurrencyInputFormatter.parse(value);
+                        if (parsed <= 0 && value.trim().isNotEmpty) {
+                          return 'Enter a valid number.';
+                        }
+                        if (parsed < 0) {
+                          return 'Balance cannot be negative.';
+                        }
+                        return null;
+                      },
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Currency (fixed to PHP)
+                    Row(
+                      children: [
+                        WidgetText(
+                          text: 'Currency',
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        SizedBox(width: 12.w),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 12.w,
+                            vertical: 8.h,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          child: WidgetText(
+                            text: 'PHP (₱)',
+                            fontSize: 13.sp,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              maxLength: 50,
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Account name is required.';
-                }
-                if (value.length > 50) {
-                  return 'Name must be 50 characters or fewer.';
-                }
-                return null;
-              },
-            ),
-            SizedBox(height: 12.h),
-
-            // Interest Rate (optional)
-            TextFormField(
-              controller: _interestRateController,
-              decoration: InputDecoration(
-                labelText: 'Interest Rate (% per year)',
-                hintText: 'e.g. 2.5',
-                suffixText: '%',
-                helperText: 'Optional',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) return null;
-                final parsed = double.tryParse(value.trim());
-                if (parsed == null) {
-                  return 'Enter a valid number.';
-                }
-                if (parsed < 0 || parsed > 100) {
-                  return 'Must be between 0 and 100.';
-                }
-                return null;
-              },
-            ),
-            SizedBox(height: 12.h),
-
-            // Starting Balance (optional)
-            TextFormField(
-              controller: _balanceController,
-              decoration: InputDecoration(
-                labelText: 'Starting Balance',
-                hintText: 'e.g. 1,000',
-                prefixText: '₱ ',
-                helperText: 'Optional — will be recorded as income',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12.r),
-                ),
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [CurrencyInputFormatter()],
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) return null;
-                final parsed = CurrencyInputFormatter.parse(value);
-                if (parsed <= 0 && value.trim().isNotEmpty) {
-                  return 'Enter a valid number.';
-                }
-                if (parsed < 0) {
-                  return 'Balance cannot be negative.';
-                }
-                return null;
-              },
             ),
             SizedBox(height: 16.h),
 
-            // Currency (fixed to PHP)
-            Row(
-              children: [
-                WidgetText(
-                  text: 'Currency',
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w500,
-                ),
-                SizedBox(width: 12.w),
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12.w,
-                    vertical: 8.h,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8.r),
-                  ),
-                  child: WidgetText(
-                    text: 'PHP (₱)',
-                    fontSize: 13.sp,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 24.h),
-
-            // Submit button
+            // Submit button (pinned, always visible)
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(

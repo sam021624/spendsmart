@@ -13,6 +13,8 @@ import 'package:spendsmart/providers/envelop_provider.dart';
 import 'package:spendsmart/services/ai_service.dart';
 import 'package:spendsmart/views/insights/insights_controller.dart';
 import 'package:spendsmart/views/insights/widgets/transaction_history_widget.dart';
+import 'package:spendsmart/views/insights/widgets/spending_trend_chart.dart';
+import 'package:intl/intl.dart';
 import 'package:spendsmart/services/export_service.dart';
 import 'package:spendsmart/services/goal_service.dart';
 import 'package:spendsmart/views/goal/widgets/goal_modals.dart';
@@ -221,7 +223,31 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                           'No spending recorded for ${_selectedPeriod.label.toLowerCase()}.',
                         );
                       }
-                      return _buildSpendingPieChart(spendingItems);
+                      final trendPoints = _buildTrendPoints(
+                        envelopes,
+                        transactions,
+                      );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildSpendingPieChart(spendingItems),
+                          SizedBox(height: 16.h),
+                          const WidgetText(
+                            text: "Spending Trend",
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          SizedBox(height: 8.h),
+                          SpendingTrendChart(
+                            key: ValueKey(_selectedPeriod),
+                            points: trendPoints,
+                            comparisonLabel:
+                                _selectedPeriod == _DatePeriod.daily
+                                ? 'vs previous 4 hrs'
+                                : 'vs previous day',
+                          ),
+                        ],
+                      );
                     },
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
@@ -506,6 +532,69 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           envelope: envelope,
           amount: totalsByEnvelope[envelope.id] ?? 0,
         ),
+    ];
+  }
+
+  /// Buckets envelope spending for the selected period:
+  /// Today = 4-hour blocks, This Week / This Month = per day, up to now.
+  List<SpendingTrendPoint> _buildTrendPoints(
+    List<EnvelopeModel> envelopes,
+    List<TransactionModel> transactions,
+  ) {
+    final now = DateTime.now();
+    final start = _selectedPeriod.startDate;
+    final envelopeIds = envelopes.map((e) => e.id).toSet();
+
+    final int bucketCount;
+    switch (_selectedPeriod) {
+      case _DatePeriod.daily:
+        bucketCount = now.hour ~/ 4 + 1;
+      case _DatePeriod.weekly:
+        bucketCount = now.weekday;
+      case _DatePeriod.monthly:
+        bucketCount = now.day;
+    }
+
+    final totals = List<double>.filled(bucketCount, 0);
+    for (final t in transactions) {
+      if (t.envelopeId == null ||
+          !envelopeIds.contains(t.envelopeId) ||
+          !_selectedPeriod.contains(t.date)) {
+        continue;
+      }
+      final index = _selectedPeriod == _DatePeriod.daily
+          ? t.date.hour ~/ 4
+          : DateTime(
+              t.date.year,
+              t.date.month,
+              t.date.day,
+            ).difference(start).inDays;
+      if (index >= 0 && index < bucketCount) totals[index] += t.amount;
+    }
+
+    String hourLabel(int hour) {
+      final h = hour % 12 == 0 ? 12 : hour % 12;
+      return '$h${hour < 12 ? 'am' : 'pm'}';
+    }
+
+    return [
+      for (var i = 0; i < bucketCount; i++)
+        if (_selectedPeriod == _DatePeriod.daily)
+          SpendingTrendPoint(
+            axisLabel: hourLabel(i * 4),
+            fullLabel: '${hourLabel(i * 4)} - ${hourLabel((i * 4 + 4) % 24)}',
+            amount: totals[i],
+          )
+        else
+          SpendingTrendPoint(
+            axisLabel: _selectedPeriod == _DatePeriod.weekly
+                ? DateFormat('E').format(start.add(Duration(days: i)))
+                : '${i + 1}',
+            fullLabel: DateFormat(
+              _selectedPeriod == _DatePeriod.weekly ? 'EEEE, MMM d' : 'MMM d',
+            ).format(DateTime(start.year, start.month, start.day + i)),
+            amount: totals[i],
+          ),
     ];
   }
 

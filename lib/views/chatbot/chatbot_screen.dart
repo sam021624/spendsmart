@@ -64,11 +64,54 @@ class _PendingExpense {
     return (value != null && value > 0) ? value : null;
   }
 
+  static const _cancelWords = {
+    'no',
+    'nope',
+    'nah',
+    'cancel',
+    'stop',
+    'never mind',
+    'nevermind',
+    'forget it',
+    'none',
+    'nothing',
+    'yes',
+    'yeah',
+    'ok',
+    'okay',
+    'thanks',
+  };
+
+  /// True for replies that mean "cancel" or aren't an item name at all.
+  static bool isCancelReply(String text) => _cancelWords.contains(
+    text.trim().toLowerCase().replaceAll(RegExp(r'[.!?]'), ''),
+  );
 
   /// Returns true if the text looks like a bare item name with no amount.
+  /// Questions and cancel words are never treated as item names.
   static bool looksLikeItemOnly(String text) {
-    final hasNumber = RegExp(r'\d').hasMatch(text);
-    return !hasNumber && text.trim().split(' ').length <= 4;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || isCancelReply(trimmed)) return false;
+    if (trimmed.endsWith('?')) return false;
+    final lower = trimmed.toLowerCase();
+    const questionStarts = [
+      'who',
+      'what',
+      'when',
+      'where',
+      'why',
+      'how',
+      'is ',
+      'are ',
+      'can ',
+      'do ',
+      'does ',
+      'tell ',
+      'explain',
+    ];
+    if (questionStarts.any((q) => lower.startsWith(q))) return false;
+    final hasNumber = RegExp(r'\d').hasMatch(trimmed);
+    return !hasNumber && trimmed.split(RegExp(r'\s+')).length <= 4;
   }
 
   /// Absorb the user reply given what we're still waiting for.
@@ -78,9 +121,29 @@ class _PendingExpense {
       amount = _parseAmount(text);
       // Also check if there's an item in the same message
       if (item == null) {
-        final withoutNumber = text.replaceAll(RegExp(r'[\d₱,.]+'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-        final stopWords = {'cash', 'gcash', 'maya', 'pesos', 'php', 'on', 'for', 'spent', 'paid', 'bought', 'the', 'a', 'an'};
-        final words = withoutNumber.split(' ').where((w) => w.length > 1 && !stopWords.contains(w.toLowerCase())).toList();
+        final withoutNumber = text
+            .replaceAll(RegExp(r'[\d₱,.]+'), '')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        final stopWords = {
+          'cash',
+          'gcash',
+          'maya',
+          'pesos',
+          'php',
+          'on',
+          'for',
+          'spent',
+          'paid',
+          'bought',
+          'the',
+          'a',
+          'an',
+        };
+        final words = withoutNumber
+            .split(' ')
+            .where((w) => w.length > 1 && !stopWords.contains(w.toLowerCase()))
+            .toList();
         if (words.isNotEmpty) item = words.join(' ');
       }
       return true;
@@ -153,7 +216,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       if (loaded.isEmpty) {
         _messages.add(
           _ChatMessage(
-            text: "Hi! Type anything to chat, or use the quick actions below to log an expense or learn about SpendSmart.",
+            text:
+                "Hi! Type anything to chat, or use the quick actions below to log an expense or learn about SpendSmart.",
             isUser: false,
           ),
         );
@@ -281,7 +345,22 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
     // this reply before sending anything to the AI.
     if (_pendingExpense != null) {
       final pending = _pendingExpense!;
-      pending.absorb(text);
+      final isCancel = _PendingExpense.isCancelReply(text);
+      final absorbed = !isCancel && pending.absorb(text);
+
+      // Reply isn't an amount/item (e.g. a new question or "no"):
+      // drop the pending expense and let the AI handle it normally.
+      if (!absorbed) {
+        _pendingExpense = null;
+        setState(() {
+          _isSelectingExpenseWallet = false;
+          _guidedExpenseWallet = null;
+        });
+        _controller.text = text;
+        _chatController.clear();
+        await _sendMessage();
+        return;
+      }
 
       // Show the user's reply in the chat immediately.
       final userMsg = _ChatMessage(text: text, isUser: true);
@@ -569,7 +648,10 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
       // excluding the message we just added so we send it as the current turn.
       final historyMessages = _messages.length > 1
           ? _messages
-                .sublist(0, _messages.length - 1) // exclude the just-added user msg
+                .sublist(
+                  0,
+                  _messages.length - 1,
+                ) // exclude the just-added user msg
                 .where((m) => m.text.isNotEmpty)
                 .toList()
                 .reversed
@@ -579,10 +661,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                 .toList()
           : <_ChatMessage>[];
       final history = historyMessages
-          .map((m) => {
-                'role': m.isUser ? 'user' : 'assistant',
-                'content': m.text,
-              })
+          .map(
+            (m) => {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+          )
           .toList();
 
       final result = await callable.call({
@@ -930,8 +1011,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
           context: context,
           builder: (ctx) {
             WalletModel picked = aiSuggestedWallet!;
-            final isDark =
-                Theme.of(ctx).brightness == Brightness.dark;
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
             final borderColor = isDark
                 ? Colors.grey.shade600
                 : Colors.grey.shade300;
@@ -948,10 +1028,7 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     SizedBox(height: 16.h),
                     Text(
                       'Add to wallet',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey,
-                      ),
+                      style: TextStyle(fontSize: 12.sp, color: Colors.grey),
                     ),
                     SizedBox(height: 8.h),
                     Container(
@@ -1033,7 +1110,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         }
 
         final walletService = ref.read(walletServiceProvider);
-        if (walletService == null) throw Exception('Wallet service unavailable.');
+        if (walletService == null) {
+          throw Exception('Wallet service unavailable.');
+        }
         await walletService.addTransaction(
           walletId: selectedWallet.id,
           type: WalletTransactionType.income,
@@ -1087,7 +1166,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         // Guard: source wallet must have enough balance (fee is 0 for AI transfers)
         if (amount > fromWallet.balance) {
           final errMsg = _ChatMessage(
-            text: "Not enough balance in ${fromWallet.name}. "
+            text:
+                "Not enough balance in ${fromWallet.name}. "
                 "It only has ${formatPeso(fromWallet.balance)}, "
                 "but you tried to transfer ${formatPeso(amount)}.",
             isUser: false,
@@ -1156,7 +1236,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         }
 
         final walletService = ref.read(walletServiceProvider);
-        if (walletService == null) throw Exception('Wallet service unavailable.');
+        if (walletService == null) {
+          throw Exception('Wallet service unavailable.');
+        }
         await walletService.transferBetweenWallets(
           fromWalletId: fromWallet.id,
           toWalletId: toWallet.id,
@@ -1201,7 +1283,8 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         // Guard: source envelope must have enough remaining balance
         if (amount > fromEnvelope.remainingAmount) {
           final errMsg = _ChatMessage(
-            text: "Not enough balance in ${fromEnvelope.name}. "
+            text:
+                "Not enough balance in ${fromEnvelope.name}. "
                 "It only has ${formatPeso(fromEnvelope.remainingAmount)} remaining, "
                 "but you tried to move ${formatPeso(amount)}.",
             isUser: false,
@@ -1254,7 +1337,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
         }
 
         final envelopeService = ref.read(envelopeServiceProvider);
-        if (envelopeService == null) throw Exception('Envelope service unavailable.');
+        if (envelopeService == null) {
+          throw Exception('Envelope service unavailable.');
+        }
         await envelopeService.transferBetweenEnvelopes(
           from: fromEnvelope,
           to: toEnvelope,
@@ -1273,32 +1358,30 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
 
         // Detect if the AI is asking a follow-up question to collect
         // expense details (amount or item name). If so, start accumulating.
+        // Only explicit expense follow-ups count. A bare "how much" also
+        // shows up in suggestions like "How much is left in Food?".
         final replyLower = reply.toLowerCase();
-        final isAskingForAmount = replyLower.contains('how much') ||
-            replyLower.contains('what amount') ||
+        final isAskingForAmount =
             replyLower.contains('how much did you spend') ||
-            replyLower.contains('what was the amount');
-        final isAskingForItem = replyLower.contains('what did you buy') ||
-            replyLower.contains('what did you spend') ||
+            replyLower.contains('how much did it cost') ||
+            replyLower.contains('how much was it') ||
+            replyLower.contains('what was the amount') ||
+            replyLower.contains('what amount did you');
+        final isAskingForItem =
+            replyLower.contains('what did you buy') ||
+            replyLower.contains('what did you spend it on') ||
             replyLower.contains('what was it for') ||
-            replyLower.contains('what item') ||
-            replyLower.contains('spend it on') ||
-            replyLower.contains('spent on') && replyLower.contains('?');
+            replyLower.contains('what item');
 
         if (isAskingForAmount || isAskingForItem) {
-          // Seed the pending expense with whatever the user already told us.
-          // Scan the last few user messages for clues.
+          // Seed only from the message that triggered this follow-up,
+          // so older unrelated messages ("no", questions) aren't picked up.
           final pending = _PendingExpense();
-          final recentUserMsgs = _messages
-              .where((m) => m.isUser)
-              .toList()
-              .reversed
-              .take(5)
-              .toList();
-          for (final m in recentUserMsgs) {
-            if (pending.isComplete) break;
-            pending.absorb(m.text);
-          }
+          final lastUserMsg = _messages.lastWhere(
+            (m) => m.isUser,
+            orElse: () => _ChatMessage(text: '', isUser: true),
+          );
+          pending.absorb(lastUserMsg.text);
           // Don't activate if somehow it's already complete (shouldn't happen).
           if (!pending.isComplete) {
             setState(() => _pendingExpense = pending);
@@ -1504,8 +1587,9 @@ class _ChatbotScreenState extends ConsumerState<ChatbotScreen> {
                     borderSide: BorderSide.none,
                   ),
                   filled: true,
-                  fillColor:
-                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  fillColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
                 ),
               ),
             ),
